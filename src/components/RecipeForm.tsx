@@ -1,11 +1,17 @@
 import { componentHeadings, fromFormRows, hasSections, toFormRows, withSections } from '../utils/ingredientSections';
-import React, { useState, useRef, useMemo, useEffect } from 'react';
+import React, { useState, useRef, useMemo, useEffect, useId, useCallback } from 'react';
+import type { ReactNode } from 'react';
+import {
+  Camera, ChevronDown, CircleAlert, ClipboardPaste, ExternalLink, FileText, History, Link2, ArrowDownUp,
+  RefreshCw, ShoppingCart, Sparkles, Undo2, X,
+} from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import { RECIPE_CATEGORIES } from '../constants/categories';
-import { TAG_GROUPS, parseTag, formatTag } from '../constants/tags';
+import { TAG_GROUPS, parseTag } from '../constants/tags';
 import type { Meal, Ingredient, EngineSnapshot, MealRevisionInput, MealRevisionInfo, RevisionSource } from '../types/index.js';
 import { sortByOrderOfUse } from '../utils/ingredientOrder';
 import { api } from '../api/client';
-import { RECIPE_ENGINE_VERSION, REVISION_SOURCE_LABELS } from '../constants/recipeEngine';
+import { RECIPE_ENGINE_VERSION, REVISION_SOURCE_LABELS, engineUpgradeText } from '../constants/recipeEngine';
 import { compressImage } from '../utils/image';
 import { browserImportText } from '../utils/browserImport';
 import type { BrowserImport } from '../utils/browserImport';
@@ -15,20 +21,22 @@ import type { SubRecipeDraft, SubRecipeRow } from '../utils/subRecipes';
 import { SubRecipesField } from './SubRecipesField';
 import { ImageSearchDialog } from './ImageSearchDialog';
 import { imageSearchQuery } from '../utils/imageSearch';
+import {
+  FormSectionBlock, IngredientSheet, PhotoTile, RatingInput, SectionNav, ServingsStepper, ShoppingSheet, TagGroupRow,
+} from './RecipeFormParts';
+import type { FormIngredient, FormSection } from './RecipeFormParts';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
 
-// Recipe-ingredient amounts may be ranges ("150-200"); we keep the raw text while editing
-// and split it into amount/amountMax on submit.
-// Heading rows (`isHeading`, text in `name`) exist only in the form — on save they become the
-// `section` of the ingredients below them (utils/ingredientSections).
-type FormIngredient = Ingredient & { amountText?: string; isHeading?: boolean };
-
 const hostOf = (url: string) => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return url; } };
 
-const headingRow = (name: string): FormIngredient => ({ name, amount: 0, unit: '', amountText: '' });
+// Client-only row ids (drag and drop, focus) — never saved.
+let rowSeq = 0;
+const newRowKey = () => `row-${++rowSeq}`;
+const emptyRow = (): FormIngredient => ({ name: '', amount: 0, unit: '', amountText: '', rowKey: newRowKey() });
+const headingRow = (name: string): FormIngredient => ({ name, amount: 0, unit: '', amountText: '', rowKey: newRowKey() });
 const toEditorRows = (list: Ingredient[]): FormIngredient[] =>
-  toFormRows<FormIngredient>(list.map(ing => ({ ...ing, amountText: formatAmountRange(ing.amount, ing.amountMax) })), headingRow);
+  toFormRows<FormIngredient>(list.map(ing => ({ ...ing, amountText: formatAmountRange(ing.amount, ing.amountMax), rowKey: newRowKey() })), headingRow);
 
 // "150-200" -> { amount: 150, amountMax: 200 }; "150" -> { amount: 150 }. Tolerates commas.
 function parseAmountRange(text: string): { amount: number; amountMax?: number } {
@@ -76,9 +84,9 @@ type ReparseEvent =
   | { type: 'error'; error: string };
 type ReparsePhase = 'source' | 'thinking' | 'ingredients';
 const REPARSE_PHASE_LABELS: Record<ReparsePhase, string> = {
-  source: '🌐 Lädt die Quelle…',
-  thinking: '🤖 Überarbeitet das Rezept…',
-  ingredients: '🧾 Liest die Zutaten…',
+  source: 'Lädt die Quelle…',
+  thinking: 'Überarbeitet das Rezept…',
+  ingredients: 'Liest die Zutaten…',
 };
 type RevisionHistory = {
   revisions: MealRevisionInfo[]; engineVersion: number | null; currentEngineVersion: number;
@@ -155,7 +163,6 @@ async function generateRecipeFromDescription(description: string, existingTags: 
   return response.json();
 }
 
-// Re-encode an image to JPEG with a long-edge cap. Cuts upload size and Vision API tokens.
 // Rewrites the „Zubereitung“ by the app's recipe style (server/recipeStyle.js). The ingredient
 // list goes along so the steps can name ingredients like the list and drop amounts it carries.
 async function cleanRecipeText(
@@ -237,6 +244,7 @@ async function buildSubRecipeDraft(parsed: ParsedRecipe, url: string): Promise<S
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : 'Unbekannter Fehler');
 
+
 export interface RecipeFormData {
   meal: Omit<Meal, 'id'>;
   photoFile?: File | null;
@@ -252,7 +260,13 @@ interface RecipeFormProps {
   defaultCategory?: string;
   allUserTags?: string[];
   formId?: string;
-  onSubmit: (data: RecipeFormData) => void;
+  /**
+   * Dialog title. With it the form lays itself out as a dialog: fixed head with section links,
+   * scrolling body, fixed footer with „Speichern“ (EditRecipeModal, CreateRecipeModal).
+   */
+  title?: string;
+  /** Awaited: the save button shows „Speichert…“ until it is done. */
+  onSubmit: (data: RecipeFormData) => void | Promise<void>;
   onCancel?: () => void;
   submitLabel?: string;
   showUrlParsing?: boolean;
@@ -262,128 +276,23 @@ interface RecipeFormProps {
   autoReparse?: boolean;
 }
 
-// --- Tag Group Selector with autocomplete ---
-function TagGroupSelector({
-  groupKey,
-  label,
-  predefinedValues,
-  selectedTags,
-  allKnownValues,
-  onToggle,
-  onAdd,
-  onRemove,
-}: {
-  groupKey: string;
-  label: string;
-  predefinedValues: string[];
-  selectedTags: string[];
-  allKnownValues: string[];
-  onToggle: (tag: string) => void;
-  onAdd: (tag: string) => void;
-  onRemove: (tag: string) => void;
-}) {
-  const [input, setInput] = useState('');
-  const [showSuggestions, setShowSuggestions] = useState(false);
+type ImportMode = 'url' | 'image' | 'text' | 'ai';
+const IMPORT_MODES: { id: ImportMode; label: string; icon: LucideIcon; newOnly?: boolean }[] = [
+  { id: 'url', label: 'Link', icon: Link2 },
+  { id: 'image', label: 'Foto', icon: Camera },
+  { id: 'text', label: 'Text', icon: FileText },
+  // Only for new recipes — on an existing one it would replace its content.
+  { id: 'ai', label: 'KI', icon: Sparkles, newOnly: true },
+];
 
-  const selectedValues = selectedTags
-    .map(t => parseTag(t))
-    .filter(p => p && p.key === groupKey)
-    .map(p => p!.value);
+const prefersReducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
-  // Merge predefined + custom values from user's existing recipes
-  const allValues = useMemo(() => {
-    const set = new Set([...predefinedValues, ...allKnownValues]);
-    return [...set].sort();
-  }, [predefinedValues, allKnownValues]);
+function Spinner() {
+  return <span className="rf-spinner" aria-hidden />;
+}
 
-  const filteredSuggestions = input.trim()
-    ? allValues.filter(v => v.toLowerCase().includes(input.toLowerCase()) && !selectedValues.includes(v))
-    : allValues.filter(v => !selectedValues.includes(v));
-
-  const handleAddCustom = (value: string) => {
-    const v = value.trim().toLowerCase();
-    if (v && !selectedValues.includes(v)) {
-      onAdd(formatTag(groupKey, v));
-    }
-    setInput('');
-    setShowSuggestions(false);
-  };
-
-  return (
-    <div style={{ marginBottom: '10px' }}>
-      <label style={{ display: 'block', marginBottom: '4px', fontSize: '13px', fontWeight: 500, color: 'var(--text-h)' }}>{label}:</label>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', marginBottom: '4px' }}>
-        {predefinedValues.map(value => {
-          const tag = formatTag(groupKey, value);
-          const isSelected = selectedTags.includes(tag);
-          return (
-            <button
-              key={value}
-              type="button"
-              className={`pill ${isSelected ? 'pill-active' : ''}`}
-              onClick={() => onToggle(tag)}
-              style={{ fontSize: '12px', padding: '2px 8px' }}
-            >
-              {value}
-            </button>
-          );
-        })}
-        {/* Custom selected values not in predefined */}
-        {selectedValues.filter(v => !predefinedValues.includes(v)).map(value => {
-          const tag = formatTag(groupKey, value);
-          return (
-            <button
-              key={value}
-              type="button"
-              className="pill pill-active"
-              onClick={() => onRemove(tag)}
-              style={{ fontSize: '12px', padding: '2px 8px' }}
-            >
-              {value} ✗
-            </button>
-          );
-        })}
-      </div>
-      <div style={{ position: 'relative' }}>
-        <input
-          className="input"
-          type="text"
-          value={input}
-          onChange={(e) => { setInput(e.target.value); setShowSuggestions(true); }}
-          onFocus={() => setShowSuggestions(true)}
-          onBlur={() => setTimeout(() => setShowSuggestions(false), 200)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault();
-              if (input.trim()) handleAddCustom(input);
-            }
-          }}
-          placeholder={`${label} hinzufügen...`}
-          style={{ width: '100%', fontSize: '12px', padding: '4px 8px' }}
-        />
-        {showSuggestions && filteredSuggestions.length > 0 && (
-          <div style={{
-            position: 'absolute', top: '100%', left: 0, right: 0, zIndex: 10,
-            background: 'var(--surface-0)', border: '1px solid var(--border-light)',
-            borderRadius: 'var(--radius-sm)', boxShadow: 'var(--shadow-md)',
-            maxHeight: '150px', overflowY: 'auto',
-          }}>
-            {filteredSuggestions.map(v => (
-              <div
-                key={v}
-                onMouseDown={(e) => { e.preventDefault(); handleAddCustom(v); }}
-                style={{ padding: '6px 10px', cursor: 'pointer', fontSize: '13px', color: 'var(--text-h)' }}
-                onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--surface-2)')}
-                onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
-              >
-                {v}
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-    </div>
-  );
+function InlineError({ id, children }: { id?: string; children: ReactNode }) {
+  return <p className="rf-error" id={id} role="alert"><CircleAlert size={15} aria-hidden /> <span>{children}</span></p>;
 }
 
 export const RecipeForm: React.FC<RecipeFormProps> = ({
@@ -391,6 +300,7 @@ export const RecipeForm: React.FC<RecipeFormProps> = ({
   defaultCategory,
   allUserTags = [],
   formId,
+  title,
   onSubmit,
   onCancel,
   submitLabel = 'Speichern',
@@ -398,11 +308,20 @@ export const RecipeForm: React.FC<RecipeFormProps> = ({
   initialImport,
   autoReparse = false,
 }) => {
+  const isModal = title != null;
+  const isNew = !initialData;
+  const uid = useId();
+  const fieldId = (field: string) => `${uid}-${field}`;
+
   const [recipeUrl, setRecipeUrl] = useState(initialData?.recipeUrl || initialImport?.url || '');
   const [ingredientText, setIngredientText] = useState('');
   const [isParsing, setIsParsing] = useState(false);
   const [isCleaning, setIsCleaning] = useState(false);
-  const [importMode, setImportMode] = useState<'url' | 'image' | 'text' | 'ai'>(initialImport ? 'text' : 'url');
+  const [importMode, setImportMode] = useState<ImportMode>(initialImport ? 'text' : 'url');
+  // Existing recipes: the import sits folded away behind „Import“.
+  const [importOpen, setImportOpen] = useState(false);
+  const [importError, setImportError] = useState<string | null>(null);
+  const [importDone, setImportDone] = useState<string | null>(null);
   const [aiDescription, setAiDescription] = useState('');
   const [aiStep, setAiStep] = useState<null | 'recipe' | 'ingredients'>(null);
   const [importImages, setImportImages] = useState<File[]>([]);
@@ -415,13 +334,17 @@ export const RecipeForm: React.FC<RecipeFormProps> = ({
   const [comment, setComment] = useState(initialData?.comment || '');
   const [recipeText, setRecipeText] = useState(initialData?.recipeText || '');
   const [ingredients, setIngredients] = useState<FormIngredient[]>(
-    initialData?.ingredients?.length
-      ? toEditorRows(initialData.ingredients)
-      : [{ name: '', amount: 0, unit: '', amountText: '' }]
+    initialData?.ingredients?.length ? toEditorRows(initialData.ingredients) : [emptyRow()]
   );
   const [shoppingIngredients, setShoppingIngredients] = useState<Ingredient[]>(
     initialData?.shoppingIngredients?.length ? initialData.shoppingIngredients : []
   );
+  const [pasteOpen, setPasteOpen] = useState(false);
+  const [pasteError, setPasteError] = useState<string | null>(null);
+  const [shoppingOpen, setShoppingOpen] = useState(false);
+  const [stepsError, setStepsError] = useState<string | null>(null);
+  const [errors, setErrors] = useState<{ name?: string; ingredients?: string; submit?: string }>({});
+  const nameInputRef = useRef<HTMLInputElement>(null);
 
   const [category, setCategory] = useState((initialData ? initialData.category : defaultCategory) || '');
   const isWokSauce = category === 'wok_sauce';
@@ -453,9 +376,10 @@ export const RecipeForm: React.FC<RecipeFormProps> = ({
   const [engineSnapshot, setEngineSnapshot] = useState<EngineSnapshot | null>(null);
   const [reparsePhase, setReparsePhase] = useState<ReparsePhase | null>(null);
   const [reparseResult, setReparseResult] = useState<(ReparseResult & { undo: () => void }) | null>(null);
+  const [reparseError, setReparseError] = useState<string | null>(null);
   const [history, setHistory] = useState<RevisionHistory | null>(null);
   const [showHistory, setShowHistory] = useState(false);
-  const [orderNotice, setOrderNotice] = useState<string | null>(null);
+  const [ingredientsNotice, setIngredientsNotice] = useState<string | null>(null);
   // 🧩 Recipes that go into this one: own ones, new ones (saved with this recipe), and components
   // an import found that still need a recipe.
   const { ownRecipes, addMeal, downloadMealPhotoFromUrl } = useMealPlan();
@@ -488,6 +412,82 @@ export const RecipeForm: React.FC<RecipeFormProps> = ({
 
   // Unstructured tags (backward compat)
   const unstructuredTags = tags.filter(t => !parseTag(t));
+
+  // --- Unsaved changes: everything the user could lose by closing the dialog ---
+  const snapshot = JSON.stringify([
+    name, servings, comment, recipeText, category, tags, rating, prepTime, totalTime, recipeUrl, photoPreview, deletePhoto,
+    ingredients.map(r => [r.name, r.amountText, r.unit, r.isHeading ? 1 : 0]),
+    shoppingIngredients.map(r => [r.name, r.amount, r.unit]),
+    subRows.map(r => [r.mealId, r.name, r.servings, Boolean(r.draft)]),
+    importText, aiDescription, ingredientText.length > 0 && pasteOpen,
+  ]);
+  const [initialSnapshot] = useState(snapshot);
+  const dirty = snapshot !== initialSnapshot;
+
+  const requestClose = () => {
+    if (!onCancel) return;
+    if (dirty && !window.confirm('Änderungen verwerfen? Sie sind noch nicht gespeichert.')) return;
+    onCancel();
+  };
+  // Escape closes the dialog (asks first when something changed) — not while the image search is open.
+  const requestCloseRef = useRef(requestClose);
+  useEffect(() => { requestCloseRef.current = requestClose; });
+  useEffect(() => {
+    if (!isModal || showImageSearch) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !e.defaultPrevented) requestCloseRef.current();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isModal, showImageSearch]);
+
+  // --- Sections: jump links in the head, the one being read is marked ---
+  const ingredientCount = ingredients.filter(r => !r.isHeading && r.name.trim()).length;
+  const navSections: FormSection[] = [
+    ...(isNew && showUrlParsing ? [{ id: 'import', label: 'Import' }] : []),
+    { id: 'basics', label: 'Allgemein' },
+    { id: 'ingredients', label: 'Zutaten', count: ingredientCount },
+    { id: 'steps', label: 'Zubereitung' },
+    { id: 'more', label: 'Tags & Notizen' },
+  ];
+  const navIds = navSections.map(s => s.id);
+  const [activeSection, setActiveSection] = useState(navIds[0]);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const sectionEls = useRef(new Map<string, HTMLElement>());
+  const sectionRef = useCallback((id: string) => (el: HTMLElement | null) => {
+    if (el) sectionEls.current.set(id, el); else sectionEls.current.delete(id);
+  }, []);
+  const scrollFrame = useRef(0);
+  const jumpLockUntil = useRef(0);
+  const handleBodyScroll = () => {
+    if (Date.now() < jumpLockUntil.current) return;
+    cancelAnimationFrame(scrollFrame.current);
+    scrollFrame.current = requestAnimationFrame(() => {
+      const body = bodyRef.current;
+      if (!body) return;
+      let current = navIds[0];
+      for (const id of navIds) {
+        const el = sectionEls.current.get(id);
+        // Counts as read once it reaches the upper quarter.
+        if (el && el.offsetTop - body.clientHeight / 4 <= body.scrollTop) current = id;
+      }
+      if (body.scrollTop > 0 && body.scrollTop + body.clientHeight >= body.scrollHeight - 4) current = navIds[navIds.length - 1];
+      setActiveSection(current);
+    });
+  };
+  const jumpTo = (id: string) => {
+    const el = sectionEls.current.get(id);
+    const body = bodyRef.current;
+    if (!el) return;
+    const behavior: ScrollBehavior = prefersReducedMotion() ? 'auto' : 'smooth';
+    if (isModal && body) {
+      jumpLockUntil.current = Date.now() + 800;
+      body.scrollTo({ top: Math.max(0, el.offsetTop - 12), behavior });
+    } else {
+      el.scrollIntoView({ block: 'start', behavior });
+    }
+    setActiveSection(id);
+  };
 
   /**
    * Fill the form from an imported/generated recipe. Imports only fill empty fields;
@@ -565,6 +565,7 @@ export const RecipeForm: React.FC<RecipeFormProps> = ({
         setIngredients(prev => (prev === shownRows ? sortedRows : prev));
       }
     }
+    setErrors({});
     setEngineSnapshot({ source, name: finalName, ingredients: finalIngredients, defaultServings: finalServings, recipeText: finalText });
   };
 
@@ -648,6 +649,7 @@ export const RecipeForm: React.FC<RecipeFormProps> = ({
     if (!mealId || reparsePhase) return;
     const before = { name, servings, ingredients, shoppingIngredients, recipeText, prepTime, totalTime, engineSnapshot };
     setReparseResult(null);
+    setReparseError(null);
     setReparsePhase('thinking');
     try {
       const got: { result?: ReparseResult; error?: string } = {};
@@ -688,7 +690,7 @@ export const RecipeForm: React.FC<RecipeFormProps> = ({
         },
       });
     } catch (error) {
-      alert('Fehler beim Neu-Parsen: ' + (error instanceof Error ? error.message : 'Unbekannter Fehler'));
+      setReparseError(`Neu parsen hat nicht geklappt: ${errorText(error)}`);
     } finally {
       setReparsePhase(null);
     }
@@ -719,52 +721,64 @@ export const RecipeForm: React.FC<RecipeFormProps> = ({
     const sorted = sortByOrderOfUse(rowsToIngredients(ingredients), recipeText);
     if (sorted.changed) {
       setIngredients(toEditorRows(sorted.ingredients));
-      setOrderNotice('Nach Verwendung in der Zubereitung sortiert.');
+      setIngredientsNotice('Nach Verwendung in der Zubereitung sortiert.');
     } else {
-      setOrderNotice('Nichts verschoben – die Reihenfolge passt schon, oder die Zubereitung nennt zu wenige Zutaten (dann hilft 🔄 Neu parsen).');
+      setIngredientsNotice(canReparse
+        ? 'Nichts verschoben – die Reihenfolge passt schon, oder die Zubereitung nennt zu wenige Zutaten (dann hilft „Neu parsen“ oben).'
+        : 'Nichts verschoben – die Reihenfolge passt schon, oder die Zubereitung nennt zu wenige Zutaten.');
+    }
+  };
+
+  /** Runs one import; errors and „nothing found“ show in the import panel. */
+  const runImport = async (work: () => Promise<boolean>, failPrefix: string) => {
+    setImportError(null);
+    setImportDone(null);
+    setIsParsing(true);
+    try {
+      if (await work()) setImportDone('Übernommen – bitte unten prüfen und dann speichern.');
+    } catch (error) {
+      setImportError(`${failPrefix}: ${errorText(error)}`);
+    } finally {
+      setIsParsing(false);
     }
   };
 
   const handleGenerateRecipe = async () => {
-    if (!aiDescription.trim()) return;
-    try {
-      setIsParsing(true);
+    if (!aiDescription.trim() || isParsing) return;
+    await runImport(async () => {
       setAiStep('recipe');
-      const generated = await generateRecipeFromDescription(aiDescription, allUserTags, categoryHint);
-      setAiStep('ingredients');
-      await applyParsedRecipe(generated, { overwrite: true, skipClean: true, source: 'ai-generate' });
-    } catch (error) {
-      alert('Fehler beim Erstellen: ' + (error instanceof Error ? error.message : 'Unbekannter Fehler'));
-    } finally {
-      setIsParsing(false);
-      setAiStep(null);
-    }
+      try {
+        const generated = await generateRecipeFromDescription(aiDescription, allUserTags, categoryHint);
+        setAiStep('ingredients');
+        await applyParsedRecipe(generated, { overwrite: true, skipClean: true, source: 'ai-generate' });
+        return true;
+      } finally {
+        setAiStep(null);
+      }
+    }, 'Das Rezept ließ sich nicht erstellen');
   };
 
   const handleParseFromURL = async () => {
-    if (!recipeUrl.trim()) return;
-    try {
-      setIsParsing(true);
+    if (!recipeUrl.trim() || isParsing) return;
+    await runImport(async () => {
       const parsed = await parseRecipeFromURL(recipeUrl, allUserTags, categoryHint);
-      if (parsed.ingredientText.trim()) {
-        await importParsedRecipe(parsed, 'import-url');
-      } else {
-        alert('Keine Zutaten gefunden. Bitte überprüfen Sie die URL.');
+      if (!parsed.ingredientText.trim()) {
+        setImportError('Auf dieser Seite wurden keine Zutaten gefunden. Prüfe den Link oder kopiere das Rezept in den Text-Import.');
+        return false;
       }
-    } catch (error) {
-      alert('Fehler beim Parsen der URL: ' + (error instanceof Error ? error.message : 'Unbekannter Fehler'));
-    } finally {
-      setIsParsing(false);
-    }
+      await importParsedRecipe(parsed, 'import-url');
+      return true;
+    }, 'Import fehlgeschlagen');
   };
 
   const handleImageImportSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const selected = Array.from(e.target.files || []);
     if (selected.length === 0) return;
     e.target.value = '';
+    setImportError(null);
     const remainingSlots = 3 - importImages.length;
     if (remainingSlots <= 0) {
-      alert('Maximal 3 Fotos.');
+      setImportError('Höchstens 3 Fotos pro Rezept.');
       return;
     }
     const toAdd = selected.slice(0, remainingSlots);
@@ -773,13 +787,13 @@ export const RecipeForm: React.FC<RecipeFormProps> = ({
       const previews = await Promise.all(compressed.map(f => new Promise<string>((resolve, reject) => {
         const fr = new FileReader();
         fr.onload = () => resolve(fr.result as string);
-        fr.onerror = () => reject(new Error('Preview-Fehler'));
+        fr.onerror = () => reject(new Error('Vorschau fehlgeschlagen'));
         fr.readAsDataURL(f);
       })));
       setImportImages(prev => [...prev, ...compressed]);
       setImportImagePreviews(prev => [...prev, ...previews]);
     } catch (err) {
-      alert('Bild konnte nicht verarbeitet werden: ' + (err instanceof Error ? err.message : 'Unbekannter Fehler'));
+      setImportError(`Das Bild ließ sich nicht verarbeiten: ${errorText(err)}`);
     }
   };
 
@@ -789,44 +803,37 @@ export const RecipeForm: React.FC<RecipeFormProps> = ({
   };
 
   const handleParseFromImages = async () => {
-    if (importImages.length === 0) return;
-    try {
-      setIsParsing(true);
+    if (importImages.length === 0 || isParsing) return;
+    await runImport(async () => {
       const parsed = await parseRecipeFromImages(importImages, allUserTags, categoryHint);
-      if (parsed.ingredientText?.trim()) {
-        await importParsedRecipe(parsed, 'import-photo');
-        setImportImages([]);
-        setImportImagePreviews([]);
-      } else {
-        alert('Keine Zutaten auf den Fotos erkennbar.');
+      if (!parsed.ingredientText?.trim()) {
+        setImportError('Auf den Fotos sind keine Zutaten erkennbar. Am besten die Zutatenliste gerade und scharf fotografieren.');
+        return false;
       }
-    } catch (error) {
-      alert('Fehler beim Parsen der Fotos: ' + (error instanceof Error ? error.message : 'Unbekannter Fehler'));
-    } finally {
-      setIsParsing(false);
-    }
+      await importParsedRecipe(parsed, 'import-photo');
+      setImportImages([]);
+      setImportImagePreviews([]);
+      return true;
+    }, 'Die Fotos ließen sich nicht lesen');
   };
 
   const handleParseFromText = async () => {
-    if (!importText.trim()) return;
-    try {
-      setIsParsing(true);
+    if (!importText.trim() || isParsing) return;
+    await runImport(async () => {
       const parsed = await parseRecipeFromText(importText, allUserTags, categoryHint);
-      if (parsed.ingredientText?.trim()) {
-        await importParsedRecipe(parsed, 'import-text');
-        setImportText('');
-      } else {
-        alert('Keine Zutaten im Text erkennbar.');
+      if (!parsed.ingredientText?.trim()) {
+        setImportError('Im Text sind keine Zutaten erkennbar. Er sollte die Zutatenliste enthalten.');
+        return false;
       }
-    } catch (error) {
-      alert('Fehler beim Parsen des Textes: ' + (error instanceof Error ? error.message : 'Unbekannter Fehler'));
-    } finally {
-      setIsParsing(false);
-    }
+      await importParsedRecipe(parsed, 'import-text');
+      setImportText('');
+      return true;
+    }, 'Der Text ließ sich nicht lesen');
   };
 
   const handleParseIngredients = async () => {
-    if (!ingredientText.trim()) return;
+    if (!ingredientText.trim() || isParsing) return;
+    setPasteError(null);
     try {
       setIsParsing(true);
       const parsed = await parseIngredientsWithAI(ingredientText);
@@ -835,11 +842,14 @@ export const RecipeForm: React.FC<RecipeFormProps> = ({
         setShoppingIngredients(parsed.shoppingIngredients || []);
         // Wok sauce: servings are wok portions, not what the pasted list says.
         if (parsed.servings && !isWokSauce) setServings(parsed.servings);
+        setErrors(prev => ({ ...prev, ingredients: undefined }));
+        setPasteOpen(false);
+        setIngredientsNotice(`${parsed.ingredients.length} Zutaten erkannt, Einkaufsliste neu erstellt.`);
       } else {
-        alert('Keine Zutaten gefunden. Bitte überprüfen Sie den Text.');
+        setPasteError('Keine Zutaten erkannt. Am besten eine Zutat pro Zeile, z.B. „500 g Tomaten“.');
       }
     } catch (error) {
-      alert('Fehler beim Parsen der Zutaten: ' + (error instanceof Error ? error.message : 'Unbekannter Fehler'));
+      setPasteError(`Die Zutaten ließen sich nicht lesen: ${errorText(error)}`);
     } finally {
       setIsParsing(false);
     }
@@ -847,6 +857,7 @@ export const RecipeForm: React.FC<RecipeFormProps> = ({
 
   const handleCleanRecipeText = async () => {
     if (!recipeText.trim()) return;
+    setStepsError(null);
     try {
       setIsCleaning(true);
       // The form's rows as text lines; headings as "Name:" like an imported list.
@@ -860,36 +871,10 @@ export const RecipeForm: React.FC<RecipeFormProps> = ({
       const cleaned = await cleanRecipeText(recipeText, ingredientLines, servings, subRows.filter(isLinked).map(({ name, servings }) => ({ name, servings })));
       setRecipeText(cleaned);
     } catch (error) {
-      alert('Fehler beim Bereinigen: ' + (error instanceof Error ? error.message : 'Unbekannter Fehler'));
+      setStepsError(`Aufräumen hat nicht geklappt: ${errorText(error)}`);
     } finally {
       setIsCleaning(false);
     }
-  };
-
-  const handleAddIngredient = () => setIngredients([...ingredients, { name: '', amount: 0, unit: '', amountText: '' }]);
-  const handleAddHeading = () => setIngredients([...ingredients, { ...headingRow(''), isHeading: true }]);
-  // Moving a heading row is how a section starts in the middle of an existing list.
-  const handleMoveRow = (index: number, delta: -1 | 1) => {
-    const target = index + delta;
-    if (target < 0 || target >= ingredients.length) return;
-    const updated = [...ingredients];
-    [updated[index], updated[target]] = [updated[target], updated[index]];
-    setIngredients(updated);
-  };
-  const ingredientRowCount = ingredients.filter(ing => !ing.isHeading).length;
-  const handleRemoveIngredient = (index: number) => setIngredients(ingredients.filter((_, i) => i !== index));
-  const handleIngredientChange = (index: number, field: keyof FormIngredient, value: string | number) => {
-    const updated = [...ingredients];
-    updated[index] = { ...updated[index], [field]: value };
-    setIngredients(updated);
-  };
-
-  const handleAddShoppingIngredient = () => setShoppingIngredients([...shoppingIngredients, { name: '', amount: 0, unit: '' }]);
-  const handleRemoveShoppingIngredient = (index: number) => setShoppingIngredients(shoppingIngredients.filter((_, i) => i !== index));
-  const handleShoppingIngredientChange = (index: number, field: keyof Ingredient, value: string | number) => {
-    const updated = [...shoppingIngredients];
-    updated[index] = { ...updated[index], [field]: value };
-    setShoppingIngredients(updated);
   };
 
   const handlePhotoSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -918,12 +903,17 @@ export const RecipeForm: React.FC<RecipeFormProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (saving) return;
-    if (!name.trim()) { alert('Bitte geben Sie einen Namen ein'); return; }
     // Heading rows become the `section` of the ingredients below them.
     const validIngredients = rowsToIngredients(ingredients);
-    if (validIngredients.length === 0) { alert('Bitte fügen Sie mindestens eine Zutat hinzu'); return; }
+    const problems = {
+      name: name.trim() ? undefined : 'Bitte gib dem Rezept einen Namen.',
+      ingredients: validIngredients.length > 0 ? undefined : 'Bitte mindestens eine Zutat eintragen.',
+    };
+    setErrors(problems);
+    if (problems.name) { jumpTo('basics'); nameInputRef.current?.focus({ preventScroll: true }); return; }
+    if (problems.ingredients) { jumpTo('ingredients'); return; }
+    if (subRecipesLoading) { setErrors({ submit: 'Ein verlinktes Rezept wird noch importiert – gleich nochmal versuchen.' }); return; }
     const validShoppingIngredients = shoppingIngredients.filter(ing => ing.name.trim() && ing.amount >= 0);
-    if (subRecipesLoading) { alert('Ein verlinktes Rezept wird noch importiert – bitte kurz warten.'); return; }
 
     // 🧩 New linked recipes first: this recipe needs their ids. A row keeps its id, so a second
     // try after an error does not create the recipe twice.
@@ -935,476 +925,484 @@ export const RecipeForm: React.FC<RecipeFormProps> = ({
         let mealId = row.mealId;
         if (!mealId && row.draft) {
           const created = await addMeal(row.draft.meal, row.draft.revision);
-          if (!created) { alert(`Das verlinkte Rezept „${row.name}“ konnte nicht gespeichert werden.`); return; }
+          if (!created) { setErrors({ submit: `Das verlinkte Rezept „${row.name}“ ließ sich nicht speichern.` }); return; }
           mealId = created.id;
           patchSubRow(row.key, { mealId, draft: undefined });
           if (row.draft.photoUrl) void downloadMealPhotoFromUrl(mealId, row.draft.photoUrl);
         }
         if (mealId) subRecipes.push({ mealId, name: row.name, servings: row.servings });
       }
+
+      await onSubmit({
+        meal: {
+          name: name.trim(),
+          ingredients: validIngredients,
+          shoppingIngredients: validShoppingIngredients.length > 0 ? validShoppingIngredients : undefined,
+          defaultServings: servings || 1,
+          starred: initialData?.starred ?? false,
+          recipeUrl: recipeUrl || undefined,
+          comment: comment.trim() || undefined,
+          recipeText: recipeText.trim() || undefined,
+          category: category || undefined,
+          tags: tags.length > 0 ? tags : undefined,
+          rating: rating > 0 ? rating : undefined,
+          prepTime: prepTime ? Number(prepTime) : undefined,
+          totalTime: totalTime ? Number(totalTime) : undefined,
+          subRecipes,
+        },
+        photoFile, deletePhoto, remotePhotoUrl,
+        revision: engineSnapshot ? { engine: engineSnapshot } : undefined,
+      });
+    } catch (error) {
+      setErrors({ submit: `Speichern fehlgeschlagen: ${errorText(error)}` });
     } finally {
       setSaving(false);
     }
-
-    onSubmit({
-      meal: {
-        name: name.trim(),
-        ingredients: validIngredients,
-        shoppingIngredients: validShoppingIngredients.length > 0 ? validShoppingIngredients : undefined,
-        defaultServings: servings,
-        starred: initialData?.starred ?? false,
-        recipeUrl: recipeUrl || undefined,
-        comment: comment.trim() || undefined,
-        recipeText: recipeText.trim() || undefined,
-        category: category || undefined,
-        tags: tags.length > 0 ? tags : undefined,
-        rating: rating > 0 ? rating : undefined,
-        prepTime: prepTime ? Number(prepTime) : undefined,
-        totalTime: totalTime ? Number(totalTime) : undefined,
-        subRecipes,
-      },
-      photoFile, deletePhoto, remotePhotoUrl,
-      revision: engineSnapshot ? { engine: engineSnapshot } : undefined,
-    });
   };
 
-  const engineVersion = initialData?.engineVersion;
-  const engineBox = canReparse && (
-    <div className="recipe-engine-box">
-      <div className="recipe-engine-row">
-        <span className={`recipe-engine-version${engineVersion != null && engineVersion < RECIPE_ENGINE_VERSION ? ' is-old' : ''}`}
-          title="Version der Rezept-Engine (Prompts, Regeln, Modell), mit der das Rezept zuletzt erstellt oder neu geparst wurde">
-          {engineVersion != null ? `Engine v${engineVersion}` : 'Engine unbekannt'}
-        </span>
-        <button type="button" className="btn btn-warning btn-sm" onClick={handleReparse} disabled={Boolean(reparsePhase) || isParsing}>
-          {reparsePhase ? REPARSE_PHASE_LABELS[reparsePhase] : `🔄 Mit aktueller Engine (v${RECIPE_ENGINE_VERSION}) neu parsen`}
-        </button>
-        <button type="button" className="btn btn-muted btn-sm" onClick={toggleHistory} aria-expanded={showHistory}>
-          {showHistory ? 'Verlauf ▲' : 'Verlauf ▼'}
-        </button>
+  // Enter in a one-line field must not save the whole recipe; Ctrl/⌘ + Enter does.
+  const handleFormKeyDown = (e: React.KeyboardEvent<HTMLFormElement>) => {
+    if (e.key !== 'Enter' || e.isDefaultPrevented() || e.nativeEvent.isComposing) return;
+    if (e.metaKey || e.ctrlKey) { e.preventDefault(); e.currentTarget.requestSubmit(); return; }
+    const target = e.target as HTMLElement;
+    if (target instanceof HTMLInputElement && target.type !== 'submit' && target.type !== 'button') e.preventDefault();
+  };
+
+  // ------------------------------------------------------------------------------------------
+  // Parts
+  // ------------------------------------------------------------------------------------------
+
+  const busyLabel = (text: string) => <><Spinner /> {text}</>;
+  const importModes = IMPORT_MODES.filter(m => !m.newOnly || isNew);
+  const importPanel = (
+    <div className="rf-import">
+      <div className="rf-segmented" role="tablist" aria-label="Woher kommt das Rezept?">
+        {importModes.map(m => {
+          const Icon = m.icon;
+          const on = importMode === m.id;
+          return (
+            <button key={m.id} type="button" role="tab" aria-selected={on} className={on ? 'is-active' : undefined}
+              onClick={() => { setImportMode(m.id); setImportError(null); setImportDone(null); }}>
+              <Icon size={15} aria-hidden /> {m.label}
+            </button>
+          );
+        })}
       </div>
-      <p className="recipe-engine-hint">
-        Schickt Rezept, Verlauf{recipeUrl ? ' und die Quelle' : ''} an die KI und schreibt es nach den aktuellen Regeln neu. Deine eigenen Änderungen bleiben erhalten; gespeichert wird erst mit 💾.
-      </p>
+
+      <div className="rf-import-body" role="tabpanel">
+        {importMode === 'url' && (
+          <>
+            <label className="rf-label" htmlFor={fieldId('url')}>Link zur Rezeptseite</label>
+            <div className="rf-inline">
+              <input id={fieldId('url')} className="rf-input" type="url" inputMode="url" value={recipeUrl} placeholder="https://…"
+                onChange={(e) => setRecipeUrl(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter' && !e.metaKey && !e.ctrlKey) { e.preventDefault(); void handleParseFromURL(); } }} />
+              <button type="button" className="rf-btn is-ai is-solid" onClick={handleParseFromURL} disabled={!recipeUrl.trim() || isParsing}>
+                {isParsing ? busyLabel('Importiert…') : 'Importieren'}
+              </button>
+            </div>
+          </>
+        )}
+
+        {importMode === 'text' && (
+          <>
+            {initialImport && (
+              <p className="rf-note">
+                Aus dem Browser übernommen: <strong>{initialImport.title || 'Rezeptseite'}</strong> ({hostOf(initialImport.url)}).
+                Kurz prüfen, dann „Rezept erkennen“ tippen.
+              </p>
+            )}
+            <label className="rf-label" htmlFor={fieldId('import-text')}>Rezepttext</label>
+            <textarea id={fieldId('import-text')} className="rf-input" value={importText} rows={8}
+              onChange={(e) => setImportText(e.target.value)}
+              placeholder="Rezept hier einfügen – Zutaten und Zubereitung, z.B. von einer Seite mit Abo" />
+            <label className="rf-label" htmlFor={fieldId('import-source')}>Quelle <span className="rf-optional">optional, wird nur gespeichert</span></label>
+            <div className="rf-inline">
+              <input id={fieldId('import-source')} className="rf-input" type="url" inputMode="url" value={recipeUrl} placeholder="https://…"
+                onChange={(e) => setRecipeUrl(e.target.value)} />
+              <button type="button" className="rf-btn is-ai is-solid" onClick={handleParseFromText} disabled={!importText.trim() || isParsing}>
+                {isParsing ? busyLabel('Liest…') : 'Rezept erkennen'}
+              </button>
+            </div>
+            {!initialImport && (
+              <p className="rf-hint">
+                Rezept hinter Login oder Abo? Mit dem Lesezeichen „🔖 → Essensplaner“ geht es ohne Kopieren –{' '}
+                <a href="/#einstellungen" target="_blank" rel="noopener">einrichten</a>.
+              </p>
+            )}
+          </>
+        )}
+
+        {importMode === 'image' && (
+          <>
+            <span className="rf-label">Fotos aus dem Kochbuch <span className="rf-optional">bis zu 3</span></span>
+            <div className="rf-import-photos">
+              {importImagePreviews.map((src, i) => (
+                <div key={i} className="rf-import-thumb">
+                  <img src={src} alt={`Foto ${i + 1}`} />
+                  <button type="button" onClick={() => handleImageImportRemove(i)} aria-label={`Foto ${i + 1} entfernen`}><X size={14} aria-hidden /></button>
+                </div>
+              ))}
+              {importImages.length < 3 && (
+                <button type="button" className="rf-import-thumb is-add" onClick={() => imageImportInputRef.current?.click()} disabled={isParsing}>
+                  <Camera size={22} aria-hidden />
+                  <span>{importImages.length === 0 ? 'Foto wählen' : 'Weiteres Foto'}</span>
+                </button>
+              )}
+            </div>
+            <input ref={imageImportInputRef} type="file" accept="image/*" capture="environment" multiple hidden onChange={handleImageImportSelect} />
+            <div className="rf-actions-end">
+              <button type="button" className="rf-btn is-ai is-solid" onClick={handleParseFromImages} disabled={importImages.length === 0 || isParsing}>
+                {isParsing ? busyLabel('Liest…') : importImages.length > 1 ? `Rezept aus ${importImages.length} Fotos erkennen` : 'Rezept erkennen'}
+              </button>
+            </div>
+          </>
+        )}
+
+        {importMode === 'ai' && (
+          <>
+            <label className="rf-label" htmlFor={fieldId('ai')}>{wantsWokSauce ? 'Woksauce beschreiben' : 'Gericht beschreiben'}</label>
+            <textarea id={fieldId('ai')} className="rf-input" value={aiDescription} rows={3} maxLength={2000}
+              onChange={(e) => setAiDescription(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void handleGenerateRecipe(); }
+              }}
+              placeholder={wantsWokSauce
+                ? 'z.B. „Süß-scharfe Gochujang-Sauce mit Honig“ oder „Erdnusssauce wie beim Thai-Imbiss, nicht zu süß“'
+                : 'z.B. „Proteinreiche Linsen-Bolognese für 4 Personen, max. 30 Minuten“ oder „Asiatisches Hähnchen mit Gemüse, ohne Pilze“'} />
+            <div className="rf-split">
+              <p className="rf-hint">Die KI schreibt Name, Zutaten, Zubereitung, Zeiten und Tags. Nochmal erstellen ersetzt das Ergebnis.</p>
+              <button type="button" className="rf-btn is-ai is-solid" onClick={handleGenerateRecipe} disabled={!aiDescription.trim() || isParsing}>
+                {aiStep === 'recipe' ? busyLabel('KI kocht…')
+                  : aiStep === 'ingredients' ? busyLabel('Bereitet Zutaten auf…')
+                  : <><Sparkles size={15} aria-hidden /> {name.trim() && ingredients.some(i => i.name.trim()) ? 'Neu erstellen' : 'Rezept erstellen'}</>}
+              </button>
+            </div>
+          </>
+        )}
+      </div>
+
+      {importError && <InlineError>{importError}</InlineError>}
+      {importDone && !importError && <p className="rf-success" role="status">{importDone}</p>}
+    </div>
+  );
+
+  const engineVersion = initialData?.engineVersion;
+  const engineOld = engineVersion == null || engineVersion < RECIPE_ENGINE_VERSION;
+  const showEditTools = !isNew && (canReparse || showUrlParsing);
+  const editTools = showEditTools && (
+    <div className={`rf-engine${canReparse && engineOld ? ' is-old' : ''}`}>
+      <div className="rf-engine-row">
+        {canReparse && (
+          <span className="rf-engine-text" title="Version der Rezept-Engine (Prompts, Regeln, Modell), mit der das Rezept zuletzt erstellt oder neu geparst wurde">
+            <RefreshCw size={16} aria-hidden />
+            {engineVersion == null
+              ? 'Rezept-Engine unbekannt'
+              : engineOld ? `Erstellt mit Engine v${engineVersion} – aktuell ist v${RECIPE_ENGINE_VERSION}` : `Engine v${engineVersion}, aktuell`}
+          </span>
+        )}
+        <div className="rf-engine-actions">
+          {canReparse && (
+            <button type="button" className="rf-btn is-ai" onClick={handleReparse} disabled={Boolean(reparsePhase) || isParsing}
+              title={`Schickt Rezept, Verlauf${recipeUrl ? ' und Quelle' : ''} an die KI und schreibt es nach den aktuellen Regeln neu. Deine eigenen Änderungen bleiben erhalten.`}>
+              {reparsePhase ? busyLabel(REPARSE_PHASE_LABELS[reparsePhase])
+                : <><RefreshCw size={15} aria-hidden /> {engineOld ? `Auf v${RECIPE_ENGINE_VERSION} umsteigen` : 'Neu parsen'}</>}
+            </button>
+          )}
+          {showUrlParsing && (
+            <button type="button" className="rf-btn is-quiet" aria-expanded={importOpen} onClick={() => setImportOpen(o => !o)}
+              title="Rezept nochmal aus Link, Foto oder Text einlesen">
+              <ClipboardPaste size={15} aria-hidden /> Import <ChevronDown size={15} className="rf-chevron" aria-hidden />
+            </button>
+          )}
+          {canReparse && (
+            <button type="button" className="rf-btn is-quiet" aria-expanded={showHistory} onClick={toggleHistory}>
+              <History size={15} aria-hidden /> Verlauf <ChevronDown size={15} className="rf-chevron" aria-hidden />
+            </button>
+          )}
+        </div>
+      </div>
+      {canReparse && engineOld && engineVersion != null && !reparsePhase && !reparseResult && (
+        <p className="rf-hint">
+          v{RECIPE_ENGINE_VERSION} {engineUpgradeText(engineVersion)}. Deine eigenen Änderungen bleiben erhalten.
+        </p>
+      )}
+      {reparsePhase && <p className="rf-hint" role="status">Die KI arbeitet – gespeichert wird erst mit „{submitLabel}“.</p>}
+      {reparseError && <InlineError>{reparseError}</InlineError>}
       {reparseResult && (
-        <div className="recipe-engine-result">
-          <div className="recipe-engine-result-head">
+        <div className="rf-engine-result">
+          <div className="rf-engine-result-head">
             <strong>Neu geparst mit Engine v{reparseResult.engineVersion}</strong>
             <span>
-              {reparseResult.seconds} s{reparseResult.usedHistory ? ' · mit Verlauf' : ''}{reparseResult.usedSource ? ' · mit Quelle' : ''}
+              in {reparseResult.seconds} s{reparseResult.usedHistory ? ', mit Verlauf' : ''}{reparseResult.usedSource ? ', mit Quelle' : ''}
             </span>
-            <button type="button" className="btn btn-muted btn-sm" onClick={reparseResult.undo}>↩ Rückgängig</button>
+            <button type="button" className="rf-btn is-quiet" onClick={reparseResult.undo}><Undo2 size={15} aria-hidden /> Rückgängig</button>
           </div>
           {reparseResult.changes.length > 0 && (
             <ul>{reparseResult.changes.map((c, i) => <li key={i}>{c}</li>)}</ul>
           )}
-          {reparseResult.sourceError && <p className="recipe-engine-hint">Quelle nicht verfügbar ({reparseResult.sourceError}) – nur Rezept und Verlauf verwendet.</p>}
-          <p className="recipe-engine-hint">Bitte prüfen und dann speichern.</p>
+          {reparseResult.sourceError && <p className="rf-hint">Quelle nicht verfügbar ({reparseResult.sourceError}) – nur Rezept und Verlauf verwendet.</p>}
+          <p className="rf-hint">Bitte prüfen und dann speichern.</p>
+        </div>
+      )}
+      {importOpen && (
+        <div className="rf-engine-panel">
+          <p className="rf-hint">Füllt leere Felder aus der Quelle; die Zutatenliste wird ersetzt.</p>
+          {importPanel}
         </div>
       )}
       {showHistory && (
-        history ? (
-          history.revisions.length > 0 ? (
-            <ol className="recipe-history">
-              {history.revisions.map(r => (
-                <li key={r.id} className={r.byUser ? 'by-user' : undefined}>
-                  <span className="recipe-history-when">{new Date(`${r.createdAt.replace(' ', 'T')}Z`).toLocaleString('de-AT', { dateStyle: 'short', timeStyle: 'short' })}</span>
-                  <span className="recipe-history-source">{REVISION_SOURCE_LABELS[r.source] ?? r.source}</span>
-                  {r.engineVersion != null && !r.byUser && <span className="recipe-history-engine" title={r.engineLabel ?? undefined}>v{r.engineVersion}</span>}
-                  {r.summary.length > 0 && <span className="recipe-history-summary">{r.summary.join(' · ')}</span>}
-                </li>
-              ))}
-            </ol>
-          ) : <p className="recipe-engine-hint">Noch kein Verlauf – er beginnt mit der nächsten Änderung.</p>
-        ) : <p className="recipe-engine-hint">Lädt…</p>
+        <div className="rf-engine-panel">
+          {history ? (
+            history.revisions.length > 0 ? (
+              <ol className="recipe-history">
+                {history.revisions.map(r => (
+                  <li key={r.id} className={r.byUser ? 'by-user' : undefined}>
+                    <span className="recipe-history-when">{new Date(`${r.createdAt.replace(' ', 'T')}Z`).toLocaleString('de-AT', { dateStyle: 'short', timeStyle: 'short' })}</span>
+                    <span className="recipe-history-source">{REVISION_SOURCE_LABELS[r.source] ?? r.source}</span>
+                    {r.engineVersion != null && !r.byUser && <span className="recipe-history-engine" title={r.engineLabel ?? undefined}>v{r.engineVersion}</span>}
+                    {r.summary.length > 0 && <span className="recipe-history-summary">{r.summary.join(' · ')}</span>}
+                  </li>
+                ))}
+              </ol>
+            ) : <p className="rf-hint">Noch kein Verlauf – er beginnt mit der nächsten Änderung.</p>
+          ) : <p className="rf-hint">Lädt…</p>}
+        </div>
       )}
     </div>
   );
 
+  const importedSubRows = subRows.filter(r => r.key.startsWith('import-'));
+  const hasMarkers = /{[^{}\n]{1,24}}/.test(recipeText);
+
   return (
-    <form id={formId} onSubmit={handleSubmit}>
-      {engineBox}
-      {showUrlParsing && (
-        <div style={{ marginBottom: '15px' }}>
-          <div style={{ display: 'flex', gap: '6px', marginBottom: '10px' }}>
-            <button
-              type="button"
-              className={`pill ${importMode === 'url' ? 'pill-active' : ''}`}
-              onClick={() => setImportMode('url')}
-              style={{ fontSize: '13px', padding: '4px 12px' }}
-            >🌐 URL</button>
-            <button
-              type="button"
-              className={`pill ${importMode === 'image' ? 'pill-active' : ''}`}
-              onClick={() => setImportMode('image')}
-              style={{ fontSize: '13px', padding: '4px 12px' }}
-            >📷 Foto</button>
-            <button
-              type="button"
-              className={`pill ${importMode === 'text' ? 'pill-active' : ''}`}
-              onClick={() => setImportMode('text')}
-              style={{ fontSize: '13px', padding: '4px 12px' }}
-            >📝 Text</button>
-            {/* Only for new recipes — on an existing one it would replace its content. */}
-            {!initialData && (
-              <button
-                type="button"
-                className={`pill ${importMode === 'ai' ? 'pill-active' : ''}`}
-                onClick={() => setImportMode('ai')}
-                style={{ fontSize: '13px', padding: '4px 12px' }}
-              >✨ KI</button>
+    <form id={formId} className={`recipe-form${isModal ? ' is-modal' : ''}`} onSubmit={handleSubmit} onKeyDown={handleFormKeyDown} noValidate>
+      {isModal && (
+        <header className="rf-head">
+          <div className="rf-head-row">
+            <h3 className="rf-title">{title}</h3>
+            {onCancel && (
+              <button type="button" className="rf-icon-btn rf-close" onClick={requestClose} aria-label="Schließen" title="Schließen (Esc)">
+                <X size={20} aria-hidden />
+              </button>
             )}
           </div>
+          <SectionNav sections={navSections} active={activeSection} onJump={jumpTo} />
+        </header>
+      )}
 
-          {importMode === 'ai' ? (
-            <div>
-              <label style={{ display: 'block', marginBottom: '5px' }}>{wantsWokSauce ? 'Woksauce beschreiben:' : 'Gericht beschreiben:'}</label>
-              <textarea
-                className="textarea"
-                value={aiDescription}
-                onChange={(e) => setAiDescription(e.target.value)}
-                onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) handleGenerateRecipe(); }}
-                placeholder={wantsWokSauce
-                  ? 'z.B. „Süß-scharfe Gochujang-Sauce mit Honig“\noder „Erdnusssauce wie beim Thai-Imbiss, nicht zu süß“'
-                  : 'z.B. „Proteinreiche Linsen-Bolognese für 4 Personen, max. 30 Minuten“\noder „Asiatisches Hähnchen mit Gemüse, ohne Pilze, Meal-Prep-tauglich“'}
-                rows={4}
-                maxLength={2000}
-                style={{ width: '100%', fontSize: '13px' }}
-              />
-              <p style={{ fontSize: '12px', color: 'var(--text)', margin: '4px 0 0' }}>
-                Die KI erstellt Name, Zutaten, Zubereitung, Zeiten und Tags. Alles lässt sich danach unten anpassen;
-                erneutes Erstellen ersetzt das Ergebnis.
-              </p>
-              <button
-                type="button"
-                className="btn btn-warning"
-                onClick={handleGenerateRecipe}
-                disabled={!aiDescription.trim() || isParsing}
-                style={{ marginTop: '8px', display: 'block', marginLeft: 'auto', marginRight: 'auto' }}
-              >
-                {aiStep === 'recipe' ? '✨ KI kocht…' : aiStep === 'ingredients' ? '✨ Zutaten werden aufbereitet…' : name.trim() && ingredients.some(i => i.name.trim()) ? '✨ Neu erstellen' : '✨ Rezept erstellen'}
-              </button>
+      <div className="rf-body" ref={bodyRef} onScroll={isModal ? handleBodyScroll : undefined}>
+        {editTools}
+
+        {isNew && showUrlParsing && (
+          <FormSectionBlock id="import" title="Importieren" sectionRef={sectionRef('import')}>
+            <p className="rf-section-intro">Aus einem Link, Foto oder Text ausfüllen lassen – oder unten selbst eintragen.</p>
+            {importPanel}
+          </FormSectionBlock>
+        )}
+
+        {importedSubRows.length > 0 && (
+          <p className="rf-note">
+            Dieses Rezept baut auf anderen Rezepten auf: {importedSubRows.map(r => (
+              `${r.name} (${r.loading ? 'wird importiert…' : r.draft ? 'neu, verlinkt' : r.mealId ? 'aus deinen Rezepten, verlinkt' : 'noch offen'})`
+            )).join(', ')}. Details unter Zutaten bei „Verlinkte Rezepte“.
+          </p>
+        )}
+
+        <FormSectionBlock id="basics" title="Allgemein" sectionRef={sectionRef('basics')}>
+          <div className="rf-basics">
+            <PhotoTile src={photoPreview} note={photoNote}
+              onUpload={() => fileInputRef.current?.click()} onSearch={() => setShowImageSearch(true)} onRemove={handlePhotoRemove} />
+            <input ref={fileInputRef} type="file" accept="image/jpeg,image/png,image/webp" onChange={handlePhotoSelect} hidden />
+            <div className="rf-basics-fields">
+              <div className="rf-field">
+                <label className="rf-label" htmlFor={fieldId('name')}>Name</label>
+                <input ref={nameInputRef} id={fieldId('name')} className={`rf-input rf-input-name${errors.name ? ' is-invalid' : ''}`} type="text"
+                  value={name} placeholder="z.B. Butter Chicken" aria-invalid={Boolean(errors.name)}
+                  aria-describedby={errors.name ? fieldId('name-error') : undefined}
+                  onChange={(e) => { setName(e.target.value); if (errors.name) setErrors(prev => ({ ...prev, name: undefined })); }} />
+                {errors.name && <InlineError id={fieldId('name-error')}>{errors.name}</InlineError>}
+              </div>
+              <div className="rf-grid rf-grid-2">
+                <div className="rf-field">
+                  <label className="rf-label" htmlFor={fieldId('category')}>Kategorie</label>
+                  <select id={fieldId('category')} className="rf-input" value={category}
+                    onChange={(e) => { setCategory(e.target.value); setHintCategory(e.target.value); }}>
+                    <option value="">Keine Kategorie</option>
+                    {RECIPE_CATEGORIES.map(cat => (<option key={cat.value} value={cat.value}>{cat.label}</option>))}
+                  </select>
+                </div>
+                <div className="rf-field">
+                  <span className="rf-label" id={fieldId('rating')}>Bewertung</span>
+                  <RatingInput value={rating} onChange={setRating} labelId={fieldId('rating')} />
+                </div>
+              </div>
+              <div className="rf-grid rf-grid-3">
+                <div className="rf-field">
+                  <label className="rf-label" htmlFor={fieldId('servings')}>Portionen</label>
+                  <ServingsStepper id={fieldId('servings')} value={servings} onChange={setServings} />
+                </div>
+                <div className="rf-field">
+                  <label className="rf-label" htmlFor={fieldId('prep')}>Aktive Zeit</label>
+                  <div className="rf-suffix">
+                    <input id={fieldId('prep')} className="rf-input" type="number" min="0" step="1" inputMode="numeric" value={prepTime} placeholder="–"
+                      onChange={(e) => setPrepTime(e.target.value ? parseInt(e.target.value) : '')} />
+                    <span aria-hidden>min</span>
+                  </div>
+                </div>
+                <div className="rf-field">
+                  <label className="rf-label" htmlFor={fieldId('total')}>Gesamtzeit</label>
+                  <div className="rf-suffix">
+                    <input id={fieldId('total')} className="rf-input" type="number" min="0" step="1" inputMode="numeric" value={totalTime} placeholder="–"
+                      onChange={(e) => setTotalTime(e.target.value ? parseInt(e.target.value) : '')} />
+                    <span aria-hidden>min</span>
+                  </div>
+                </div>
+              </div>
+              {isWokSauce && <p className="rf-hint">Woksauce: 1 Portion = Sauce für 1 Wok-Portion (≈ 60–80 ml).</p>}
             </div>
-          ) : importMode === 'url' ? (
-            <div>
-              <label style={{ display: 'block', marginBottom: '5px' }}>Rezept-URL:</label>
-              <input className="input" type="url" value={recipeUrl} onChange={(e) => setRecipeUrl(e.target.value)} placeholder="https://..." style={{ width: '100%' }} />
-              <button type="button" className="btn btn-warning" onClick={handleParseFromURL} disabled={!recipeUrl.trim() || isParsing} style={{ marginTop: '8px', display: 'block', marginLeft: 'auto', marginRight: 'auto' }}>
-                {isParsing ? '🤖 Parst...' : '🌐 Rezept von URL parsen'}
-              </button>
+          </div>
+          {showImageSearch && (
+            <ImageSearchDialog
+              initialQuery={imageSearchQuery(name)}
+              onPick={handleImageSearchPick}
+              onClose={() => setShowImageSearch(false)}
+            />
+          )}
+        </FormSectionBlock>
+
+        <FormSectionBlock id="ingredients" title="Zutaten" sectionRef={sectionRef('ingredients')} actions={<>
+          <button type="button" className="rf-btn is-quiet" onClick={handleSortByUse} disabled={!recipeText.trim()}
+            title="Zutaten in der Reihenfolge, in der die Zubereitung sie zum ersten Mal nennt (innerhalb jedes Abschnitts)">
+            <ArrowDownUp size={15} aria-hidden /> Nach Verwendung
+          </button>
+          <button type="button" className="rf-btn is-quiet" aria-expanded={pasteOpen} onClick={() => { setPasteOpen(o => !o); setPasteError(null); }}>
+            <ClipboardPaste size={15} aria-hidden /> Als Text einfügen
+          </button>
+        </>}>
+          {pasteOpen && (
+            <div className="rf-paste">
+              <label className="rf-label" htmlFor={fieldId('paste')}>Zutatenliste</label>
+              <textarea id={fieldId('paste')} className="rf-input" value={ingredientText} rows={6} autoFocus
+                onChange={(e) => setIngredientText(e.target.value)}
+                placeholder={'Eine Zutat pro Zeile, z.B.:\n2 Zwiebeln\n500 g Tomaten\n3 Zehen Knoblauch\n2 EL Olivenöl'} />
+              <div className="rf-split">
+                <p className="rf-hint">Die KI liest die Liste, ersetzt die Zutaten unten und erstellt die Einkaufsliste neu.</p>
+                <button type="button" className="rf-btn is-ai is-solid" onClick={handleParseIngredients} disabled={!ingredientText.trim() || isParsing}>
+                  {isParsing ? busyLabel('Liest…') : <><Sparkles size={15} aria-hidden /> Zutaten erkennen</>}
+                </button>
+              </div>
+              {pasteError && <InlineError>{pasteError}</InlineError>}
             </div>
-          ) : importMode === 'text' ? (
-            <div>
-              {initialImport && (
-                <p className="browser-import-banner">
-                  🔖 Aus dem Browser übernommen: <strong>{initialImport.title || 'Rezeptseite'}</strong>
-                  {' '}({hostOf(initialImport.url)}). Kurz prüfen, dann „📝 Rezept aus Text parsen“ tippen.
+          )}
+          <IngredientSheet rows={ingredients} newRow={emptyRow} newHeading={() => ({ ...headingRow(''), isHeading: true })}
+            invalid={Boolean(errors.ingredients)}
+            onRowsChange={(rows) => { setIngredients(rows); setIngredientsNotice(null); if (errors.ingredients) setErrors(prev => ({ ...prev, ingredients: undefined })); }} />
+          {errors.ingredients && <InlineError>{errors.ingredients}</InlineError>}
+          {ingredientsNotice && <p className="rf-hint" role="status">{ingredientsNotice}</p>}
+
+          <SubRecipesField rows={subRows} recipes={linkableRecipes} dishServings={servings} disabled={isParsing || saving}
+            onChange={setSubRows} onImport={handleImportSubRecipe} />
+
+          <div className="rf-sub">
+            <button type="button" className="rf-disclosure" aria-expanded={shoppingOpen} onClick={() => setShoppingOpen(o => !o)}>
+              <ShoppingCart size={16} aria-hidden />
+              <span>Einkaufsliste</span>
+              <span className="rf-disclosure-meta">
+                {shoppingIngredients.length > 0 ? `${shoppingIngredients.length} ${shoppingIngredients.length === 1 ? 'Zutat' : 'Zutaten'}` : 'noch leer'}
+              </span>
+              <ChevronDown size={16} className="rf-chevron" aria-hidden />
+            </button>
+            {shoppingOpen && (
+              <div className="rf-sub-body">
+                <p className="rf-hint">
+                  So landet das Rezept auf der Einkaufsliste: in g, ml oder Stück, ohne Salz und Pfeffer. Entsteht beim Erkennen der Zutaten – hier nur nachbessern.
                 </p>
-              )}
-              <label style={{ display: 'block', marginBottom: '5px' }}>Rezept-Text (eingefügt):</label>
-              <textarea
-                className="textarea"
-                value={importText}
-                onChange={(e) => setImportText(e.target.value)}
-                placeholder="Hier den Rezepttext einfügen (z.B. aus einer Website mit Paywall)..."
-                rows={10}
-                style={{ width: '100%', fontSize: '13px' }}
+                <ShoppingSheet rows={shoppingIngredients} onRowsChange={setShoppingIngredients} />
+              </div>
+            )}
+          </div>
+        </FormSectionBlock>
+
+        <FormSectionBlock id="steps" title="Zubereitung" sectionRef={sectionRef('steps')} actions={
+          <button type="button" className="rf-btn is-ai" onClick={handleCleanRecipeText} disabled={!recipeText.trim() || isCleaning}
+            title="Bringt den Text in die Form der App: Arbeitsschritte, österreichische Küchensprache, Mengen zum Umrechnen, Kästen für Tipps und Vorlaufzeiten">
+            {isCleaning ? busyLabel('Räumt auf…') : <><Sparkles size={15} aria-hidden /> Aufräumen</>}
+          </button>
+        }>
+          <textarea id={fieldId('steps')} aria-labelledby="rf-steps-title" className="rf-input rf-steps" value={recipeText} rows={12}
+            onChange={(e) => setRecipeText(e.target.value)}
+            placeholder={'1. Zwiebeln fein schneiden und in Butter glasig anschwitzen.\n2. …'} />
+          <p className="rf-hint">
+            Schritte mit 1., 2., …, Zwischentitel mit ###, Kästen mit „&gt; **Tipp:**“, „&gt; **Achtung:**“ oder „&gt; **Vorab:**“.
+            {hasMarkers && <> Mengen in geschweiften Klammern wie {'{200 g}'} rechnet die Rezeptansicht mit den Portionen um.</>}
+          </p>
+          {stepsError && <InlineError>{stepsError}</InlineError>}
+        </FormSectionBlock>
+
+        <FormSectionBlock id="more" title="Tags & Notizen" sectionRef={sectionRef('more')}>
+          <div className="rf-tags">
+            {TAG_GROUPS.map(group => (
+              <TagGroupRow
+                key={group.key}
+                groupKey={group.key}
+                label={group.label}
+                predefinedValues={group.values as unknown as string[]}
+                selectedTags={tags}
+                allKnownValues={knownValuesByGroup[group.key] || []}
+                onToggle={toggleTag}
+                onAdd={addTag}
+                onRemove={removeTag}
               />
-              <label style={{ display: 'block', marginTop: '8px', marginBottom: '5px', fontSize: '13px' }}>Quelle-URL (optional, wird nur gespeichert):</label>
-              <input
-                className="input"
-                type="url"
-                value={recipeUrl}
-                onChange={(e) => setRecipeUrl(e.target.value)}
-                placeholder="https://..."
-                style={{ width: '100%' }}
-              />
-              <button
-                type="button"
-                className="btn btn-warning"
-                onClick={handleParseFromText}
-                disabled={!importText.trim() || isParsing}
-                style={{ marginTop: '8px', display: 'block', marginLeft: 'auto', marginRight: 'auto' }}
-              >
-                {isParsing ? '🤖 Parst...' : '📝 Rezept aus Text parsen'}
-              </button>
-              {!initialImport && (
-                <p style={{ fontSize: '12px', color: 'var(--text-muted)', margin: '8px 0 0', textAlign: 'center' }}>
-                  Rezept hinter Login oder Abo? Mit dem Lesezeichen <b>🔖 → Essensplaner</b> geht es ohne Kopieren –{' '}
-                  <a href="/#einstellungen" target="_blank" rel="noopener">einrichten</a>.
-                </p>
-              )}
-            </div>
-          ) : (
-            <div>
-              <label style={{ display: 'block', marginBottom: '5px' }}>Kochbuch-Foto(s): <span style={{ fontSize: '12px', color: 'var(--text)' }}>max. 3</span></label>
-              {importImagePreviews.length > 0 && (
-                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '8px' }}>
-                  {importImagePreviews.map((src, i) => (
-                    <div key={i} style={{ position: 'relative' }}>
-                      <img src={src} alt={`Foto ${i + 1}`} style={{ width: '120px', height: '120px', objectFit: 'cover', borderRadius: 'var(--radius-sm)' }} />
-                      <button type="button" className="btn btn-danger btn-sm" onClick={() => handleImageImportRemove(i)} style={{ position: 'absolute', top: '4px', right: '4px' }}>✗</button>
-                    </div>
+            ))}
+            {unstructuredTags.length > 0 && (
+              <div className="rf-tag-group">
+                <span className="rf-tag-label">Sonstige</span>
+                <div className="rf-chips">
+                  {unstructuredTags.map(tag => (
+                    <button key={tag} type="button" className="rf-chip is-on" onClick={() => removeTag(tag)} aria-label={`${tag} entfernen`}>
+                      {tag} <X size={13} aria-hidden />
+                    </button>
                   ))}
                 </div>
-              )}
-              <input
-                ref={imageImportInputRef}
-                type="file"
-                accept="image/*"
-                capture="environment"
-                multiple
-                onChange={handleImageImportSelect}
-                style={{ display: 'none' }}
-              />
-              <div style={{ display: 'flex', gap: '8px', justifyContent: 'center', flexWrap: 'wrap' }}>
-                <button
-                  type="button"
-                  className="btn btn-muted"
-                  onClick={() => imageImportInputRef.current?.click()}
-                  disabled={importImages.length >= 3 || isParsing}
-                >
-                  {importImages.length === 0 ? '📷 Foto wählen' : '+ Weiteres Foto'}
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-warning"
-                  onClick={handleParseFromImages}
-                  disabled={importImages.length === 0 || isParsing}
-                >
-                  {isParsing ? '🤖 Parst...' : `📷 Rezept aus ${importImages.length || ''} Foto${importImages.length === 1 ? '' : 's'} parsen`}
-                </button>
+              </div>
+            )}
+          </div>
+          <div className="rf-field">
+            <label className="rf-label" htmlFor={fieldId('comment')}>Kommentar</label>
+            <textarea id={fieldId('comment')} className="rf-input" value={comment} rows={3}
+              onChange={(e) => setComment(e.target.value)} placeholder="Eigene Notizen, z.B. was beim nächsten Mal anders sein soll" />
+          </div>
+          {!isNew && (
+            <div className="rf-field">
+              <label className="rf-label" htmlFor={fieldId('source')}>Quelle</label>
+              <div className="rf-inline">
+                <input id={fieldId('source')} className="rf-input" type="url" inputMode="url" value={recipeUrl} placeholder="https://…"
+                  onChange={(e) => setRecipeUrl(e.target.value)} />
+                {/^https?:\/\//i.test(recipeUrl.trim()) && (
+                  <a className="rf-icon-btn" href={recipeUrl.trim()} target="_blank" rel="noopener noreferrer" aria-label="Quelle in neuem Tab öffnen" title="Quelle öffnen">
+                    <ExternalLink size={16} aria-hidden />
+                  </a>
+                )}
               </div>
             </div>
           )}
-        </div>
-      )}
-
-      {subRows.some(r => r.key.startsWith('import-')) && (
-        <p className="browser-import-banner">
-          🧩 Dieses Rezept baut auf anderen Rezepten auf: {subRows.filter(r => r.key.startsWith('import-')).map(r => (
-            `${r.name} (${r.loading ? 'wird importiert…' : r.draft ? 'neu, verlinkt' : r.mealId ? 'aus deinen Rezepten, verlinkt' : 'noch offen'})`
-          )).join(', ')}. Details unten bei „Verlinkte Rezepte“.
-        </p>
-      )}
-
-      {/* Photo */}
-      <div style={{ marginBottom: '15px' }}>
-        <label style={{ display: 'block', marginBottom: '5px' }}>Foto:</label>
-        {photoPreview && (
-          <div style={{ marginBottom: '8px', position: 'relative', display: 'inline-block' }}>
-            <img src={photoPreview} alt="Rezeptfoto" style={{ maxWidth: '200px', maxHeight: '150px', borderRadius: 'var(--radius-sm)', objectFit: 'cover' }} />
-            <button type="button" className="btn btn-danger btn-sm" onClick={handlePhotoRemove} style={{ position: 'absolute', top: '4px', right: '4px' }}>✗</button>
-          </div>
-        )}
-        {photoNote && <p className="photo-note">{photoNote}</p>}
-        <div className="photo-actions">
-          <input ref={fileInputRef} type="file" accept="image/jpeg,image/png,image/webp" onChange={handlePhotoSelect} style={{ display: 'none' }} />
-          <button type="button" className="btn btn-muted" onClick={() => fileInputRef.current?.click()}>{photoPreview ? 'Foto ändern' : 'Foto hochladen'}</button>
-          <button type="button" className="btn btn-muted" onClick={() => setShowImageSearch(true)} title="Im Web nach einem Foto des Gerichts suchen">🔍 Bild suchen</button>
-        </div>
-        {showImageSearch && (
-          <ImageSearchDialog
-            initialQuery={imageSearchQuery(name)}
-            onPick={handleImageSearchPick}
-            onClose={() => setShowImageSearch(false)}
-          />
-        )}
+        </FormSectionBlock>
       </div>
 
-      {/* Name */}
-      <div style={{ marginBottom: '15px' }}>
-        <label style={{ display: 'block', marginBottom: '5px' }}>Name:*</label>
-        <input className="input" type="text" value={name} onChange={(e) => setName(e.target.value)} required style={{ width: '100%' }} />
-      </div>
-
-      {/* Category */}
-      <div style={{ marginBottom: '15px' }}>
-        <label style={{ display: 'block', marginBottom: '5px' }}>Kategorie:</label>
-        <select className="input" value={category} onChange={(e) => { setCategory(e.target.value); setHintCategory(e.target.value); }} style={{ width: '100%' }}>
-          <option value="">Keine Kategorie</option>
-          {RECIPE_CATEGORIES.map(cat => (<option key={cat.value} value={cat.value}>{cat.label}</option>))}
-        </select>
-      </div>
-
-      {/* Structured Tags */}
-      <div style={{ marginBottom: '15px' }}>
-        <label style={{ display: 'block', marginBottom: '5px' }}>Tags:</label>
-        {TAG_GROUPS.map(group => (
-          <TagGroupSelector
-            key={group.key}
-            groupKey={group.key}
-            label={group.label}
-            predefinedValues={group.values as unknown as string[]}
-            selectedTags={tags}
-            allKnownValues={knownValuesByGroup[group.key] || []}
-            onToggle={toggleTag}
-            onAdd={addTag}
-            onRemove={removeTag}
-          />
-        ))}
-        {unstructuredTags.length > 0 && (
-          <div style={{ marginTop: '6px' }}>
-            <span style={{ fontSize: '12px', color: 'var(--text)' }}>Sonstige: </span>
-            {unstructuredTags.map(tag => (
-              <button
-                key={tag}
-                type="button"
-                className="pill pill-active"
-                onClick={() => removeTag(tag)}
-                style={{ fontSize: '12px', padding: '2px 8px' }}
-              >
-                {tag} ✗
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {/* Servings + Times + Rating */}
-      <div style={{ display: 'flex', gap: '20px', flexWrap: 'wrap', marginBottom: '15px' }}>
-        <div>
-          <label style={{ display: 'block', marginBottom: '5px' }}>Portionen:*</label>
-          <input className="input" type="number" min="1" value={servings} onChange={(e) => setServings(parseInt(e.target.value) || 0)} onBlur={() => { if (!servings) setServings(1); }} required style={{ width: '80px' }} />
-          {isWokSauce && (
-            <div style={{ fontSize: '11px', color: 'var(--text)', marginTop: '4px', maxWidth: '220px', lineHeight: 1.35 }}>
-              Woksauce: 1 Portion = Sauce für 1 Wok-Portion (≈ 60–80 ml).
-            </div>
-          )}
+      <footer className="rf-foot">
+        <div className="rf-foot-status" aria-live="polite">
+          {errors.submit
+            ? <span className="rf-foot-error"><CircleAlert size={15} aria-hidden /> {errors.submit}</span>
+            : (errors.name || errors.ingredients)
+              ? <span className="rf-foot-error"><CircleAlert size={15} aria-hidden /> {errors.name ?? errors.ingredients}</span>
+              : dirty && !saving ? <span className="rf-dirty">Nicht gespeichert</span> : null}
         </div>
-        <div>
-          <label style={{ display: 'block', marginBottom: '5px' }}>Aktive Zeit:</label>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-            <input className="input" type="number" min="0" step="1" value={prepTime} onChange={(e) => setPrepTime(e.target.value ? parseInt(e.target.value) : '')} style={{ width: '70px' }} placeholder="—" />
-            <span style={{ fontSize: '12px', color: 'var(--text)' }}>Min.</span>
-          </div>
-        </div>
-        <div>
-          <label style={{ display: 'block', marginBottom: '5px' }}>Gesamtzeit:</label>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-            <input className="input" type="number" min="0" step="1" value={totalTime} onChange={(e) => setTotalTime(e.target.value ? parseInt(e.target.value) : '')} style={{ width: '70px' }} placeholder="—" />
-            <span style={{ fontSize: '12px', color: 'var(--text)' }}>Min.</span>
-          </div>
-        </div>
-        <div>
-          <label style={{ display: 'block', marginBottom: '5px' }}>Bewertung:</label>
-          <div className="rating-stars rating-stars-interactive">
-            {[1, 2, 3, 4, 5].map(star => (
-              <span key={star} onClick={() => setRating(rating === star ? 0 : star)} style={{ cursor: 'pointer', fontSize: '22px' }}>
-                {star <= rating ? '★' : '☆'}
-              </span>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      {/* Comment */}
-      <div style={{ marginBottom: '15px' }}>
-        <label style={{ display: 'block', marginBottom: '5px' }}>Kommentar:</label>
-        <textarea className="textarea" value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Optionale Notizen zum Rezept..." rows={3} style={{ width: '100%' }} />
-      </div>
-
-      {/* Recipe text */}
-      <div style={{ marginBottom: '15px' }}>
-        <label style={{ display: 'block', marginBottom: '5px' }}>Zubereitung:</label>
-        <textarea className="textarea" value={recipeText} onChange={(e) => setRecipeText(e.target.value)} placeholder="Optionale Zubereitungsschritte..." rows={6} style={{ width: '100%' }} />
-        {/{[^{}\n]{1,24}}/.test(recipeText) && (
-          <p style={{ margin: '4px 0 0', fontSize: '12px', color: 'var(--text-muted)' }}>
-            Mengen in geschweiften Klammern wie {'{200 g}'} rechnet die Rezeptansicht mit den Portionen um.
-          </p>
-        )}
-        <button type="button" className="btn btn-warning" onClick={handleCleanRecipeText} disabled={!recipeText.trim() || isCleaning} style={{ marginTop: '8px', display: 'block', marginLeft: 'auto', marginRight: 'auto' }}>
-          {isCleaning ? '🤖 Räumt auf...' : '✨ Aufräumen'}
+        {onCancel && <button type="button" className="rf-btn is-quiet rf-foot-cancel" onClick={requestClose}>Abbrechen</button>}
+        <button type="submit" className="btn btn-primary rf-foot-save" disabled={saving || subRecipesLoading} title="Auch mit Strg/⌘ + Enter">
+          {saving ? busyLabel('Speichert…') : submitLabel}
         </button>
-      </div>
-
-      {/* Ingredient text parsing */}
-      <div style={{ marginBottom: '15px' }}>
-        <label style={{ display: 'block', marginBottom: '5px' }}>ODER Zutatenliste einfügen:</label>
-        <textarea className="textarea" value={ingredientText} onChange={(e) => setIngredientText(e.target.value)} placeholder={"Z.B.:\n2 Zwiebeln\n500g Tomaten\n3 Zehen Knoblauch\n2 EL Olivenöl"} rows={6} style={{ width: '100%' }} />
-        <button type="button" className="btn btn-accent" onClick={handleParseIngredients} disabled={!ingredientText.trim() || isParsing} style={{ marginTop: '8px', display: 'block', marginLeft: 'auto', marginRight: 'auto' }}>
-          {isParsing ? '🤖 Parst...' : '📝 Zutaten parsen'}
-        </button>
-      </div>
-
-      <SubRecipesField rows={subRows} recipes={linkableRecipes} dishServings={servings} disabled={isParsing || saving}
-        onChange={setSubRows} onImport={handleImportSubRecipe} />
-
-      {/* Ingredients — side by side: display + shopping */}
-      <div className="ingredient-columns" style={{ marginBottom: '15px', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '15px' }}>
-        {/* Display ingredients (verbatim from recipe) */}
-        <div>
-          <label style={{ display: 'block', marginBottom: '5px' }}>Rezept-Zutaten:*</label>
-          {ingredients.map((ing, index) => ing.isHeading ? (
-            <div key={index} className="ingredient-heading-row">
-              <input className="input" type="text" placeholder="Überschrift, z.B. Für den Teig" value={ing.name}
-                onChange={(e) => handleIngredientChange(index, 'name', e.target.value)} aria-label="Zwischenüberschrift" />
-              <button type="button" className="btn btn-muted btn-sm" onClick={() => handleMoveRow(index, -1)} disabled={index === 0}
-                title="Überschrift eine Zeile nach oben" aria-label="Überschrift nach oben">▲</button>
-              <button type="button" className="btn btn-muted btn-sm" onClick={() => handleMoveRow(index, 1)} disabled={index === ingredients.length - 1}
-                title="Überschrift eine Zeile nach unten" aria-label="Überschrift nach unten">▼</button>
-              <button type="button" className="btn btn-danger btn-sm" onClick={() => handleRemoveIngredient(index)} style={{ padding: '2px 6px' }}
-                aria-label="Überschrift entfernen">✗</button>
-            </div>
-          ) : (
-            <div key={index} style={{ display: 'flex', gap: '3px', marginBottom: '4px' }}>
-              <input className="input" type="text" placeholder="Zutat" value={ing.name} onChange={(e) => handleIngredientChange(index, 'name', e.target.value)}
-                style={{ flex: 2, ...(ing.unit === 'NB' || ing.unit === 'Nach Belieben' ? { backgroundColor: 'var(--color-danger-light)', borderColor: 'var(--color-danger)', color: 'var(--color-danger)' } : {}) }} />
-              <input className="input ing-amount" type="text" inputMode="decimal" placeholder="Menge / 150-200" value={ing.amountText ?? ''} onChange={(e) => handleIngredientChange(index, 'amountText', e.target.value)}
-                style={{ flex: 0, width: '65px', minWidth: '65px', ...(ing.unit === 'NB' || ing.unit === 'Nach Belieben' ? { backgroundColor: 'var(--color-danger-light)', borderColor: 'var(--color-danger)', color: 'var(--color-danger)' } : {}) }} />
-              <input className="input ing-unit" type="text" placeholder="Einh." value={ing.unit} onChange={(e) => handleIngredientChange(index, 'unit', e.target.value)}
-                onFocus={(e) => { const el = e.target; setTimeout(() => el.select()); }}
-                style={{ flex: 0, width: '55px', minWidth: '55px', ...(ing.unit === 'NB' || ing.unit === 'Nach Belieben' ? { backgroundColor: 'var(--color-danger-light)', borderColor: 'var(--color-danger)', color: 'var(--color-danger)', fontWeight: 'bold' } : {}) }} />
-              {ingredientRowCount > 1 && (
-                <button type="button" className="btn btn-danger btn-sm" onClick={() => handleRemoveIngredient(index)} style={{ padding: '2px 6px' }}>✗</button>
-              )}
-            </div>
-          ))}
-          <div style={{ display: 'flex', gap: '6px', marginTop: '5px', flexWrap: 'wrap' }}>
-            <button type="button" className="btn btn-muted btn-sm" onClick={handleAddIngredient}>+ Zutat</button>
-            <button type="button" className="btn btn-muted btn-sm" onClick={handleAddHeading}
-              title="Zwischenüberschrift, z.B. „Für den Teig“ – mit ▲ an die richtige Stelle schieben">+ Überschrift</button>
-            <button type="button" className="btn btn-muted btn-sm" onClick={handleSortByUse} disabled={!recipeText.trim()}
-              title="Zutaten in der Reihenfolge, in der die Zubereitung sie zum ersten Mal nennt (innerhalb jeder Überschrift)">↕ Nach Verwendung</button>
-          </div>
-          {orderNotice && <p className="recipe-engine-hint" style={{ marginTop: '4px' }}>{orderNotice}</p>}
-        </div>
-
-        {/* Shopping ingredients (normalized for shopping list) */}
-        <div>
-          <label style={{ display: 'block', marginBottom: '5px' }}>Einkaufslisten-Zutaten:</label>
-          {(shoppingIngredients.length > 0 ? shoppingIngredients : [{ name: '', amount: 0, unit: '' }]).map((ing, index) => (
-            <div key={index} style={{ display: 'flex', gap: '3px', marginBottom: '4px' }}>
-              <input className="input" type="text" placeholder="Zutat" value={ing.name} onChange={(e) => {
-                if (shoppingIngredients.length === 0) setShoppingIngredients([{ name: e.target.value, amount: 0, unit: '' }]);
-                else handleShoppingIngredientChange(index, 'name', e.target.value);
-              }}
-                style={{ flex: 2, ...(ing.unit === 'NB' || ing.unit === 'Nach Belieben' ? { backgroundColor: 'var(--color-danger-light)', borderColor: 'var(--color-danger)', color: 'var(--color-danger)' } : {}) }} />
-              <input className="input ing-amount" type="number" placeholder="Menge" value={ing.amount || ''} onChange={(e) => {
-                if (shoppingIngredients.length === 0) setShoppingIngredients([{ name: '', amount: parseFloat(e.target.value) || 0, unit: '' }]);
-                else handleShoppingIngredientChange(index, 'amount', parseFloat(e.target.value) || 0);
-              }}
-                style={{ flex: 0, width: '65px', minWidth: '65px', ...(ing.unit === 'NB' || ing.unit === 'Nach Belieben' ? { backgroundColor: 'var(--color-danger-light)', borderColor: 'var(--color-danger)', color: 'var(--color-danger)' } : {}) }} />
-              <input className="input ing-unit" type="text" placeholder="Einh." value={ing.unit} onChange={(e) => {
-                if (shoppingIngredients.length === 0) setShoppingIngredients([{ name: '', amount: 0, unit: e.target.value }]);
-                else handleShoppingIngredientChange(index, 'unit', e.target.value);
-              }}
-                onFocus={(e) => { const el = e.target; setTimeout(() => el.select()); }}
-                style={{ flex: 0, width: '55px', minWidth: '55px', ...(ing.unit === 'NB' || ing.unit === 'Nach Belieben' ? { backgroundColor: 'var(--color-danger-light)', borderColor: 'var(--color-danger)', color: 'var(--color-danger)', fontWeight: 'bold' } : {}) }} />
-              {shoppingIngredients.length > 1 && (
-                <button type="button" className="btn btn-danger btn-sm" onClick={() => handleRemoveShoppingIngredient(index)} style={{ padding: '2px 6px' }}>✗</button>
-              )}
-            </div>
-          ))}
-          <button type="button" className="btn btn-muted btn-sm" onClick={handleAddShoppingIngredient} style={{ marginTop: '5px' }}>+ Zutat</button>
-        </div>
-      </div>
-
-      {/* Actions */}
-      <div style={{ display: 'flex', gap: '10px', justifyContent: 'center' }}>
-        <button type="submit" className="btn btn-primary" disabled={saving || subRecipesLoading}>{saving ? 'Speichert…' : submitLabel}</button>
-        {onCancel && (<button type="button" className="btn btn-muted" onClick={onCancel}>Abbrechen</button>)}
-      </div>
+      </footer>
     </form>
   );
 };

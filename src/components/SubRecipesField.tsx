@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { Plus, Puzzle, X } from 'lucide-react';
 import type { Meal } from '../types/index.js';
 import { initialLinkServings, isLinked } from '../utils/subRecipes';
 import type { SubRecipeRow } from '../utils/subRecipes';
@@ -46,7 +47,7 @@ function RecipePicker({ recipes, initialQuery = '', disabled, onPick, onUrl }: {
           else if (matches[0]) onPick(matches[0]);
         }}
       />
-      {url && <button type="button" className="btn btn-warning btn-sm" disabled={disabled} onClick={() => onUrl(query.trim())}>🌐 Importieren</button>}
+      {url && <button type="button" className="rf-btn is-ai is-solid" disabled={disabled} onClick={() => onUrl(query.trim())}>Importieren</button>}
       {matches.length > 0 && (
         <ul className="sub-recipe-suggestions">
           {matches.map(meal => (
@@ -83,7 +84,10 @@ export function SubRecipesField({ rows, recipes, dishServings, disabled, onChang
 
   return (
     <div className="sub-recipes">
-      <label>🧩 Verlinkte Rezepte:</label>
+      <div className="sub-recipes-head">
+        <Puzzle size={16} aria-hidden />
+        <span className="sub-recipes-title">Verlinkte Rezepte</span>
+      </div>
       <p className="recipe-engine-hint">
         Eigene Rezepte, die in dieses gehören (Grundteig, Sauce, mariniertes Fleisch …). Einkaufsliste und Nährwerte zählen sie mit.
       </p>
@@ -101,9 +105,9 @@ export function SubRecipesField({ rows, recipes, dishServings, disabled, onChang
               )}
               <strong>{row.name || 'Rezept'}</strong>
               {row.draft && <span className="sub-recipe-badge">neu · wird mitgespeichert</span>}
-              {row.loading && <span>🤖 Wird importiert…</span>}
-              <button type="button" className="btn btn-danger btn-sm" onClick={() => remove(row.key)}
-                title={isLinked(row) ? 'Verlinkung entfernen' : 'Nicht verlinken'} aria-label={`${row.name} entfernen`}>✗</button>
+              {row.loading && <span className="sub-recipe-loading"><span className="rf-spinner" aria-hidden /> Wird importiert…</span>}
+              <button type="button" className="rf-icon-btn is-danger" onClick={() => remove(row.key)}
+                title={isLinked(row) ? 'Verlinkung entfernen' : 'Nicht verlinken'} aria-label={`${row.name} entfernen`}><X size={16} aria-hidden /></button>
             </div>
             {!isLinked(row) && !row.loading && (
               <>
@@ -111,7 +115,7 @@ export function SubRecipesField({ rows, recipes, dishServings, disabled, onChang
                   {row.error ? `Import nicht möglich: ${row.error}. ` : ''}
                   {row.url ? 'Die Quelle hat dafür ein eigenes Rezept.' : 'Die Quelle verweist dafür auf ein anderes Rezept.'}
                   {row.url && !row.error && (
-                    <button type="button" className="btn btn-warning btn-sm" disabled={disabled} onClick={() => onImport(row, row.url!)}>🌐 Importieren und verlinken</button>
+                    <button type="button" className="rf-btn is-ai" disabled={disabled} onClick={() => onImport(row, row.url!)}>Importieren und verlinken</button>
                   )}
                 </p>
                 <RecipePicker recipes={available} initialQuery={row.name} disabled={disabled}
@@ -131,7 +135,7 @@ export function SubRecipesField({ rows, recipes, dishServings, disabled, onChang
           onPick={(meal) => { onChange(list => [...list, linkOwn(newRow(), meal)]); setAdding(false); }}
           onUrl={(url) => { const row = { ...newRow(), name: 'Rezept' }; onChange(list => [...list, row]); setAdding(false); onImport(row, url); }} />
       ) : (
-        <button type="button" className="btn btn-muted btn-sm" onClick={() => setAdding(true)}>+ Rezept verlinken</button>
+        <button type="button" className="rf-add-btn" onClick={() => setAdding(true)}><Plus size={16} aria-hidden /> Rezept verlinken</button>
       )}
     </div>
   );

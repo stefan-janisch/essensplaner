@@ -915,26 +915,18 @@ export function EditRecipeModal({ meal, onClose, autoReparse = false }: { meal: 
   return (
     <ModalPortal>
     <div className="modal-backdrop">
-      <div className="modal-content" style={{ maxWidth: '900px', width: '90%', display: 'flex', flexDirection: 'column', overflow: 'hidden' }} onClick={(e) => e.stopPropagation()}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingBottom: '12px', borderBottom: '1px solid var(--border-light)', flexShrink: 0 }}>
-          <h3 style={{ margin: 0 }}>Rezept bearbeiten</h3>
-          <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-            <button type="submit" form="edit-recipe-form" className="btn-ghost" style={{ fontSize: '20px' }} title="Speichern">💾</button>
-            <button type="button" className="btn-ghost" onClick={onClose} style={{ fontSize: '24px' }}>×</button>
-          </div>
-        </div>
-        <div style={{ overflow: 'auto', paddingTop: '16px' }}>
-          <RecipeForm
-            formId="edit-recipe-form"
-            initialData={meal}
-            allUserTags={allUserTags}
-            onSubmit={handleSave}
-            onCancel={onClose}
-            submitLabel="Speichern"
-            showUrlParsing={true}
-            autoReparse={autoReparse}
-          />
-        </div>
+      <div className="modal-content recipe-modal" role="dialog" aria-modal="true" aria-label="Rezept bearbeiten" onClick={(e) => e.stopPropagation()}>
+        <RecipeForm
+          formId="edit-recipe-form"
+          title="Rezept bearbeiten"
+          initialData={meal}
+          allUserTags={allUserTags}
+          onSubmit={handleSave}
+          onCancel={onClose}
+          submitLabel="Speichern"
+          showUrlParsing={true}
+          autoReparse={autoReparse}
+        />
       </div>
     </div>
     </ModalPortal>
@@ -966,15 +958,13 @@ export function CreateRecipeModal({ onClose, defaultCategory, onCreated, initial
     onClose();
   };
 
+  const title = defaultCategory === 'wok_sauce' ? 'Neue Woksauce' : 'Neues Rezept';
   return (
     <ModalPortal>
     <div className="modal-backdrop">
-      <div className="modal-content" style={{ maxWidth: '900px', width: '90%' }} onClick={(e) => e.stopPropagation()}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
-          <h3 style={{ margin: 0 }}>{defaultCategory === 'wok_sauce' ? 'Neue Woksauce' : 'Neues Rezept'}</h3>
-          <button type="button" className="btn-ghost" onClick={onClose} style={{ fontSize: '24px' }}>×</button>
-        </div>
+      <div className="modal-content recipe-modal" role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}>
         <RecipeForm
+          title={title}
           defaultCategory={defaultCategory}
           allUserTags={allUserTags}
           onSubmit={handleCreate}
