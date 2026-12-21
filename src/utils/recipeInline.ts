@@ -1,5 +1,5 @@
 import type { Ingredient } from '../types/index.js';
-import { splitQuantities } from './recipeQuantities';
+import { formatIngredientAmount, splitQuantities } from './recipeQuantities';
 import { SLASHED_PART_RE, bestMatches, ingredientKeyword, ingredientKeywords } from './ingredientOrder';
 
 /**
@@ -153,7 +153,5 @@ export function splitInline(text: string, opts: InlineOptions): InlinePart[] {
 
 /** „250 g“, „2–3 EL“, „2“ (pieces) at the shown servings — same rounding as the ingredient list. */
 export function ingredientAmount(ing: Ingredient, scale: number): string {
-  const num = (n: number) => String(Number((n * scale).toFixed(n * scale < 1 ? 2 : 1))).replace('.', ',');
-  const range = ing.amountMax != null ? `–${num(ing.amountMax)}` : '';
-  return `${num(ing.amount)}${range}${ing.unit && ing.unit !== 'Stück' ? ` ${ing.unit}` : ''}`;
+  return formatIngredientAmount(ing.amount, ing.amountMax, ing.unit === 'Stück' ? '' : ing.unit || '', scale);
 }

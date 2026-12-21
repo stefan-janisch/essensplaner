@@ -136,8 +136,9 @@ export const MealPlanOverview: React.FC<MealPlanOverviewProps> = ({ onOpenPlan }
       if (courseCount != null) return `${courseCount} Gänge`;
       return 'Menüplan';
     }
-    const count = plan.entries ? plan.entries.length : plan.entryCount ?? '?';
-    return `${count} Mahlzeiten geplant`;
+    // ☕ Personal coffee entries are no meals (the server's entryCount leaves them out too).
+    const count = plan.entries ? plan.entries.filter(e => !e.personal).length : plan.entryCount ?? '?';
+    return `${count} ${count === 1 ? 'Mahlzeit' : 'Mahlzeiten'} geplant`;
   };
 
   const renderPlanCard = (plan: MealPlan) => (

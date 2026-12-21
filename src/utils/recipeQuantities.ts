@@ -72,6 +72,27 @@ export function formatQuantity(lo: number, hi: number | null, unit: string): str
   return unit ? `${nums} ${unitFor(unit, top)}` : nums;
 }
 
+/** A saved amount as written in a recipe: ½/¼/¾ for spoons and pieces, else a German decimal. */
+function asSaved(n: number, metric: boolean): string {
+  const whole = Math.floor(n + 1e-9);
+  const frac = Math.round((n - whole) * 100) / 100;
+  if (!metric && QUARTERS[frac]) return `${whole || ''}${QUARTERS[frac]}`;
+  return de(n);
+}
+
+/**
+ * An ingredient's amount in the recipe view and its chips: at the saved servings as saved
+ * („1½ EL“, „0,5 g“), scaled with the same kitchen rounding as the {…} markers in the text
+ * („¾ Prise“, „1,5 kg“) — never „0.7 Stück“.
+ */
+export function formatIngredientAmount(amount: number, amountMax: number | null | undefined, unit: string, scale = 1): string {
+  const hi = amountMax != null && amountMax > amount ? amountMax : null;
+  if (Math.abs(scale - 1) >= 1e-6) return formatQuantity(amount * scale, hi != null ? hi * scale : null, unit);
+  const metric = ['g', 'kg', 'ml', 'l'].includes(unit.toLowerCase());
+  const nums = [amount, ...(hi != null ? [hi] : [])].map(n => asSaved(n, metric)).join('–');
+  return unit ? `${nums} ${unitFor(unit, hi ?? amount)}` : nums;
+}
+
 /** The text of one marker body at `scale`, or null when "{…}" is not a quantity. */
 export function scaleQuantity(body: string, scale: number): string | null {
   const m = body.match(BODY_RE);

@@ -653,7 +653,7 @@ export const MealHistory: React.FC<MealHistoryProps> = ({ tapMode, onTapSelect, 
                     }
                     return (
                       <div style={{ fontSize: '11px', marginBottom: '3px', padding: '2px 8px', color: 'var(--text-muted)' }}>
-                        🎯 {M.toFixed(1)}× · {parts.join(' · ')}
+                        🎯 {M.toFixed(1).replace('.', ',')}× · {parts.join(' · ')}
                       </div>
                     );
                   })()}

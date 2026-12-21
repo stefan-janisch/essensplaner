@@ -5,6 +5,7 @@ import { useIngredientSuggestions } from '../hooks/useIngredientSuggestions';
 import { SAUCE_AMOUNTS, WOK_BASES, WOK_SIZES } from '../constants/wok';
 import { compressImage } from '../utils/image';
 import { calculateOptimalMultiplier, getPerMealTargets, NUTRITION_LABELS } from '../utils/nutritionColors';
+import { formatMinutes } from '../utils/displayFormat';
 import type { Ingredient, Meal, NutritionInfo, WokBaseKey, WokResult } from '../types/index.js';
 import { IngredientChipInput } from './IngredientChipInput';
 import { CreateRecipeModal } from './RecipeManagement';
@@ -547,7 +548,7 @@ export function WokComposer({ date, persons, initialWok, usageCount, onSaved, on
 
           {result.recipeText && (
             <details className="wok-details" open>
-              <summary>Zubereitung{result.totalTime ? ` · ⏱ ${result.totalTime} Min.` : ''}</summary>
+              <summary>Zubereitung{result.totalTime ? ` · ⏱ ${formatMinutes(result.totalTime)}` : ''}</summary>
               <FormattedRecipeText text={result.recipeText} ingredients={result.ingredients} recipe={{ id: 'wok', name: result.name || 'Wok' }} />
             </details>
           )}

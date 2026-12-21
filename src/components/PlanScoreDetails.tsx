@@ -164,7 +164,7 @@ function MicroDetail({ score, profile }: { score: PlanScore; profile: NutritionP
             />
           </span>
           <span className="chip-detail-micro-value plan-score-muted">
-            {r.avg < 10 ? Math.round(r.avg * 10) / 10 : Math.round(r.avg)} / {r.ref} {r.unit}
+            {r.avg.toLocaleString('de-DE', { maximumFractionDigits: r.avg < 10 ? 1 : 0 })} / {r.ref.toLocaleString('de-DE')} {r.unit}
           </span>
           <span
             className="chip-detail-micro-pct"

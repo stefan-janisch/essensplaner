@@ -20,7 +20,7 @@ mkdirSync(join(root, 'node_modules/.cache'), { recursive: true });
 const out = mkdtempSync(join(root, 'node_modules/.cache/recipe-test-'));
 try {
   execFileSync(join(root, 'node_modules/.bin/tsc'), [
-    ...['recipeQuantities', 'austrianTerms', 'ingredientOrder', 'recipeInline', 'recipeCallouts', 'planAhead', 'ingredientSections'].map(f => `src/utils/${f}.ts`),
+    ...['recipeQuantities', 'austrianTerms', 'ingredientOrder', 'recipeInline', 'recipeCallouts', 'planAhead', 'ingredientSections', 'displayFormat'].map(f => `src/utils/${f}.ts`),
     '--outDir', out, '--target', 'es2022', '--module', 'es2022', '--moduleResolution', 'bundler', '--skipLibCheck',
   ], { cwd: root, stdio: 'inherit' });
   // tsc keeps the extensionless imports Vite resolves; Node needs ".js".
@@ -58,7 +58,26 @@ try {
   eq(q.scaleQuantity('Schritt 2', 2), null, 'words are no quantity');
   eq(q.scaleQuantityMarkers('{200 g} Butter, {json} bleibt, {2 EL} Öl', 2), '400 g Butter, {json} bleibt, 4 EL Öl', 'whole text');
   eq(q.hasQuantityMarkers('ohne Marker'), false, 'no markers');
+  // Ingredient list amounts: as saved at scale 1, kitchen-rounded when scaled (never "0.7 Stück").
+  const ingAmounts = [
+    [1.5, null, 'EL', 1, '1½ EL'], [0.5, null, 'TL', 1, '½ TL'], [0.3, null, 'g', 1, '0,3 g'],
+    [1, null, 'Stück', 2 / 3, '½ Stück'], [2, null, 'EL', 2 / 3, '1¼ EL'], [1, null, 'Prise', 2 / 3, '¾ Prise'],
+    [1, null, 'TL', 2 / 3, '¾ TL'], [900, null, 'g', 2, '1,8 kg'], [2, 3, 'Zehen', 1, '2–3 Zehen'],
+    [1, null, 'Zehen', 1, '1 Zehe'], [1, 2, 'Stück', 1.5, '1½–3 Stück'],
+  ];
+  for (const [amount, max, unit, scale, expected] of ingAmounts) {
+    eq(q.formatIngredientAmount(amount, max, unit, scale), expected, `ingredient ${amount}${max ? '–' + max : ''} ${unit} × ${scale.toFixed(2)}`);
+  }
   eq(q.hasQuantityMarkers('mit {2 EL} Öl'), true, 'has markers');
+  // Times and measured values as shown on cards, in the recipe view and in the report.
+  const display = await load('displayFormat');
+  for (const [min, expected] of [[30, '30 Min.'], [90, '90 Min.'], [120, '2 Std.'], [570, '9 Std. 30 Min.'], [1440, '24 Std.']]) {
+    eq(display.formatMinutes(min), expected, `minutes ${min}`);
+  }
+  for (const [prep, total, expected] of [[15, 30, '15+15 Min.'], [5, 725, '5 Min. + 12 Std.'], [20, null, '20 Min.'], [null, 180, '3 Std.'], [30, 30, '30 Min.']]) {
+    eq(display.formatRecipeTime(prep, total), expected, `card time ${prep}/${total}`);
+  }
+  for (const [n, expected] of [[843.7, '844'], [1230.5, '1.231'], [85.6, '85,6'], [2, '2']]) eq(display.formatValue(n), expected, `value ${n}`);
   const parts = q.splitQuantities('A {1 TL} B', 2);
   eq(parts.length, 3, 'split: parts');
   eq(parts[1].text, '2 TL', 'split: value');

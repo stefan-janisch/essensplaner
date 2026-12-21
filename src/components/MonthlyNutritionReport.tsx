@@ -6,6 +6,7 @@ import type { NutritionLogEntry, MicroStatus } from '../utils/monthlyReport';
 import type { NutrientStatus } from '../utils/nutritionColors';
 import { COLOR_HEX } from '../utils/nutritionColors';
 import { formatProteinDensity, getScoreColor } from '../utils/nutritionScore';
+import { formatValue } from '../utils/displayFormat';
 import { KCAL_PER_KG, DAYS_PER_MONTH } from '../utils/weightProjection';
 
 const WEEKDAY_LABELS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
@@ -118,7 +119,7 @@ function Bar({ label, actual, target, percent, color, unit, supplemented }:
         <div className="report-bar-target-mark" style={{ left: `${(100 / BAR_SCALE) * 100}%` }} aria-hidden />
         {percent > BAR_SCALE && <span className="report-bar-overflow" aria-hidden>›</span>}
       </div>
-      <span className="report-bar-value">{actual}{unit} <span className="report-bar-target">/ {target}{unit}</span> · {percent}%</span>
+      <span className="report-bar-value">{formatValue(actual)} <span className="report-bar-target">/ {formatValue(target)}{unit && ` ${unit}`}</span> · {percent}%</span>
     </div>
   );
 }

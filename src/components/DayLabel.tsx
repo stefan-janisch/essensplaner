@@ -54,7 +54,7 @@ export function DayScoreBreakdown({ day }: { day: DayScore }) {
   return (
     <div className="day-nutrition-rows">
       {day.components.map(c => (
-        <div key={c.key} className="day-nutrition-row" title={`${c.points.toFixed(1)} / ${c.maxPoints.toFixed(0)} Punkte`}>
+        <div key={c.key} className="day-nutrition-row" title={`${c.points.toFixed(1).replace('.', ',')} / ${c.maxPoints.toFixed(0)} Punkte`}>
           <span className="day-nutrition-dot-mini" style={{ background: STATUS_COLORS[c.color] }} />
           <span className="day-nutrition-label">{c.label}</span>
           <span className="day-nutrition-values">{c.key === 'micros' ? 'der Referenz' : `${c.actual} / ${c.target}`}</span>

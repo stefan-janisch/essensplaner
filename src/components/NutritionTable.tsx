@@ -10,8 +10,7 @@ type FullNutrition = NutritionInfo & Partial<MicroNutrients>;
 
 // Round a (scaled) micronutrient value to at most one decimal for display.
 function fmtMicro(value: number): string {
-  const r = Math.round(value * 10) / 10;
-  return Number.isInteger(r) ? String(r) : r.toFixed(1);
+  return value.toLocaleString('de-DE', { maximumFractionDigits: 1 });
 }
 
 interface NutritionTableProps {
@@ -216,7 +215,7 @@ export function NutritionTable({ meal, date, onApplyRecommendation }: NutritionT
         const mPct = Math.round(M * 100 / 5) * 5;
         return (
           <div className="nutrition-recommendation" onClick={() => { setPortionScale(Math.max(50, Math.min(200, mPct))); onApplyRecommendation?.(M); }} style={{ cursor: 'pointer' }}>
-            Empfohlene Portionsgröße: <strong>{M.toFixed(1)}×</strong> ({scaledKcal} kcal) <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>— klicken zum Anwenden</span>
+            Empfohlene Portionsgröße: <strong>{M.toFixed(1).replace('.', ',')}×</strong> ({scaledKcal} kcal) <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>— klicken zum Anwenden</span>
           </div>
         );
       })()}

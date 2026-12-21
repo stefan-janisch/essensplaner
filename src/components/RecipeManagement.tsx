@@ -1,7 +1,7 @@
 import type { BrowserImport } from '../utils/browserImport';
 import { groupBySection } from '../utils/ingredientSections';
 import React, { useState, useMemo } from 'react';
-import { hasQuantityMarkers } from '../utils/recipeQuantities';
+import { formatIngredientAmount, hasQuantityMarkers } from '../utils/recipeQuantities';
 import { FormattedRecipeText } from './RecipeText';
 import { api } from '../api/client.js';
 import { useMealPlan } from '../context/MealPlanContext';
@@ -9,7 +9,7 @@ import { RecipeForm } from './RecipeForm';
 import { deleteRecipeQuestion } from '../utils/subRecipes';
 import { ModalPortal } from './Modal';
 import { RECIPE_CATEGORIES, getCategoryLabel } from '../constants/categories';
-import { TAG_GROUPS } from '../constants/tags';
+import { TAG_GROUPS, getGroupLabel, parseTag } from '../constants/tags';
 import { filterMeals, sortMeals, buildTagValuesByGroup, SORT_OPTIONS } from '../utils/mealFilters';
 import type { SortBy, RatingComparator } from '../utils/mealFilters';
 import type { Meal, MealType } from '../types/index.js';
@@ -27,6 +27,7 @@ import { useIsMobile } from '../hooks/useIsMobile';
 import { useTicks } from '../hooks/useTicks';
 import type { Ticks } from '../hooks/useTicks';
 import { RotateCcw } from 'lucide-react';
+import { formatMinutes, formatRecipeTime } from '../utils/displayFormat';
 import { canConvertToGrams } from '../utils/ingredientGrams';
 import { IngredientGramsPopover } from './IngredientGramsPopover';
 import { engineUpgradeText, hasOlderEngine, RECIPE_ENGINE_VERSION } from '../constants/recipeEngine';
@@ -139,7 +140,7 @@ export function RecipeCard({
             {meal.ingredients.length} Zutat{meal.ingredients.length !== 1 ? 'en' : ''} • {meal.defaultServings} Person{meal.defaultServings !== 1 ? 'en' : ''}
             {!!(meal.prepTime || meal.totalTime) && (
               <span>
-                {' • '}⏱ {meal.prepTime && meal.totalTime ? `${meal.prepTime}+${meal.totalTime - meal.prepTime}` : meal.totalTime || meal.prepTime} Min.
+                {' • '}⏱ {formatRecipeTime(meal.prepTime, meal.totalTime)}
               </span>
             )}
           </div>
@@ -355,10 +356,9 @@ function RecipeDetailContent({
       <ul className="recipe-ingredient-list">
         {group.items.map(({ ing, index: i }) => {
           const scaled = ing.amount * scale;
-          const scaledMax = ing.amountMax != null ? ing.amountMax * scale : null;
           const isTaste = ing.unit === 'NB' || ing.unit === 'Nach Belieben';
           const editable = interactive && !isTaste && ing.amount > 0;
-          const amountLabel = `${Number(scaled.toFixed(1))}${scaledMax != null ? `-${Number(scaledMax.toFixed(1))}` : ''} ${ing.unit}`;
+          const amountLabel = formatIngredientAmount(ing.amount, ing.amountMax, ing.unit, scale);
           // ⚖️ Amounts not already in grams open the gram popup (in both lists); grams go straight to editing.
           const convertible = !isTaste && ing.amount > 0 && canConvertToGrams(ing.unit);
           const startEditing = () => { setIngredientDraft(String(Number(scaled.toFixed(1)))); setEditingIngredientIndex(i); };
@@ -442,13 +442,12 @@ function RecipeDetailContent({
         {gramsFor && meal.ingredients[gramsFor.index] && (() => {
           const ing = meal.ingredients[gramsFor.index];
           const lo = Number((ing.amount * scale).toFixed(1));
-          const hi = ing.amountMax != null ? Number((ing.amountMax * scale).toFixed(1)) : null;
           return (
             <IngredientGramsPopover
               anchorRef={gramsFor.anchor}
               ingredient={ing}
               scale={scale}
-              amountLabel={`${lo}${hi != null ? `-${hi}` : ''} ${ing.unit}`}
+              amountLabel={formatIngredientAmount(ing.amount, ing.amountMax, ing.unit, scale)}
               onEdit={gramsFor.interactive ? () => {
                 setIngredientDraft(String(lo));
                 setEditingIngredientIndex(gramsFor.index);
@@ -682,9 +681,11 @@ function RecipeDetailContent({
 
         <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '12px', justifyContent: 'center' }}>
           {meal.category && <span className="category-badge">{getCategoryLabel(meal.category)}</span>}
-          {meal.tags?.map(tag => (
-            <span key={tag} className="tag-pill">{tag}</span>
-          ))}
+          {meal.tags?.map(tag => {
+            // Stored as "küche:indisch" — show the value, the group as tooltip.
+            const parsed = parseTag(tag);
+            return <span key={tag} className="tag-pill" title={parsed ? getGroupLabel(parsed.key) : undefined}>{parsed ? parsed.value : tag}</span>;
+          })}
         </div>
 
         {onSetRating ? (
@@ -746,10 +747,10 @@ function RecipeDetailContent({
           {!!(meal.prepTime || meal.totalTime) && (
             <span style={{ marginLeft: '8px' }}>
               {' • '}⏱ {meal.prepTime && meal.totalTime
-                ? `Vorbereitung ${meal.prepTime} Min · Gesamt ${meal.totalTime} Min`
+                ? `Vorbereitung ${formatMinutes(meal.prepTime)} · Gesamt ${formatMinutes(meal.totalTime)}`
                 : meal.prepTime
-                  ? `Vorbereitung ${meal.prepTime} Min`
-                  : `${meal.totalTime} Min`}
+                  ? `Vorbereitung ${formatMinutes(meal.prepTime)}`
+                  : formatMinutes(meal.totalTime!)}
             </span>
           )}
           {!!meal.portionWeight && (

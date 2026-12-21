@@ -1,6 +1,7 @@
 import type { Meal } from '../types/index.js';
 import { COLOR_HEX } from '../utils/nutritionColors';
 import { computeNutritionScore, getScoreColor, computeProteinDensity, formatProteinDensity } from '../utils/nutritionScore';
+import { formatMinutes } from '../utils/displayFormat';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
 
@@ -24,7 +25,7 @@ export function RecipeRow({ meal, onClick, hideNutrition, requiredProteinDensity
 
   const meta: string[] = [];
   if (n) meta.push(`${Math.round(n.kcal)} kcal`, `${Math.round(n.protein)} g Protein`);
-  if (time) meta.push(`⏱ ${time} Min.`);
+  if (time) meta.push(`⏱ ${formatMinutes(time)}`);
 
   const densityClass = requiredProteinDensity === undefined || proteinDensity === null
     ? ''
