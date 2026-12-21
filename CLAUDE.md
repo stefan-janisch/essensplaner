@@ -17,6 +17,19 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 No test framework is configured. Plain check scripts: `node scripts/test-recipe-import.js` (offline, import helpers, detection of linked recipes, units/rounding/garlic/shopping normalization, yield-1 servings check, section helpers), `node scripts/test-shopping-list.js` (offline, shopping list lines/units/rounding), `node scripts/test-recipe-quantities.js` (offline, {…} markers, time/temperature/ingredient chips, boxes, prep hints, Austrian names, ingredient order, client/server engine version and component headings), `scripts/test-*-estimation.js` / `test-portion-weight.js` (real AI calls).
 
+## Git workflow (rules from the user, 2026-12-21)
+
+- **Clean commit after every code session — standing permission: commit without asking; push only when asked.** When a task that changed code is done (checks green, `./restart.sh` ran), commit before reporting back and name the commit in the report.
+  - Commit straight onto `main` (single developer, no PR flow): fast-forward only, no merge commits, never rewrite pushed commits.
+  - Stage only this session's files, by path (`git add <paths>`); `git add -A` / `commit -a` only when `git status` shows nothing else. If another session's uncommitted changes sit in the same file, don't commit them along silently — ask.
+  - One commit per logical change, Conventional Commits in English like the history (`feat:`, `fix:`, `refactor:`, `chore:`, `docs:`; subject ≤ 72 chars, body = what and why). CLAUDE.md/TODO.md updates go into the commit of the code they describe.
+  - Look at `git diff --cached --stat` first: no secrets (`.env`, `openai_credentials.toml`), nothing from `server/data/` or a scratchpad. Red checks (`npx tsc -b`, check scripts) → no commit, report instead. Data-only sessions (DB scripts, `--apply`) have nothing to commit.
+- **Parallel sessions → git worktrees.** Up to two Remote Control sessions (`--capacity 2`) plus VS Code/terminal can work in this folder at once. At the start of a code session check `git status`: uncommitted changes that aren't yours, another active session (ListAgents) or the user saying so → work in a worktree; the session already working in `/opt/essensplaner` keeps the main checkout.
+  - Create it from the LOCAL `main` (often ahead of origin; `EnterWorktree` with `name` would branch from origin/main): `git worktree add .claude/worktrees/<topic> -b wt/<topic> main`, then `EnterWorktree` with that `path`, then in it `ln -s /opt/essensplaner/node_modules node_modules` (`npm ci` instead if the session changes package.json).
+  - Fine there: editing, `npx tsc -b`, `npm run lint`, the offline check scripts, Vite on its own port (`npx vite --port 5174`). NOT there: `./restart.sh` (production always runs the main checkout, `WorkingDirectory=/opt/essensplaner`), `./dev.sh` (its `pkill -f vite` kills every session's Vite), starting the server or DB scripts (no `server/data/` → they would create an empty DB), AI scripts (`.env`/`openai_credentials.toml` exist only in the main checkout — never copy them).
+  - Finish: commit on `wt/<topic>` (same rules) → `git rebase main` there if main moved → `git -C /opt/essensplaner merge --ff-only wt/<topic>` (if git refuses because it would overwrite uncommitted changes in the main checkout: ask) → `ExitWorktree` with `keep` → `./restart.sh` and any DB/AI scripts from `/opt/essensplaner` → `git worktree remove .claude/worktrees/<topic>` and `git branch -d wt/<topic>`.
+  - `./restart.sh` deploys the main checkout's working tree as it is — including uncommitted changes of the session working there.
+
 ## Architecture
 
 German-language meal planning app ("Essensplaner"). React/TypeScript frontend + Express backend with SQLite database.

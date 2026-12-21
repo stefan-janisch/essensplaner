@@ -1,5 +1,8 @@
-# Dependencies
-node_modules/
+# Dependencies (no trailing slash: also the node_modules symlink in a worktree)
+node_modules
+
+# Claude Code worktrees of parallel sessions (see CLAUDE.md → Git workflow)
+.claude/worktrees/
 
 # Build output
 dist/
