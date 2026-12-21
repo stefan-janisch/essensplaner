@@ -3,6 +3,7 @@ import crypto from 'crypto';
 import db from '../db.js';
 import { requireAuth } from '../middleware/auth.js';
 import { rowToMeal } from '../utils/transformers.js';
+import { linkedRecipeRows } from '../linkedRecipes.js';
 import { fillCoffeeHabit, resolveToday, setCoffeeCount, isDate, ownDrinkStmt } from '../coffee.js';
 
 const router = Router();
@@ -65,6 +66,17 @@ function getPlanForUser(planId, userId) {
       SELECT 1 FROM plan_collaborators pc WHERE pc.plan_id = mp.id AND pc.user_id = ?
     ))
   `).get(planId, userId, userId);
+}
+
+// A plan entry may only reference a meal of a plan member (owner or collaborator) — otherwise
+// GET /:planId would hand out any recipe whose id someone knows.
+const memberMealStmt = db.prepare(`
+  SELECT 1 FROM meals m
+  WHERE m.id = ?
+  AND (m.user_id = ? OR m.user_id IN (SELECT pc.user_id FROM plan_collaborators pc WHERE pc.plan_id = ?))
+`);
+function isPlanMemberMeal(plan, mealId) {
+  return typeof mealId === 'string' && !!memberMealStmt.get(mealId, plan.user_id, plan.id);
 }
 
 // Check if user is the owner of a plan
@@ -163,10 +175,11 @@ router.get('/:planId', (req, res) => {
     entries.map(e => e.meal_id).filter(id => id && !userMealIds.has(id))
   )];
 
-  // Load foreign meals
-  const sharedMeals = foreignMealIds.map(id =>
+  // Load foreign meals, with the recipes they link to (the shopping list needs their ingredients)
+  const foreignRows = foreignMealIds.map(id =>
     db.prepare('SELECT * FROM meals WHERE id = ?').get(id)
-  ).filter(Boolean).map(rowToMeal);
+  ).filter(Boolean).flatMap(row => [row, ...linkedRecipeRows(row).map(l => l.row)]);
+  const sharedMeals = [...new Map(foreignRows.map(row => [row.id, rowToMeal(row)])).values()];
 
   // Get collaborators
   const collaborators = db.prepare(`
@@ -195,9 +208,8 @@ router.get('/:planId', (req, res) => {
     'SELECT date, persons FROM plan_day_persons WHERE plan_id = ?'
   ).all(plan.id);
 
-  const excludedIngredients = db.prepare(
-    'SELECT ingredient_name FROM excluded_shopping_ingredients WHERE plan_id = ?'
-  ).all(plan.id).map(r => r.ingredient_name);
+  const excludedIngredients = planNames('excluded_shopping_ingredients', plan.id);
+  const pantryBuys = planNames('shopping_pantry_buys', plan.id);
 
   const ownerRow = db.prepare('SELECT email FROM users WHERE id = ?').get(plan.user_id);
 
@@ -211,6 +223,7 @@ router.get('/:planId', (req, res) => {
     slotNotes,
     dayPersons,
     excludedIngredients,
+    pantryBuys,
     sharedMeals,
     collaborators,
   });
@@ -269,6 +282,9 @@ router.post('/:planId/entries', (req, res) => {
     const { date, mealType, mealId, servings } = req.body;
     if (!date || !mealType || !mealId) {
       return res.status(400).json({ error: 'date, mealType und mealId sind erforderlich' });
+    }
+    if (!isPlanMemberMeal(plan, mealId)) {
+      return res.status(404).json({ error: 'Mahlzeit nicht gefunden' });
     }
 
     const result = db.prepare(
@@ -480,42 +496,49 @@ router.post('/:planId/day-persons', (req, res) => {
   }
 });
 
-// --- Excluded shopping ingredients ---
+// --- Shopping list: excluded lines and pantry lines bought anyway ---
 
-router.post('/:planId/excluded-ingredients', (req, res) => {
-  const plan = getPlanForUser(req.params.planId, req.userId);
-  if (!plan) return res.status(404).json({ error: 'Plan nicht gefunden' });
+// Name lists of a plan's shopping list, toggled one lowercased line name per call:
+// 🚫 lines left out, 🥫 pantry lines bought this time anyway.
+const PLAN_NAME_LISTS = [
+  { path: 'excluded-ingredients', table: 'excluded_shopping_ingredients', field: 'excludedIngredients' },
+  { path: 'pantry-buys', table: 'shopping_pantry_buys', field: 'pantryBuys' },
+];
 
-  try {
-    const { name } = req.body;
-    if (!name || typeof name !== 'string' || !name.trim()) {
-      return res.status(400).json({ error: 'name ist erforderlich' });
+function planNames(table, planId) {
+  return db.prepare(`SELECT ingredient_name FROM ${table} WHERE plan_id = ?`).all(planId).map(r => r.ingredient_name);
+}
+
+for (const { path, table, field } of PLAN_NAME_LISTS) {
+  router.post(`/:planId/${path}`, (req, res) => {
+    const plan = getPlanForUser(req.params.planId, req.userId);
+    if (!plan) return res.status(404).json({ error: 'Plan nicht gefunden' });
+
+    try {
+      const { name } = req.body;
+      if (!name || typeof name !== 'string' || !name.trim()) {
+        return res.status(400).json({ error: 'name ist erforderlich' });
+      }
+
+      const normalized = name.toLowerCase().trim().slice(0, 200);
+
+      const existing = db.prepare(
+        `SELECT id FROM ${table} WHERE plan_id = ? AND ingredient_name = ?`
+      ).get(plan.id, normalized);
+
+      if (existing) {
+        db.prepare(`DELETE FROM ${table} WHERE id = ?`).run(existing.id);
+      } else {
+        db.prepare(`INSERT INTO ${table} (plan_id, ingredient_name) VALUES (?, ?)`).run(plan.id, normalized);
+      }
+
+      res.json({ [field]: planNames(table, plan.id) });
+    } catch (err) {
+      console.error(`Toggle ${path} error:`, err);
+      res.status(500).json({ error: 'Zutat konnte nicht umgeschaltet werden' });
     }
-
-    const normalized = name.toLowerCase().trim();
-
-    const existing = db.prepare(
-      'SELECT id FROM excluded_shopping_ingredients WHERE plan_id = ? AND ingredient_name = ?'
-    ).get(plan.id, normalized);
-
-    if (existing) {
-      db.prepare('DELETE FROM excluded_shopping_ingredients WHERE id = ?').run(existing.id);
-    } else {
-      db.prepare(
-        'INSERT INTO excluded_shopping_ingredients (plan_id, ingredient_name) VALUES (?, ?)'
-      ).run(plan.id, normalized);
-    }
-
-    const excludedIngredients = db.prepare(
-      'SELECT ingredient_name FROM excluded_shopping_ingredients WHERE plan_id = ?'
-    ).all(plan.id).map(r => r.ingredient_name);
-
-    res.json({ excludedIngredients });
-  } catch (err) {
-    console.error('Toggle excluded ingredient error:', err);
-    res.status(500).json({ error: 'Zutat konnte nicht umgeschaltet werden' });
-  }
-});
+  });
+}
 
 // --- Extras (free-form items) ---
 

@@ -5,11 +5,17 @@ import { buildMonthlyReport } from '../utils/monthlyReport';
 import type { NutritionLogEntry, MicroStatus } from '../utils/monthlyReport';
 import type { NutrientStatus } from '../utils/nutritionColors';
 import { COLOR_HEX } from '../utils/nutritionColors';
-import { formatProteinDensity } from '../utils/nutritionScore';
+import { formatProteinDensity, getScoreColor } from '../utils/nutritionScore';
+import { KCAL_PER_KG, DAYS_PER_MONTH } from '../utils/weightProjection';
 
 const WEEKDAY_LABELS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 const MONTHS_DE = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni',
   'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+
+const fmtInt = (n: number) => Math.round(n).toLocaleString('de-DE');
+const fmtSignedInt = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${fmtInt(Math.abs(n))}`;
+const fmtSignedKg = (kg: number) =>
+  `${kg > 0.05 ? '+' : kg < -0.05 ? '−' : ''}${Math.abs(kg).toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}`;
 
 function monthLabel(month: string): string {
   const [y, m] = month.split('-').map(Number);
@@ -25,31 +31,92 @@ function shiftMonth(month: string, delta: number): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 }
 
-function MacroDonut({ protein, carbs, fat }: { protein: number; carbs: number; fat: number }) {
-  const total = protein + carbs + fat;
-  if (total === 0) return null;
-  const r = 40, circumference = 2 * Math.PI * r;
-  const fLen = (fat / total) * circumference, cLen = (carbs / total) * circumference, pLen = (protein / total) * circumference;
+const MACRO_RING = [
+  { key: 'protein', label: 'Protein', color: '#4dabf7', kcalPerG: 4 },
+  { key: 'carbs', label: 'Kohlenh.', color: '#ffd43b', kcalPerG: 4 },
+  { key: 'fat', label: 'Fett', color: '#ff6b6b', kcalPerG: 9 },
+] as const;
+type MacroGrams = { protein: number; carbs: number; fat: number };
+
+/** Share of the macro kcal per macro (0–1). By energy, not grams — fat has 9 kcal/g. */
+function kcalShares(g: MacroGrams): Record<keyof MacroGrams, number> {
+  const kcal = { protein: g.protein * 4, carbs: g.carbs * 4, fat: g.fat * 9 };
+  const total = kcal.protein + kcal.carbs + kcal.fat || 1;
+  return { protein: kcal.protein / total, carbs: kcal.carbs / total, fat: kcal.fat / total };
+}
+
+function RingSegments({ shares, r, width, opacity = 1 }: { shares: Record<keyof MacroGrams, number>; r: number; width: number; opacity?: number }) {
+  const circumference = 2 * Math.PI * r;
+  const lengths = MACRO_RING.map(m => shares[m.key] * circumference);
+  const starts = lengths.map((_, i) => lengths.slice(0, i).reduce((a, b) => a + b, 0));
   return (
-    <svg viewBox="0 0 100 100" className="macro-donut">
-      <circle cx={50} cy={50} r={r} fill="none" stroke="#e9ecef" strokeWidth="14" />
-      <circle cx={50} cy={50} r={r} fill="none" stroke="#ff6b6b" strokeWidth="14"
-        strokeDasharray={`${fLen} ${circumference - fLen}`} strokeDashoffset={0} transform="rotate(-90 50 50)" />
-      <circle cx={50} cy={50} r={r} fill="none" stroke="#ffd43b" strokeWidth="14"
-        strokeDasharray={`${cLen} ${circumference - cLen}`} strokeDashoffset={-fLen} transform="rotate(-90 50 50)" />
-      <circle cx={50} cy={50} r={r} fill="none" stroke="#4dabf7" strokeWidth="14"
-        strokeDasharray={`${pLen} ${circumference - pLen}`} strokeDashoffset={-(fLen + cLen)} transform="rotate(-90 50 50)" />
-    </svg>
+    <>
+      {MACRO_RING.map((m, i) => (
+        <circle key={m.key} cx={50} cy={50} r={r} fill="none" stroke={m.color} strokeWidth={width} opacity={opacity}
+          strokeDasharray={`${lengths[i]} ${circumference - lengths[i]}`} strokeDashoffset={-starts[i]} transform="rotate(-90 50 50)" />
+      ))}
+    </>
   );
 }
 
+/** Outer ring: actual split of the macro kcal; inner ring: the split the day targets aim for. */
+function MacroRing({ actual, target }: { actual: MacroGrams; target: MacroGrams }) {
+  if (actual.protein + actual.carbs + actual.fat === 0) return null;
+  const ist = kcalShares(actual);
+  const soll = kcalShares(target);
+  const pct = (x: number) => Math.round(x * 100);
+  return (
+    <div className="report-ring">
+      <svg viewBox="0 0 100 100" className="macro-donut" role="img"
+        aria-label={`Makroverteilung: ${MACRO_RING.map(m => `${m.label} ${pct(ist[m.key])} % (Ziel ${pct(soll[m.key])} %)`).join(', ')}`}>
+        <RingSegments shares={ist} r={42} width={12} />
+        <RingSegments shares={soll} r={29} width={7} opacity={0.55} />
+      </svg>
+      <table className="report-ring-table">
+        <thead>
+          <tr><th /><th>Ist</th><th>Ziel</th></tr>
+        </thead>
+        <tbody>
+          {MACRO_RING.map(m => {
+            const diff = pct(ist[m.key]) - pct(soll[m.key]);
+            return (
+              <tr key={m.key}>
+                <td><i style={{ background: m.color }} />{m.label}</td>
+                <td>
+                  <strong>{pct(ist[m.key])} %</strong>
+                  {Math.abs(diff) >= 3 && (
+                    <span className={`report-ring-diff${Math.abs(diff) >= 8 ? ' is-big' : ''}`} title="Prozentpunkte gegenüber dem Ziel">
+                      {diff > 0 ? '+' : '−'}{Math.abs(diff)}
+                    </span>
+                  )}
+                </td>
+                <td>{pct(soll[m.key])} %</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      <div className="report-ring-hint">Anteil an den Kalorien · außen Ist, innen Ziel</div>
+    </div>
+  );
+}
+
+/** Local hour from which today's meals count in the report (the day is mostly eaten by then). */
+const TODAY_COUNTS_FROM_HOUR = 20;
+
+/** Bars run to 150 % with a marker at the target, so an overshoot is visible instead of capped. */
+const BAR_SCALE = 150;
+
 function Bar({ label, actual, target, percent, color, unit, supplemented }:
   { label: string; actual: number; target: number; percent: number; color: string; unit: string; supplemented?: boolean }) {
+  const width = (Math.min(BAR_SCALE, Math.max(0, percent)) / BAR_SCALE) * 100;
   return (
     <div className="report-bar-row" title={supplemented ? 'Supplementiert — wird nicht als Mangel gewertet' : undefined}>
       <span className="report-bar-label">{label}{supplemented && <span className="report-supplement-tag">💊</span>}</span>
       <div className="report-bar-track">
-        <div className="report-bar-fill" style={{ width: `${Math.min(100, Math.max(0, percent))}%`, background: supplemented ? COLOR_HEX.gray : COLOR_HEX[color as keyof typeof COLOR_HEX] }} />
+        <div className="report-bar-fill" style={{ width: `${width}%`, background: supplemented ? COLOR_HEX.gray : COLOR_HEX[color as keyof typeof COLOR_HEX] }} />
+        <div className="report-bar-target-mark" style={{ left: `${(100 / BAR_SCALE) * 100}%` }} aria-hidden />
+        {percent > BAR_SCALE && <span className="report-bar-overflow" aria-hidden>›</span>}
       </div>
       <span className="report-bar-value">{actual}{unit} <span className="report-bar-target">/ {target}{unit}</span> · {percent}%</span>
     </div>
@@ -57,7 +124,7 @@ function Bar({ label, actual, target, percent, color, unit, supplemented }:
 }
 
 export function MonthlyNutritionReport({ month: initialMonth }: { month?: string }) {
-  const { nutritionProfile, nutritionTargets, nutritionLogEnabled, activity, sport } = useMealPlan();
+  const { nutritionProfile, nutritionTargets, nutritionLogEnabled, activity, sport, today } = useMealPlan();
   const [month, setMonth] = useState(initialMonth || currentMonth());
   const [months, setMonths] = useState<string[]>([]);
   const [logs, setLogs] = useState<NutritionLogEntry[]>([]);
@@ -90,9 +157,25 @@ export function MonthlyNutritionReport({ month: initialMonth }: { month?: string
     return () => { cancelled = true; };
   }, [month]);
 
+  // Today is still being eaten: it joins the report only from TODAY_COUNTS_FROM_HOUR (local time).
+  // A timer re-renders at that hour so an open report picks the day up without a reload.
+  const [todayCounts, setTodayCounts] = useState(() => new Date().getHours() >= TODAY_COUNTS_FROM_HOUR);
+  useEffect(() => {
+    if (todayCounts) return;
+    const at = new Date();
+    at.setHours(TODAY_COUNTS_FROM_HOUR, 0, 0, 0);
+    const timer = setTimeout(() => setTodayCounts(true), Math.max(0, at.getTime() - Date.now()));
+    return () => clearTimeout(timer);
+  }, [todayCounts]);
+  const reportLogs = useMemo(
+    () => (todayCounts ? logs : logs.filter(l => l.date !== today)),
+    [logs, todayCounts, today],
+  );
+  const todayPending = !todayCounts && today.startsWith(month) && logs.some(l => l.date === today && l.mealType !== 'drinks');
+
   const report = useMemo(
-    () => buildMonthlyReport(logs, nutritionProfile, nutritionTargets, month, activity, sport),
-    [logs, nutritionProfile, nutritionTargets, month, activity, sport],
+    () => buildMonthlyReport(reportLogs, nutritionProfile, nutritionTargets, month, activity, sport),
+    [reportLogs, nutritionProfile, nutritionTargets, month, activity, sport],
   );
 
   const isCurrent = month === currentMonth();
@@ -123,7 +206,11 @@ export function MonthlyNutritionReport({ month: initialMonth }: { month?: string
       ) : report.daysWithData === 0 ? (
         <div className="report-empty">
           <p>Für {monthLabel(month)} liegen noch keine geplanten Mahlzeiten vor.</p>
-          <p className="report-muted">Alle Mahlzeiten in deinen Plänen werden bis einschließlich heute automatisch erfasst.</p>
+          <p className="report-muted">
+            {todayPending
+              ? `Heute zählt ab ${TODAY_COUNTS_FROM_HOUR}:00 Uhr mit.`
+              : 'Alle Mahlzeiten in deinen Plänen werden automatisch erfasst – der laufende Tag ab 20:00 Uhr.'}
+          </p>
         </div>
       ) : (
         <>
@@ -152,29 +239,58 @@ export function MonthlyNutritionReport({ month: initialMonth }: { month?: string
             </div>
           </section>
 
-          {/* Coverage cards */}
+          {/* Key figures */}
           <div className="report-cards">
-            <div className="report-card">
-              <div className="report-card-num">{report.daysWithData}<span className="report-card-sub">/ {report.daysInMonth}</span></div>
-              <div className="report-card-label">Tage mit Daten</div>
+            <div className="report-card" title="Durchschnitt der Tages-Scores aller geloggten Tage">
+              <div className="report-card-num" style={report.avgScore !== null ? { color: COLOR_HEX[getScoreColor(report.avgScore)] } : undefined}>
+                {report.avgScore ?? '–'}
+              </div>
+              <div className="report-card-label">Ø Tages-Score</div>
+              <div className="report-card-meta">aus {report.daysWithData} von {report.daysInMonth} Tagen</div>
             </div>
-            <div className="report-card">
-              <div className="report-card-num">{report.loggedMeals}</div>
-              <div className="report-card-label">geloggte Mahlzeiten</div>
-            </div>
-            <div className="report-card">
-              <div className="report-card-num">{Math.round(report.microCoverage * 100)}%</div>
-              <div className="report-card-label">mit Mikro-Daten</div>
-            </div>
+            {report.energy ? (
+              <>
+                <div className="report-card"
+                  title={`Ø Zufuhr ${fmtInt(report.energy.avgIntake)} kcal − Ø Verbrauch ${fmtInt(report.energy.avgBurn)} kcal (Apple Health, Trainings bzw. Profil – wie die Tagesziele)`}>
+                  <div className="report-card-num" style={{ color: COLOR_HEX[report.energy.color] }}>
+                    {fmtSignedInt(report.energy.balance)}<span className="report-card-sub">kcal/Tag</span>
+                  </div>
+                  <div className="report-card-label">{report.energy.balance <= 0 ? 'Ø Kaloriendefizit' : 'Ø Kalorienüberschuss'}</div>
+                  {report.energy.planned !== 0 && (
+                    <div className="report-card-meta">geplant {fmtSignedInt(report.energy.planned)}</div>
+                  )}
+                </div>
+                <div className="report-card" title={`Modellrechnung: ${KCAL_PER_KG.toLocaleString('de-DE')} kcal ≈ 1 kg, ${DAYS_PER_MONTH} Tage – hochgerechnet aus den geloggten Tagen`}>
+                  <div className="report-card-num" style={{ color: COLOR_HEX[report.energy.color] }}>
+                    {fmtSignedKg(report.energy.kgPerMonth)}<span className="report-card-sub">kg</span>
+                  </div>
+                  <div className="report-card-label">Prognose pro Monat</div>
+                  <div className="report-card-meta">bei diesem Schnitt</div>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="report-card">
+                  <div className="report-card-num">{report.loggedMeals}</div>
+                  <div className="report-card-label">geloggte Mahlzeiten</div>
+                </div>
+                <div className="report-card">
+                  <div className="report-card-num">{Math.round(report.microCoverage * 100)}%</div>
+                  <div className="report-card-label">mit Mikro-Daten</div>
+                </div>
+              </>
+            )}
             <div className="report-card" title="Durchschnittliches Protein pro 100 kcal an den geloggten Tagen">
               <div className="report-card-num" style={{ color: report.proteinDensity >= report.targetProteinDensity ? COLOR_HEX.green : COLOR_HEX.yellow }}>
                 {formatProteinDensity(report.proteinDensity)}
               </div>
-              <div className="report-card-label">g Protein/100 kcal (nötig ≥ {formatProteinDensity(report.targetProteinDensity)})</div>
+              <div className="report-card-label">g Protein/100 kcal</div>
+              <div className="report-card-meta">nötig ≥ {formatProteinDensity(report.targetProteinDensity)}</div>
             </div>
           </div>
           <p className="report-muted report-note">
             Durchschnitt pro <strong>geloggtem Tag</strong> – nicht über alle Kalendertage. So verzerren ungeloggte Tage die Werte nicht.
+            {todayPending && <> Heute zählt erst ab {TODAY_COUNTS_FROM_HOUR}:00 Uhr mit.</>}
           </p>
 
           {/* Deficiencies */}
@@ -206,14 +322,10 @@ export function MonthlyNutritionReport({ month: initialMonth }: { month?: string
                 {report.macros.map((s: NutrientStatus) => (
                   <Bar key={s.key} label={s.label} actual={s.actual} target={s.target} percent={s.percent} color={s.color} unit={s.key === 'kcal' ? '' : 'g'} />
                 ))}
+                <div className="report-bars-legend">Strich = Ziel (100 %), Balken reichen bis 150 %. Kalorien grün bei 90–110 % – dein Tagesziel enthält das Defizit schon.</div>
               </div>
               <div className="report-donut-wrap">
-                <MacroDonut protein={report.donut.protein} carbs={report.donut.carbs} fat={report.donut.fat} />
-                <div className="report-donut-legend">
-                  <span><i style={{ background: '#4dabf7' }} />Protein {report.donut.protein}g</span>
-                  <span><i style={{ background: '#ffd43b' }} />Kohlenh. {report.donut.carbs}g</span>
-                  <span><i style={{ background: '#ff6b6b' }} />Fett {report.donut.fat}g</span>
-                </div>
+                <MacroRing actual={report.donut} target={report.donutTarget} />
               </div>
             </div>
           </section>

@@ -8,6 +8,11 @@ interface IngredientChipInputProps {
   suggestions: string[];
   placeholder?: string;
   onChange: (items: string[]) => void;
+  /** Also add the typed text when the field loses focus — so tapping the next button after
+   *  typing (without ↵) doesn't drop it. */
+  commitOnBlur?: boolean;
+  /** No heading row (the caller shows its own); „Leeren“ still appears once there are chips. */
+  hideLabel?: boolean;
 }
 
 /**
@@ -22,6 +27,8 @@ export const IngredientChipInput: React.FC<IngredientChipInputProps> = ({
   suggestions,
   placeholder,
   onChange,
+  commitOnBlur,
+  hideLabel,
 }) => {
   const [input, setInput] = useState('');
   const [showSuggestions, setShowSuggestions] = useState(false);
@@ -51,10 +58,13 @@ export const IngredientChipInput: React.FC<IngredientChipInputProps> = ({
 
   return (
     <div style={{ marginBottom: '12px' }}>
+      {(!hideLabel || items.length > 0) && (
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-        <label style={{ fontSize: '14px', fontWeight: 600, color: 'var(--text-h)' }}>
-          {icon ? `${icon} ` : ''}{label} ({items.length})
-        </label>
+        {hideLabel ? <span /> : (
+          <label style={{ fontSize: '14px', fontWeight: 600, color: 'var(--text-h)' }}>
+            {icon ? `${icon} ` : ''}{label} ({items.length})
+          </label>
+        )}
         {items.length > 0 && (
           <button
             type="button"
@@ -66,6 +76,7 @@ export const IngredientChipInput: React.FC<IngredientChipInputProps> = ({
           </button>
         )}
       </div>
+      )}
 
       {items.length > 0 && (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', marginBottom: '6px' }}>
@@ -91,7 +102,10 @@ export const IngredientChipInput: React.FC<IngredientChipInputProps> = ({
           value={input}
           onChange={(e) => { setInput(e.target.value); setShowSuggestions(true); }}
           onFocus={() => setShowSuggestions(true)}
-          onBlur={() => setTimeout(() => setShowSuggestions(false), 200)}
+          onBlur={() => {
+            if (commitOnBlur && input.trim()) addItem(input);
+            setTimeout(() => setShowSuggestions(false), 200);
+          }}
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
               e.preventDefault();

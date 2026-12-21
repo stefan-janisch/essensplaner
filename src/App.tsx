@@ -7,16 +7,20 @@ import { MigrationPrompt } from './components/MigrationPrompt';
 import { MealPlanTable } from './components/MealPlanTable';
 import { MenuPlanTable } from './components/MenuPlanTable';
 import { MealPlanOverview } from './components/MealPlanOverview';
-import { RecipeManagement } from './components/RecipeManagement';
+import { RecipeManagement, CreateRecipeModal } from './components/RecipeManagement';
 import { CookFromPantry } from './components/CookFromPantry';
 import { PlanViewLayout } from './components/PlanViewLayout';
 import { AdminPanel } from './components/AdminPanel';
 import { UserSettings } from './components/UserSettings';
 import { MonthlyNutritionReport } from './components/MonthlyNutritionReport';
 import { useIsMobile } from './hooks/useIsMobile';
+import { api } from './api/client';
+import { takeBrowserImportPayload, decodeBrowserImport, hasBrowserImportInUrl } from './utils/browserImport';
+import type { BrowserImport } from './utils/browserImport';
 import type { PlanType } from './types/index.js';
 import './App.css';
 import { UpdateBanner } from './components/UpdateBanner';
+import { TimerDock } from './components/TimerDock';
 
 type AppView = 'overview' | 'planner' | 'recipes' | 'cook' | 'menuplan' | 'admin' | 'settings' | 'bericht';
 
@@ -135,15 +139,19 @@ function AppHeader({ currentView, onNavigate }: { currentView: AppView; onNaviga
   );
 }
 
-function getInitialShareStatus(): 'idle' | 'joining' {
+type ShareStatus = 'idle' | 'joining' | 'confirm' | 'error';
+interface ShareInvite { planName: string; ownerEmail: string | null }
+
+function getInitialShareStatus(): ShareStatus {
   const params = new URLSearchParams(window.location.search);
   return (params.get('share') || params.get('joined')) ? 'joining' : 'idle';
 }
 
 function useShareJoin(onJoined: (planId: number) => void) {
   const { joinSharedPlan, selectPlan, isLoading } = useMealPlan();
-  const [status, setStatus] = useState<'idle' | 'joining' | 'error'>(getInitialShareStatus);
+  const [status, setStatus] = useState<ShareStatus>(getInitialShareStatus);
   const [errorMsg, setErrorMsg] = useState('');
+  const [invite, setInvite] = useState<ShareInvite | null>(null);
   const handled = useRef(false);
 
   // Read query params once on first render and clear them from the URL
@@ -163,14 +171,39 @@ function useShareJoin(onJoined: (planId: number) => void) {
     return { shareToken, joinedPlanId: joinedPlanId ? Number(joinedPlanId) : null };
   });
 
-  // Handle ?share= token (API join)
+  // Handle ?share= token: show who invites to which plan and join only once the user agrees —
+  // a link (or a redirect from any other site) alone must not add anyone to a plan.
   useEffect(() => {
-    if (handled.current || !params.shareToken) return;
+    if (handled.current || !params.shareToken || isLoading) return;
     handled.current = true;
+    api.get<{ planId: number | null; planName: string; ownerEmail: string | null; alreadyMember: boolean }>(
+      `/api/share/${encodeURIComponent(params.shareToken)}`
+    )
+      .then(info => {
+        if (info.alreadyMember && info.planId !== null) {
+          selectPlan(info.planId);
+          setStatus('idle');
+          onJoined(info.planId);
+          return;
+        }
+        setInvite({ planName: info.planName, ownerEmail: info.ownerEmail });
+        setStatus('confirm');
+      })
+      .catch(err => { setStatus('error'); setErrorMsg(err instanceof Error ? err.message : 'Link ungültig oder abgelaufen'); });
+  }, [isLoading]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const acceptInvite = useCallback(() => {
+    if (!params.shareToken) return;
+    setStatus('joining');
     joinSharedPlan(params.shareToken)
-      .then(planId => { setStatus('idle'); onJoined(planId); })
+      .then(planId => { setInvite(null); setStatus('idle'); onJoined(planId); })
       .catch(err => { setStatus('error'); setErrorMsg(err instanceof Error ? err.message : 'Beitritt fehlgeschlagen'); });
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [params.shareToken, joinSharedPlan, onJoined]);
+
+  const declineInvite = useCallback(() => {
+    setInvite(null);
+    setStatus('idle');
+  }, []);
 
   // Handle ?joined= (server already joined, wait for initial load then select plan)
   useEffect(() => {
@@ -182,12 +215,13 @@ function useShareJoin(onJoined: (planId: number) => void) {
     onJoined(params.joinedPlanId);
   }, [isLoading]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  return { status, errorMsg };
+  return { status, errorMsg, invite, acceptInvite, declineInvite };
 }
 
 function useImportMeal() {
   const { importSharedMeal } = useMealPlan();
-  const [importResult, setImportResult] = useState<'idle' | 'loading' | 'done' | 'error'>('idle');
+  const [importResult, setImportResult] = useState<'idle' | 'confirm' | 'loading' | 'done' | 'error'>('idle');
+  const [pendingMealName, setPendingMealName] = useState('');
   const handled = useRef(false);
 
   const [params] = useState(() => {
@@ -201,16 +235,47 @@ function useImportMeal() {
     return { token };
   });
 
+  // ?import-meal= (set by „Übernehmen“ before login): ask once more instead of importing
+  // automatically, so a crafted link cannot slip a recipe into someone's collection.
   useEffect(() => {
     if (handled.current || !params.token) return;
     handled.current = true;
+    api.get<{ name: string }>(`/api/meals/public/${encodeURIComponent(params.token)}`)
+      .then(meal => { setPendingMealName(meal.name); setImportResult('confirm'); })
+      .catch(() => setImportResult('error'));
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const confirmImport = useCallback(() => {
+    if (!params.token) return;
     setImportResult('loading');
     importSharedMeal(params.token)
       .then(() => setImportResult('done'))
       .catch(() => setImportResult('error'));
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [params.token, importSharedMeal]);
 
-  return { importResult };
+  const cancelImport = useCallback(() => setImportResult('idle'), []);
+
+  return { importResult, pendingMealName, confirmImport, cancelImport };
+}
+
+// 🔖 Browser import (#rezept-import=…, utils/browserImport): taken from the URL before the router
+// reads the hash (it becomes #rezepte), decoded, then offered as „Neues Rezept“ with the 📝 Text
+// import filled in. Nothing is parsed or saved until the user does so in the form.
+function useBrowserImport() {
+  const [payload] = useState(takeBrowserImportPayload);
+  const [data, setData] = useState<BrowserImport | null>(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    if (!payload) return;
+    let cancelled = false;
+    decodeBrowserImport(payload)
+      .then(d => { if (!cancelled) setData(d); })
+      .catch(err => { if (!cancelled) setError(err instanceof Error ? err.message : 'Unbekannter Fehler'); });
+    return () => { cancelled = true; };
+  }, [payload]);
+  const close = useCallback(() => setData(null), []);
+  const dismissError = useCallback(() => setError(''), []);
+  return { browserImport: data, browserImportError: error, closeBrowserImport: close, dismissBrowserImportError: dismissError };
 }
 
 function parseHash(hash: string): { view: AppView; planId?: number; reportMonth?: string } {
@@ -235,6 +300,8 @@ function parseHash(hash: string): { view: AppView; planId?: number; reportMonth?
 
 function AuthenticatedAppInner() {
   const { selectPlan, state } = useMealPlan();
+  // Before the view state: it clears its #rezept-import= hash, which then reads #rezepte.
+  const { browserImport, browserImportError, closeBrowserImport, dismissBrowserImportError } = useBrowserImport();
   const [view, setViewState] = useState<AppView>(() => parseHash(window.location.hash).view);
   const [reportMonth, setReportMonth] = useState<string | undefined>(() => parseHash(window.location.hash).reportMonth);
 
@@ -272,12 +339,12 @@ function AuthenticatedAppInner() {
   const plansRef = useRef(state.plans);
   plansRef.current = state.plans;
 
-  const { status, errorMsg } = useShareJoin((planId: number) => {
+  const { status, errorMsg, invite, acceptInvite, declineInvite } = useShareJoin((planId: number) => {
     const joined = plansRef.current.find(p => p.id === planId);
     setView(joined?.planType === 'menu' ? 'menuplan' : 'planner', planId);
   });
 
-  const { importResult } = useImportMeal();
+  const { importResult, pendingMealName, confirmImport, cancelImport } = useImportMeal();
 
   if (status === 'joining') {
     return (
@@ -285,6 +352,31 @@ function AuthenticatedAppInner() {
         <AppHeader currentView={view} onNavigate={setView} />
         <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '200px' }}>
           <div>Plan wird beigetreten...</div>
+        </div>
+      </>
+    );
+  }
+
+  if (status === 'confirm' && invite) {
+    return (
+      <>
+        <AppHeader currentView={view} onNavigate={setView} />
+        <div style={{ display: 'flex', justifyContent: 'center', padding: '48px 16px' }}>
+          <div style={{ maxWidth: '440px', width: '100%', background: 'var(--surface, #fff)', border: '1px solid var(--border, #e5e7eb)', borderRadius: '12px', padding: '24px', textAlign: 'center' }}>
+            <h2 style={{ margin: '0 0 12px', fontSize: '18px' }}>Einladung zu einem geteilten Plan</h2>
+            <p style={{ margin: '0 0 8px', lineHeight: 1.5 }}>
+              {invite.ownerEmail
+                ? <><strong>{invite.ownerEmail}</strong> lädt dich zum Plan <strong>„{invite.planName}“</strong> ein.</>
+                : <>Du wurdest zum Plan <strong>„{invite.planName}“</strong> eingeladen.</>}
+            </p>
+            <p style={{ margin: '0 0 20px', fontSize: '13px', color: 'var(--text-muted)', lineHeight: 1.5 }}>
+              Alle Mitglieder sehen deine E-Mail-Adresse und die Rezepte, die du in diesen Plan legst.
+            </p>
+            <div style={{ display: 'flex', gap: '8px', justifyContent: 'center' }}>
+              <button type="button" className="btn btn-primary" onClick={acceptInvite}>Beitreten</button>
+              <button type="button" className="btn btn-muted" onClick={declineInvite}>Ablehnen</button>
+            </div>
+          </div>
         </div>
       </>
     );
@@ -298,6 +390,13 @@ function AuthenticatedAppInner() {
           <div className="auth-error" style={{ display: 'inline-block' }}>{errorMsg}</div>
         </div>
       )}
+      {importResult === 'confirm' && (
+        <div style={{ padding: '12px 32px', textAlign: 'center', fontSize: '14px', display: 'flex', gap: '12px', justifyContent: 'center', alignItems: 'center', flexWrap: 'wrap', borderBottom: '1px solid var(--border, #e5e7eb)' }}>
+          <span>Geteiltes Rezept <strong>„{pendingMealName}“</strong> in deine Rezepte übernehmen?</span>
+          <button type="button" className="btn btn-primary" onClick={confirmImport}>Übernehmen</button>
+          <button type="button" className="btn btn-muted" onClick={cancelImport}>Verwerfen</button>
+        </div>
+      )}
       {importResult === 'done' && (
         <div style={{ padding: '12px 32px', background: 'var(--accent)', color: '#fff', textAlign: 'center', fontSize: '14px' }}>
           Rezept wurde importiert und ist jetzt in deinen Rezepten verfügbar.
@@ -308,6 +407,15 @@ function AuthenticatedAppInner() {
           <div className="auth-error" style={{ display: 'inline-block' }}>Rezept konnte nicht importiert werden.</div>
         </div>
       )}
+      {browserImportError && (
+        <div style={{ padding: '12px 32px', textAlign: 'center' }}>
+          <div className="auth-error" style={{ display: 'inline-flex', gap: '8px', alignItems: 'center' }}>
+            <span>🔖 Browser-Import fehlgeschlagen: {browserImportError}</span>
+            <button type="button" className="btn-ghost" onClick={dismissBrowserImportError} aria-label="Schließen">×</button>
+          </div>
+        </div>
+      )}
+      {browserImport && <CreateRecipeModal initialImport={browserImport} onClose={closeBrowserImport} />}
       {view === 'overview' ? (
         <MealPlanOverview onOpenPlan={openPlan} />
       ) : view === 'settings' ? (
@@ -353,6 +461,7 @@ function AppGate() {
     () => !!new URLSearchParams(window.location.search).get('import-meal'),
     []
   );
+  const hasPendingBrowserImport = useMemo(() => hasBrowserImportInUrl(), []);
 
   if (isLoading) {
     return (
@@ -387,6 +496,11 @@ function AppGate() {
             Melde dich an oder registriere dich, um das geteilte Rezept in deinen Essensplaner zu importieren.
           </div>
         )}
+        {hasPendingBrowserImport && (
+          <div style={{ background: 'var(--accent)', color: '#fff', textAlign: 'center', padding: '12px', fontSize: '14px' }}>
+            Melde dich an, um das Rezept aus dem Browser zu übernehmen.
+          </div>
+        )}
         <AuthForm />
       </>
     );
@@ -399,6 +513,7 @@ function App() {
   return (
     <AuthProvider>
       <AppGate />
+      <TimerDock />
       <UpdateBanner />
     </AuthProvider>
   );

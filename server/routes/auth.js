@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import bcrypt from 'bcrypt';
-import rateLimit from 'express-rate-limit';
+import { rateLimit } from 'express-rate-limit';
 import db from '../db.js';
 import { requireAuth } from '../middleware/auth.js';
 import { hasNapoAccess } from './napo.js';
@@ -9,6 +9,11 @@ import { hasMensaAccess } from './mensa.js';
 const router = Router();
 
 const BCRYPT_ROUNDS = 12;
+// Compared against when the e-mail is unknown, so login takes the same time either way.
+const DUMMY_PASSWORD_HASH = bcrypt.hashSync('essensplaner-timing-dummy', BCRYPT_ROUNDS);
+const REGISTER_ACCEPTED_MESSAGE = 'Registrierung erfolgreich! Dein Konto muss zuerst von einem Administrator freigeschaltet werden. Bitte kontaktiere den Admin.';
+// Meal ids from the localStorage migration become file names (photos) and URL parts.
+const SAFE_MEAL_ID = /^[A-Za-z0-9_-]{1,100}$/;
 
 const authLimiter = rateLimit({
   windowMs: 60 * 1000,
@@ -24,28 +29,33 @@ router.post('/register', authLimiter, async (req, res) => {
       return res.status(400).json({ error: 'E-Mail und Passwort sind erforderlich' });
     }
 
+    if (typeof email !== 'string' || typeof password !== 'string') {
+      return res.status(400).json({ error: 'E-Mail und Passwort sind erforderlich' });
+    }
+
     if (password.length < 8) {
       return res.status(400).json({ error: 'Passwort muss mindestens 8 Zeichen lang sein' });
     }
+    if (password.length > 200) {
+      return res.status(400).json({ error: 'Passwort ist zu lang (max. 200 Zeichen)' });
+    }
 
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(email)) {
+    if (email.length > 254 || !emailRegex.test(email)) {
       return res.status(400).json({ error: 'Ungültige E-Mail-Adresse' });
     }
 
+    // Same answer (and same bcrypt work) whether or not the address already has an account,
+    // so registration cannot be used to find out who uses the app.
+    const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
     const existing = db.prepare('SELECT id FROM users WHERE email = ?').get(email.toLowerCase());
-    if (existing) {
-      return res.status(409).json({ error: 'Diese E-Mail-Adresse ist bereits registriert' });
+    if (!existing) {
+      db.prepare(
+        'INSERT INTO users (email, password_hash) VALUES (?, ?)'
+      ).run(email.toLowerCase(), passwordHash);
     }
 
-    const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
-    const result = db.prepare(
-      'INSERT INTO users (email, password_hash) VALUES (?, ?)'
-    ).run(email.toLowerCase(), passwordHash);
-
-    res.status(202).json({
-      message: 'Registrierung erfolgreich! Dein Konto muss zuerst von einem Administrator freigeschaltet werden. Bitte kontaktiere den Admin.'
-    });
+    res.status(202).json({ message: REGISTER_ACCEPTED_MESSAGE });
   } catch (err) {
     console.error('Register error:', err);
     res.status(500).json({ error: 'Registrierung fehlgeschlagen' });
@@ -60,13 +70,13 @@ router.post('/login', authLimiter, async (req, res) => {
       return res.status(400).json({ error: 'E-Mail und Passwort sind erforderlich' });
     }
 
-    const user = db.prepare('SELECT * FROM users WHERE email = ?').get(email.toLowerCase());
-    if (!user) {
+    if (typeof email !== 'string' || typeof password !== 'string') {
       return res.status(401).json({ error: 'Ungültige E-Mail oder Passwort' });
     }
 
-    const valid = await bcrypt.compare(password, user.password_hash);
-    if (!valid) {
+    const user = db.prepare('SELECT * FROM users WHERE email = ?').get(email.toLowerCase());
+    const valid = await bcrypt.compare(password, user ? user.password_hash : DUMMY_PASSWORD_HASH);
+    if (!user || !valid) {
       return res.status(401).json({ error: 'Ungültige E-Mail oder Passwort' });
     }
 
@@ -74,7 +84,10 @@ router.post('/login', authLimiter, async (req, res) => {
       return res.status(403).json({ error: 'Dein Konto wurde noch nicht freigeschaltet. Bitte kontaktiere den Administrator.' });
     }
 
+    // Fresh session id on login (no session fixation through a pre-set cookie).
+    await new Promise((resolve, reject) => req.session.regenerate(err => (err ? reject(err) : resolve())));
     req.session.userId = user.id;
+    await new Promise((resolve, reject) => req.session.save(err => (err ? reject(err) : resolve())));
 
     res.json({
       id: user.id,
@@ -131,13 +144,17 @@ router.post('/migrate', requireAuth, (req, res) => {
           .run(defaultServings, req.userId);
       }
 
-      // Insert meals
+      // Insert meals. Ids come from the client, so they must be safe (they end up in file names)
+      // and only ids that really belong to this user may be referenced by the plan entries below.
+      const ownMealIds = new Set();
       if (Array.isArray(meals)) {
         const insertMeal = db.prepare(`
           INSERT OR IGNORE INTO meals (id, user_id, name, ingredients, default_servings, starred, recipe_url, comment, recipe_text)
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         `);
+        const ownerOf = db.prepare('SELECT user_id FROM meals WHERE id = ?');
         for (const meal of meals) {
+          if (!meal || typeof meal.id !== 'string' || !SAFE_MEAL_ID.test(meal.id) || typeof meal.name !== 'string') continue;
           insertMeal.run(
             meal.id,
             req.userId,
@@ -149,6 +166,7 @@ router.post('/migrate', requireAuth, (req, res) => {
             meal.comment || null,
             meal.recipeText || null
           );
+          if (ownerOf.get(meal.id)?.user_id === req.userId) ownMealIds.add(meal.id);
         }
       }
 
@@ -165,11 +183,12 @@ router.post('/migrate', requireAuth, (req, res) => {
           VALUES (?, ?, ?, ?, ?, ?)
         `);
         for (const entry of plan.entries) {
+          if (!entry || !ownMealIds.has(entry.mealId)) continue;
           insertEntry.run(
             planId,
             entry.date,
             entry.mealType,
-            entry.mealId || null,
+            entry.mealId,
             entry.servings || 2,
             entry.enabled ? 1 : 0
           );

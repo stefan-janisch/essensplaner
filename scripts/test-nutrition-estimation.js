@@ -12,8 +12,8 @@
  * Goal: catch GROSS errors (wrong unit, 10x mistakes, zeros where there should be substance),
  * NOT enforce exact values — micronutrients vary a lot by source/preparation.
  *
- * Usage: node scripts/test-nutrition-estimation.js [--model gpt-5.2]
- * Default model is gpt-5.2 (same as the live endpoint and the backfill script).
+ * Usage: node scripts/test-nutrition-estimation.js [--model <id>]
+ * Default model is NUTRITION_MODEL (server/aiModels.js DEFAULT_MODEL, same as the live endpoint and the backfill script).
  */
 
 import OpenAI from 'openai';

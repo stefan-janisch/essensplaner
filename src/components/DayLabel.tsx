@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { format, parseISO } from 'date-fns';
 import { de } from 'date-fns/locale';
 import { useIsMobile } from '../hooks/useIsMobile';
+import { useMealPlan } from '../context/MealPlanContext';
 import { useDayScore } from '../hooks/useDayScore';
 import type { calculateDayScore, DayScore } from '../utils/dayScore';
 import type { NutrientColor } from '../utils/nutritionColors';
@@ -27,16 +28,23 @@ function DayIndicator({ date, result, stacked, onClick }: {
   stacked: boolean;
   onClick: (e: React.MouseEvent<HTMLElement>) => void;
 }) {
+  const { calorieBank } = useMealPlan();
   const kcal = result?.day.components.find(c => c.key === 'kcal');
   const protein = result?.day.components.find(c => c.key === 'protein');
+  const bank = calorieBank?.correctionFor(date) ?? 0;
+  const bankDetail = calorieBank?.detailFor(date);
+  const bankNote = bank !== 0
+    ? ` · Ziel ${bank > 0 ? '+' : '−'}${Math.abs(bank)} kcal Ausgleich (Kalorienkonto)${bankDetail?.limited ? `, begrenzt durch Untergrenze – ${bankDetail.planned - bankDetail.applied} kcal bleiben offen` : ''}`
+    : '';
   const title = kcal && protein
-    ? `Kalorien: ${kcal.actual} von ${kcal.target} kcal · Protein: ${protein.actual} von ${protein.target} g`
-    : 'Keine Nährwertdaten';
+    ? `Kalorien: ${kcal.actual} von ${kcal.target} kcal · Protein: ${protein.actual} von ${protein.target} g${bankNote}`
+    : `Keine Nährwertdaten${bankNote}`;
   return (
     <span className={`day-nutrition-indicator${stacked ? ' day-nutrition-indicator-stacked' : ''}`}
       data-day-trigger={date} onClick={onClick} title={title}>
       <span className={`day-target-pct ${kcal ? textClass(kcal.color) : 'day-target-pct-empty'}`}>K: {kcal ? `${kcal.percent}%` : '–'}</span>
       <span className={`day-target-pct ${protein ? textClass(protein.color) : 'day-target-pct-empty'}`}>P: {protein ? `${protein.percent}%` : '–'}</span>
+      {bank !== 0 && <span className="day-bank-mark" aria-label={`Kalorienziel ${bank > 0 ? '+' : '−'}${Math.abs(bank)} kcal Ausgleich`}>⚖{bank > 0 ? '+' : '−'}{Math.abs(bank)}</span>}
     </span>
   );
 }

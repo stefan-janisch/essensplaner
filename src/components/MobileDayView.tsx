@@ -8,6 +8,8 @@ import { DayLabel } from './DayLabel';
 import { DayPersonsBadge } from './DayPersonsBadge';
 import { CoffeeChip } from './CoffeeChip';
 import { TrainingChip } from './TrainingChip';
+import { PrepHints } from './PrepHints';
+import { usePrepHints } from '../hooks/usePrepHints';
 import { useSlotNote } from '../hooks/useSlotNote';
 import { ServingsInput } from './ServingsInput';
 
@@ -280,6 +282,7 @@ function MobileMealSection({
 
 export const MobileDayView: React.FC<MobileDayViewProps> = ({ onAddRequest }) => {
   const { activePlan, allMealsForActivePlan, toggleSlotDisabled } = useMealPlan();
+  const prepHints = usePrepHints();
   const carouselRef = useRef<HTMLDivElement>(null);
   const hasScrolledToToday = useRef(false);
 
@@ -361,6 +364,7 @@ export const MobileDayView: React.FC<MobileDayViewProps> = ({ onAddRequest }) =>
                   <TrainingChip date={date} />
                 </span>
               </div>
+              {prepHints.has(date) && <PrepHints date={date} hints={prepHints.get(date)!} />}
 
               {MEAL_TYPES.map(({ type, label }) => {
                 const mealEntries = entries.filter(e => e.date === date && e.mealType === type);

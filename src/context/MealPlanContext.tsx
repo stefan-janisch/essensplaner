@@ -1,26 +1,45 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
 import { format } from 'date-fns';
 import { api } from '../api/client.js';
-import type { Meal, MealPlan, MealPlanEntry, MealPlanState, MealType, ExtraItem, MenuCourse, PlanType, NutritionTargets, NutritionInfo, NutritionProfile, DisabledSlot, SlotNote, QuickMealData, DayPersons, ActivityDay, CoffeeHabitItem, Training } from '../types/index.js';
+import type { Meal, MealPlan, MealPlanEntry, MealPlanState, MealType, ExtraItem, MenuCourse, PlanType, NutritionTargets, NutritionInfo, NutritionProfile, DisabledSlot, SlotNote, QuickMealData, DayPersons, ActivityDay, CoffeeHabitItem, Training, WokSaveData, MealRevisionInput } from '../types/index.js';
 import { calculateOptimalMultiplier, getPerMealTargets } from '../utils/nutritionColors';
+import { recipesUsing } from '../utils/subRecipes';
+import { shoppingNameKey } from '../utils/shoppingListAggregator';
 import { personsForDate } from '../utils/dayPersons';
 import { DEFAULT_SORT_BY } from '../utils/mealFilters';
 import type { SortBy } from '../utils/mealFilters';
 import { buildActivityModel } from '../utils/activityModel';
-import { resolveDayTargets } from '../utils/nutritionCalculator';
+import { resolveDayTargets, calculateNutrition } from '../utils/nutritionCalculator';
+import { buildCalorieBank, DEFAULT_CALORIE_BANK } from '../utils/calorieBank';
+import type { CalorieBank, CalorieBankSettings } from '../utils/calorieBank';
+import type { NutritionLogEntry } from '../utils/monthlyReport';
 import type { ActivityModel } from '../utils/activityModel';
 import { buildSportModel } from '../utils/sportModel';
 import type { SportModel } from '../utils/sportModel';
 
 interface MealPlanContextType {
+  /** `state.meals` = what the recipe views list: own recipes without the hidden ones (🥢 woks). */
   state: MealPlanState;
   activePlan: MealPlan | null;
   allMealsForActivePlan: Meal[];
+  /**
+   * All own recipes incl. those hidden from the recipe views — for lookups by id (plan entries,
+   * scores) and ownership checks. Recipe lists use state.meals.
+   */
+  ownRecipes: Meal[];
   /** QuickMeals: eaten without recipe (newest first). Kept apart from state.meals, which are recipes only. */
   quickMeals: Meal[];
   saveQuickMeal: (data: QuickMealData, photo: File | null, mealId?: string) => Promise<Meal>;
   /** Turn a recipe into a quick meal (true) or back (false); ingredients, tags etc. are kept. */
   setMealQuick: (mealId: string, isQuick: boolean) => Promise<Meal>;
+
+  // 🥢 Woks: normal recipes (category 'wok') built in the wok window, hidden from the recipe views
+  /** Own woks, hidden or listed, newest first. */
+  woks: Meal[];
+  /** Save a computed wok as a recipe for one portion (hidden from the recipe views). */
+  saveWok: (data: WokSaveData) => Promise<Meal>;
+  /** Hide a recipe from the recipe views (true) or list it there again (false). */
+  setMealHidden: (mealId: string, hidden: boolean) => Promise<Meal>;
 
   // ☕ Coffee: drinks are QuickMeals with isDrink; cups are personal entries per day
   /** The user's drink templates (part of quickMeals). */
@@ -77,6 +96,12 @@ interface MealPlanContextType {
   deleteTraining: (id: number) => Promise<void>;
   /** Logged trainings by date for day targets; null when the mode is off. */
   sport: SportModel | null;
+
+  // Calorie bank: evens out cheat days by lowering (bulk: raising) the next days' targets
+  calorieBankSettings: CalorieBankSettings;
+  setCalorieBankSettings: (patch: Partial<CalorieBankSettings>) => Promise<void>;
+  /** Current balance and per-day corrections; null when off. Already applied in targetsForDate. */
+  calorieBank: CalorieBank | null;
   /** The day's nutrition targets (profile per weekday + Apple Health, else the manual ones). */
   targetsForDate: (date: string) => NutritionTargets;
   /** targetsForDate(today) — for views without a date, like recipe lists. */
@@ -98,16 +123,21 @@ interface MealPlanContextType {
   loadPlanDetails: (planIds: number[]) => Promise<void>;
 
   // Meal CRUD
-  addMeal: (meal: Omit<Meal, 'id'>) => Promise<Meal | null>;
-  updateMeal: (mealId: string, updatedMeal: Omit<Meal, 'id'>) => Promise<void>;
+  addMeal: (meal: Omit<Meal, 'id'>, revision?: MealRevisionInput) => Promise<Meal | null>;
+  /** Fields left out stay as they are. Sending `ingredients` drops the nutrition and re-estimates it. */
+  updateMeal: (mealId: string, updatedMeal: Partial<Omit<Meal, 'id'>>, revision?: MealRevisionInput) => Promise<void>;
   deleteMeal: (mealId: string) => Promise<void>;
   toggleMealStar: (mealId: string) => void;
+  /** (Re-)estimate nutrition + portion weight of a recipe; updates state. Throws on failure. */
+  estimateNutrition: (mealId: string, force?: boolean) => Promise<void>;
+  /** Recipes whose estimate is running (after an edit it runs in the background). */
+  estimatingMealIds: Set<string>;
 
   // Import/Export
   importMeals: (recipes: Omit<Meal, 'id'>[]) => Promise<{ imported: Meal[]; skipped: string[] }>;
   importSharedMeal: (token: string) => Promise<Meal>;
   /** Copy a recipe (photo included); `overrides` replace fields, e.g. for a protein-upgrade variant. */
-  duplicateMeal: (mealId: string, overrides?: Partial<Omit<Meal, 'id'>>) => Promise<Meal | null>;
+  duplicateMeal: (mealId: string, overrides?: Partial<Omit<Meal, 'id'>>, revision?: MealRevisionInput) => Promise<Meal | null>;
 
   // Photo management
   uploadMealPhoto: (mealId: string, file: File) => Promise<string>;
@@ -126,7 +156,10 @@ interface MealPlanContextType {
   /** Person count for one day; null clears it and the plan's count applies again. */
   setDayPersons: (date: string, persons: number | null) => void;
   toggleIngredientExcluded: (name: string) => void;
-  renameIngredientInAllMeals: (oldName: string, newName: string) => void;
+  /** 🥫 A line the Vorratskammer covers is bought this time anyway (or no longer). */
+  togglePantryBuy: (name: string) => void;
+  /** Every spelling in `oldNames` („Sahne“, „Schlagobers“) becomes `newName` in all own recipes. */
+  renameIngredientInAllMeals: (oldNames: string[], newName: string) => void;
 
   // Extras (free-form items)
   addExtra: (category: ExtraItem['category'], name: string, amount: number, unit: string, courseId?: number) => void;
@@ -141,9 +174,14 @@ interface MealPlanContextType {
 
 const MealPlanContext = createContext<MealPlanContextType | undefined>(undefined);
 
+/** Per-plan name lists of the shopping list. */
+type ShoppingNameList = 'excludedIngredients' | 'pantryBuys';
+
 /** Plan with entries. `today` lets the server pre-fill the ☕ habit from the user's today on. */
 const planUrl = (planId: number, today: string) => `/api/plans/${planId}?today=${today}`;
 const COFFEE_SAVE_DELAY_MS = 400;
+/** Longest calorie bank window offered in the settings. */
+const BANK_MAX_WINDOW_DAYS = 28;
 
 export const MealPlanProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [state, setState] = useState<MealPlanState>({
@@ -166,6 +204,8 @@ export const MealPlanProvider: React.FC<{ children: ReactNode }> = ({ children }
   const [healthTokenSet, setHealthTokenSet] = useState(false);
   const [coffeeHabit, setCoffeeHabitLocal] = useState<CoffeeHabitItem[]>([]);
   const [flexibleSportEnabled, setFlexibleSportEnabledLocal] = useState(false);
+  const [calorieBankSettings, setCalorieBankSettingsLocal] = useState<CalorieBankSettings>(DEFAULT_CALORIE_BANK);
+  const [bankLogs, setBankLogs] = useState<NutritionLogEntry[]>([]);
   const [trainings, setTrainings] = useState<Training[]>([]);
   const [activityDays, setActivityDays] = useState<ActivityDay[]>([]);
   const [activityLastReceivedAt, setActivityLastReceivedAt] = useState<string | null>(null);
@@ -180,7 +220,7 @@ export const MealPlanProvider: React.FC<{ children: ReactNode }> = ({ children }
         const [meals, plans, settings] = await Promise.all([
           api.get<Meal[]>('/api/meals'),
           api.get<MealPlan[]>('/api/plans'),
-          api.get<{ defaultServings: number; nutritionTargets: NutritionTargets | null; mealsPerDay: number; nutritionProfile: NutritionProfile | null; useOptimalPortions: boolean; pantryStaples?: string[]; freshIngredients?: string[]; nutritionLogEnabled?: boolean; defaultRecipeSort?: SortBy; healthEnabled?: boolean; healthActiveFactor?: number; healthTokenSet?: boolean; coffeeHabit?: CoffeeHabitItem[]; flexibleSportEnabled?: boolean }>('/api/settings'),
+          api.get<{ defaultServings: number; nutritionTargets: NutritionTargets | null; mealsPerDay: number; nutritionProfile: NutritionProfile | null; useOptimalPortions: boolean; pantryStaples?: string[]; freshIngredients?: string[]; nutritionLogEnabled?: boolean; defaultRecipeSort?: SortBy; healthEnabled?: boolean; healthActiveFactor?: number; healthTokenSet?: boolean; coffeeHabit?: CoffeeHabitItem[]; flexibleSportEnabled?: boolean; calorieBank?: CalorieBankSettings }>('/api/settings'),
         ]);
         setDefaultServingsLocal(settings.defaultServings);
         setNutritionTargetsLocal(settings.nutritionTargets);
@@ -196,6 +236,7 @@ export const MealPlanProvider: React.FC<{ children: ReactNode }> = ({ children }
         setHealthTokenSet(!!settings.healthTokenSet);
         setCoffeeHabitLocal(settings.coffeeHabit ?? []);
         setFlexibleSportEnabledLocal(!!settings.flexibleSportEnabled);
+        if (settings.calorieBank) setCalorieBankSettingsLocal(settings.calorieBank);
 
         // Check URL hash for a specific plan ID
         const hashMatch = window.location.hash.match(/^#(?:planer|menuplan)\/(\d+)/);
@@ -427,10 +468,57 @@ export const MealPlanProvider: React.FC<{ children: ReactNode }> = ({ children }
     [flexibleSportEnabled, trainings],
   );
 
-  // Menu plans use pseudo dates ("course_3") — those get today's targets.
-  const targetsForDate = useCallback(
+  // --- Calorie bank ---
+
+  const setCalorieBankSettings = useCallback(async (patch: Partial<CalorieBankSettings>) => {
+    setCalorieBankSettingsLocal(prev => ({ ...prev, ...patch }));
+    try {
+      const saved = await api.put<{ calorieBank?: CalorieBankSettings }>('/api/settings', { calorieBank: patch });
+      if (saved.calorieBank) setCalorieBankSettingsLocal(saved.calorieBank);
+    } catch {
+      console.error('Failed to save calorie bank settings');
+    }
+  }, []);
+
+  // The bank reads the nutrition log of its window. Past days change when meals are entered or
+  // edited afterwards, so the log is refetched (debounced) whenever the active plan's entries change.
+  const bankEntriesKey = activePlan?.entries;
+  useEffect(() => {
+    if (!calorieBankSettings.enabled || !nutritionLogEnabled) { setBankLogs([]); return; }
+    // Always the longest window, so the settings can preview the other option too.
+    const since = format(new Date(Date.parse(`${today}T00:00:00Z`) - BANK_MAX_WINDOW_DAYS * 86400000), 'yyyy-MM-dd');
+    const timer = setTimeout(() => {
+      api.get<NutritionLogEntry[]>(`/api/nutrition-logs?since=${since}`).then(setBankLogs).catch(() => setBankLogs([]));
+    }, 1200);
+    return () => clearTimeout(timer);
+  }, [calorieBankSettings.enabled, nutritionLogEnabled, today, bankEntriesKey]);
+
+  const baseTargetsFor = useCallback(
     (date: string) => resolveDayTargets(/^\d{4}-\d{2}-\d{2}$/.test(date) ? date : today, nutritionProfile, nutritionTargets, activity, sport),
     [today, nutritionProfile, nutritionTargets, activity, sport],
+  );
+
+  const calorieBank = React.useMemo(() => {
+    if (!calorieBankSettings.enabled || !nutritionLogEnabled) return null;
+    return buildCalorieBank({
+      logs: bankLogs,
+      today,
+      settings: calorieBankSettings,
+      goal: nutritionProfile?.goal ?? 'maintain',
+      baseTargetsFor,
+      bmr: nutritionProfile ? calculateNutrition(nutritionProfile).bmr : null,
+      weightKg: nutritionProfile?.weightKg ?? null,
+    });
+  }, [calorieBankSettings, nutritionLogEnabled, bankLogs, today, nutritionProfile, baseTargetsFor]);
+
+  // Menu plans use pseudo dates ("course_3") — those get today's targets. The calorie bank only
+  // changes today and the coming days; past days keep their normal target.
+  const targetsForDate = useCallback(
+    (date: string) => {
+      const base = baseTargetsFor(date);
+      return calorieBank && /^\d{4}-\d{2}-\d{2}$/.test(date) ? calorieBank.adjust(date, base) : base;
+    },
+    [baseTargetsFor, calorieBank],
   );
   const todayTargets = React.useMemo(() => targetsForDate(today), [targetsForDate, today]);
 
@@ -562,8 +650,8 @@ export const MealPlanProvider: React.FC<{ children: ReactNode }> = ({ children }
   }, [today]);
 
   const importSharedMeal = useCallback(async (token: string): Promise<Meal> => {
-    const meal = await api.post<Meal>(`/api/meals/public/${token}/import`);
-    setState(prev => ({ ...prev, meals: [...prev.meals, meal] }));
+    const { linkedMeals, ...meal } = await api.post<Meal & { linkedMeals?: Meal[] }>(`/api/meals/public/${token}/import`);
+    setState(prev => ({ ...prev, meals: [...prev.meals, ...(linkedMeals ?? []), meal] }));
     return meal;
   }, []);
 
@@ -664,12 +752,12 @@ export const MealPlanProvider: React.FC<{ children: ReactNode }> = ({ children }
     }));
   }, []);
 
-  const updateActivePlanExcludedIngredients = useCallback((updater: (excluded: string[]) => string[]) => {
+  const updateActivePlanNames = useCallback((field: ShoppingNameList, updater: (names: string[]) => string[]) => {
     setState(prev => ({
       ...prev,
       plans: prev.plans.map(p =>
         p.id === prev.activePlanId
-          ? { ...p, excludedIngredients: updater(p.excludedIngredients || []) }
+          ? { ...p, [field]: updater(p[field] || []) }
           : p
       ),
     }));
@@ -678,25 +766,41 @@ export const MealPlanProvider: React.FC<{ children: ReactNode }> = ({ children }
   // --- Meal CRUD ---
 
   // Fire-and-forget nutrition estimation, updates meal in state when done
-  const estimateNutritionInBackground = useCallback((mealId: string, force?: boolean) => {
-    api.post<{ nutritionPerServing: NutritionInfo; portionWeight?: number; tagsUpdated: string[] | null }>('/api/estimate-nutrition', { mealId, force })
-      .then(result => {
-        setState(prev => ({
-          ...prev,
-          meals: prev.meals.map(m => m.id === mealId ? {
-            ...m,
-            nutritionPerServing: result.nutritionPerServing,
-            portionWeight: result.portionWeight,
-            ...(result.tagsUpdated ? { tags: result.tagsUpdated } : {}),
-          } : m),
-        }));
-      })
-      .catch(() => { /* silent — user can trigger manually */ });
+  // Nutrition + portion weight estimate; the result goes straight into state, so every view of
+  // the meal (recipe view, plan cards) shows it. `estimatingMealIds` lets views show "wird geschätzt".
+  const [estimatingMealIds, setEstimatingMealIds] = useState<Set<string>>(() => new Set());
+  const estimateNutrition = useCallback(async (mealId: string, force?: boolean) => {
+    setEstimatingMealIds(prev => new Set(prev).add(mealId));
+    try {
+      const result = await api.post<{ nutritionPerServing: NutritionInfo; portionWeight?: number; tagsUpdated: string[] | null }>(
+        '/api/estimate-nutrition', { mealId, force },
+      );
+      setState(prev => ({
+        ...prev,
+        meals: prev.meals.map(m => m.id === mealId ? {
+          ...m,
+          nutritionPerServing: result.nutritionPerServing,
+          portionWeight: result.portionWeight,
+          ...(result.tagsUpdated ? { tags: result.tagsUpdated } : {}),
+        } : m),
+      }));
+    } finally {
+      setEstimatingMealIds(prev => {
+        const next = new Set(prev);
+        next.delete(mealId);
+        return next;
+      });
+    }
   }, []);
 
-  const addMeal = useCallback(async (meal: Omit<Meal, 'id'>): Promise<Meal | null> => {
+  const estimateNutritionInBackground = useCallback((mealId: string, force?: boolean) => {
+    estimateNutrition(mealId, force).catch(() => { /* silent — user can trigger manually */ });
+  }, [estimateNutrition]);
+
+  // `revision`: origin for the recipe history (server/mealRevisions.js) — import, chat, copy …
+  const addMeal = useCallback(async (meal: Omit<Meal, 'id'>, revision?: MealRevisionInput): Promise<Meal | null> => {
     try {
-      const newMeal = await api.post<Meal>('/api/meals', meal);
+      const newMeal = await api.post<Meal>('/api/meals', revision ? { ...meal, revision } : meal);
       setState(prev => ({
         ...prev,
         meals: [...prev.meals, newMeal],
@@ -723,7 +827,7 @@ export const MealPlanProvider: React.FC<{ children: ReactNode }> = ({ children }
     return result;
   }, []);
 
-  const updateMeal = useCallback(async (mealId: string, updatedMeal: Omit<Meal, 'id'>) => {
+  const updateMeal = useCallback(async (mealId: string, updatedMeal: Partial<Omit<Meal, 'id'>>, revision?: MealRevisionInput) => {
     const prev = state.meals;
     const hadIngredientChange = updatedMeal.ingredients !== undefined;
     // Optimistic update — merge with existing meal, stripping undefined values
@@ -736,13 +840,26 @@ export const MealPlanProvider: React.FC<{ children: ReactNode }> = ({ children }
       meals: s.meals.map(m => m.id === mealId ? {
         ...m, ...defined, id: mealId,
         ...(hadIngredientChange ? { nutritionPerServing: undefined, portionWeight: undefined } : {}),
+        // Mirrors PUT /api/meals/:id: a recipe that is no longer a wok is listed again.
+        ...(defined.category !== undefined && defined.category !== 'wok' ? { hiddenFromRecipes: undefined } : {}),
       } : m),
     }));
     try {
-      await api.put<Meal>(`/api/meals/${mealId}`, updatedMeal);
+      const saved = await api.put<Meal>(`/api/meals/${mealId}`, revision ? { ...updatedMeal, revision } : updatedMeal);
+      // A re-parse sets the engine version on the server.
+      if (saved?.engineVersion !== undefined) {
+        setState(s => ({ ...s, meals: s.meals.map(m => m.id === mealId ? { ...m, engineVersion: saved.engineVersion } : m) }));
+      }
       // Re-estimate nutrition if ingredients changed
       if (hadIngredientChange && updatedMeal.ingredients && updatedMeal.ingredients.length > 0) {
         estimateNutritionInBackground(mealId, true);
+        // 🧩 Recipes this one is linked in count its ingredients too (ratings and comments also
+        // come with the ingredient list, hence the comparison).
+        const before = prev.find(m => m.id === mealId);
+        if (before && (JSON.stringify(before.ingredients) !== JSON.stringify(updatedMeal.ingredients)
+          || (updatedMeal.defaultServings ?? before.defaultServings) !== before.defaultServings)) {
+          recipesUsing(mealId, prev).forEach(m => estimateNutritionInBackground(m.id, true));
+        }
       }
     } catch {
       setState(s => ({ ...s, meals: prev }));
@@ -772,6 +889,34 @@ export const MealPlanProvider: React.FC<{ children: ReactNode }> = ({ children }
       setState(prev => ({ ...prev, meals: flip(prev.meals) }));
       setQuickMeals(flip);
     });
+  }, []);
+
+  // --- 🥢 Woks ---
+
+  // Internal state.meals keeps every own recipe; hidden woks are only filtered out of the
+  // exposed state.meals (recipe views). Plan, shopping list, scores and edits use the full list.
+  // Hidden is a wok-only state (the server clears it when the category changes away from 'wok').
+  const visibleMeals = React.useMemo(
+    () => state.meals.filter(m => !(m.hiddenFromRecipes && m.category === 'wok')),
+    [state.meals],
+  );
+  const woks = React.useMemo(
+    () => state.meals.filter(m => m.category === 'wok').sort((a, b) => (b.id > a.id ? 1 : -1)),
+    [state.meals],
+  );
+
+  const saveWok = useCallback(async (data: WokSaveData) => {
+    const meal = await api.post<Meal>('/api/meals/wok', data);
+    setState(prev => ({ ...prev, meals: [...prev.meals.filter(m => m.id !== meal.id), meal] }));
+    // The wok comes with its nutrition (cached, so no new estimate) — this only adds the portion weight.
+    estimateNutritionInBackground(meal.id);
+    return meal;
+  }, [estimateNutritionInBackground]);
+
+  const setMealHidden = useCallback(async (mealId: string, hidden: boolean) => {
+    const meal = await api.patch<Meal>(`/api/meals/${mealId}/hidden`, { hidden });
+    setState(prev => ({ ...prev, meals: prev.meals.map(m => m.id === mealId ? meal : m) }));
+    return meal;
   }, []);
 
   // --- Photo management ---
@@ -812,12 +957,13 @@ export const MealPlanProvider: React.FC<{ children: ReactNode }> = ({ children }
     }
   }, [updateMealPhotoInState]);
 
-  const duplicateMeal = useCallback(async (mealId: string, overrides?: Partial<Omit<Meal, 'id'>>): Promise<Meal | null> => {
+  const duplicateMeal = useCallback(async (mealId: string, overrides?: Partial<Omit<Meal, 'id'>>, revision?: MealRevisionInput): Promise<Meal | null> => {
     const meal = state.meals.find(m => m.id === mealId);
     if (!meal) return null;
     const { id: _, photoUrl, ...rest } = meal;
     const copy = { ...rest, name: `${meal.name} (Kopie)`, ...overrides };
-    const newMeal = await addMeal(copy);
+    // The copy inherits the original's history (and engine version) on the server.
+    const newMeal = await addMeal(copy, { source: 'variant', ...revision, copyOf: mealId });
     if (newMeal && photoUrl) {
       const fullUrl = `${window.location.origin}${photoUrl}`;
       await downloadMealPhotoFromUrl(newMeal.id, fullUrl);
@@ -1032,26 +1178,41 @@ export const MealPlanProvider: React.FC<{ children: ReactNode }> = ({ children }
 
   // --- Excluded shopping ingredients (per-plan) ---
 
-  const toggleIngredientExcluded = useCallback((name: string) => {
+  // The shopping list's name lists (🚫 excluded, 🥫 bought anyway) match by shopping key: an
+  // excluded „majoran (getrocknet)“ also hides „Majoran getrocknet“. Switching off removes every
+  // stored spelling of the line (the server toggles one exact name per call); switching on stores
+  // the shown name.
+  const toggleShoppingName = useCallback((field: ShoppingNameList, path: string, name: string) => {
     if (!state.activePlanId) return;
     const normalized = name.toLowerCase().trim();
     if (!normalized) return;
 
-    const current = activePlan?.excludedIngredients || [];
-    const isExcluded = current.includes(normalized);
+    const key = shoppingNameKey(normalized);
+    const stored = (activePlan?.[field] || []).filter(n => shoppingNameKey(n) === key);
+    const names = stored.length > 0 ? stored : [normalized];
+    const removing = stored.length > 0;
 
-    updateActivePlanExcludedIngredients(excluded =>
-      isExcluded ? excluded.filter(n => n !== normalized) : [...excluded, normalized]
+    updateActivePlanNames(field, list =>
+      removing ? list.filter(n => !names.includes(n)) : [...list, ...names.filter(n => !list.includes(n))]
     );
 
-    api.post(`/api/plans/${state.activePlanId}/excluded-ingredients`, { name: normalized }).catch(err => {
-      console.error('Toggle excluded ingredient failed:', err);
-      // Revert
-      updateActivePlanExcludedIngredients(excluded =>
-        isExcluded ? [...excluded, normalized] : excluded.filter(n => n !== normalized)
-      );
-    });
-  }, [state.activePlanId, activePlan, updateActivePlanExcludedIngredients]);
+    for (const n of names) {
+      api.post(`/api/plans/${state.activePlanId}/${path}`, { name: n }).catch(err => {
+        console.error(`Toggle ${path} failed:`, err);
+        // Revert
+        updateActivePlanNames(field, list => (removing ? [...list, n] : list.filter(x => x !== n)));
+      });
+    }
+  }, [state.activePlanId, activePlan, updateActivePlanNames]);
+
+  const toggleIngredientExcluded = useCallback(
+    (name: string) => toggleShoppingName('excludedIngredients', 'excluded-ingredients', name),
+    [toggleShoppingName]
+  );
+  const togglePantryBuy = useCallback(
+    (name: string) => toggleShoppingName('pantryBuys', 'pantry-buys', name),
+    [toggleShoppingName]
+  );
 
   // --- Extras (free-form items) ---
 
@@ -1140,26 +1301,26 @@ export const MealPlanProvider: React.FC<{ children: ReactNode }> = ({ children }
     });
   }, [state.activePlanId, updateActivePlanCourses, updateActivePlanEntries, updateActivePlanExtras]);
 
-  const renameIngredientInAllMeals = useCallback((oldName: string, newName: string) => {
-    if (!oldName.trim() || !newName.trim() || oldName === newName) return;
+  const renameIngredientInAllMeals = useCallback((oldNames: string[], newName: string) => {
+    const names = new Set(oldNames.filter(n => n.trim() && n !== newName));
+    if (!newName.trim() || names.size === 0) return;
+    const renamed = <T extends { name: string }>(ing: T): T => (names.has(ing.name) ? { ...ing, name: newName } : ing);
 
     // Optimistic
     setState(prev => ({
       ...prev,
       meals: prev.meals.map(meal => ({
         ...meal,
-        ingredients: meal.ingredients.map(ing =>
-          ing.name === oldName ? { ...ing, name: newName } : ing
-        ),
-        shoppingIngredients: meal.shoppingIngredients?.map(ing =>
-          ing.name === oldName ? { ...ing, name: newName } : ing
-        ),
+        ingredients: meal.ingredients.map(renamed),
+        shoppingIngredients: meal.shoppingIngredients?.map(renamed),
       })),
     }));
 
-    api.put<Meal[]>('/api/meals/rename-ingredient', { oldName, newName })
+    api.put<Meal[]>('/api/meals/rename-ingredient', { oldNames: [...names], newName })
       .then(updatedMeals => {
-        setState(prev => ({ ...prev, meals: updatedMeals }));
+        // The server returns ALL meals — split them like on load, or QuickMeals land in the recipe views.
+        setState(prev => ({ ...prev, meals: updatedMeals.filter(m => !m.isQuick) }));
+        setQuickMeals(updatedMeals.filter(m => m.isQuick).sort((a, b) => (b.id > a.id ? 1 : -1)));
       })
       .catch(err => {
         console.error('Rename failed:', err);
@@ -1167,11 +1328,12 @@ export const MealPlanProvider: React.FC<{ children: ReactNode }> = ({ children }
   }, []);
 
   // Build a compatibility layer: the old state shape for components that read state.entries etc.
-  const compatState: MealPlanState = {
+  // Its meals are what the recipe views list — hidden woks stay out (ownRecipes has them).
+  const compatState: MealPlanState = React.useMemo(() => ({
     plans: state.plans,
     activePlanId: state.activePlanId,
-    meals: state.meals,
-  };
+    meals: visibleMeals,
+  }), [state.plans, state.activePlanId, visibleMeals]);
 
   return (
     <MealPlanContext.Provider
@@ -1179,9 +1341,13 @@ export const MealPlanProvider: React.FC<{ children: ReactNode }> = ({ children }
         state: compatState,
         activePlan,
         allMealsForActivePlan,
+        ownRecipes: state.meals,
         quickMeals,
         saveQuickMeal,
         setMealQuick,
+        woks,
+        saveWok,
+        setMealHidden,
         drinks,
         coffeeHabit,
         setCoffeeHabit,
@@ -1224,6 +1390,9 @@ export const MealPlanProvider: React.FC<{ children: ReactNode }> = ({ children }
         addTraining,
         deleteTraining,
         sport,
+        calorieBankSettings,
+        setCalorieBankSettings,
+        calorieBank,
         targetsForDate,
         todayTargets,
         today,
@@ -1244,6 +1413,8 @@ export const MealPlanProvider: React.FC<{ children: ReactNode }> = ({ children }
         updateMeal,
         deleteMeal,
         toggleMealStar,
+        estimateNutrition,
+        estimatingMealIds,
         uploadMealPhoto,
         deleteMealPhoto,
         downloadMealPhotoFromUrl,
@@ -1256,6 +1427,7 @@ export const MealPlanProvider: React.FC<{ children: ReactNode }> = ({ children }
         setSlotNote,
         setDayPersons,
         toggleIngredientExcluded,
+        togglePantryBuy,
         renameIngredientInAllMeals,
         addExtra,
         updateExtra,

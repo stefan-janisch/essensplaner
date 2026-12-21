@@ -61,19 +61,29 @@ export function reconcileNutritionLogs(userId) {
 }
 
 // Distinct months (YYYY-MM) that have log data — feeds the report's month navigator.
+// Drinks alone (the pre-filled ☕ habit) don't make a month tracked, as in the report.
 router.get('/months', (req, res) => {
   reconcileNutritionLogs(req.userId);
   const rows = db.prepare(
-    `SELECT DISTINCT substr(date, 1, 7) AS month FROM nutrition_logs WHERE user_id = ? ORDER BY month DESC`
+    `SELECT DISTINCT substr(date, 1, 7) AS month FROM nutrition_logs
+     WHERE user_id = ? AND meal_type IS NOT 'drinks' ORDER BY month DESC`
   ).all(req.userId);
   res.json(rows.map(r => r.month));
 });
 
 router.get('/', (req, res) => {
   reconcileNutritionLogs(req.userId);
-  // Optional ?month=YYYY-MM filter (used by the monthly report).
+  // Optional ?month=YYYY-MM filter (used by the monthly report), or ?since=YYYY-MM-DD
+  // (the calorie bank only needs its window).
   const month = /^\d{4}-\d{2}$/.test(String(req.query.month)) ? String(req.query.month) : null;
-  const rows = month
+  const since = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.since)) ? String(req.query.since) : null;
+  const rows = since
+    ? db.prepare(
+        `SELECT id, plan_id, entry_id, meal_id, meal_name, date, meal_type, servings, persons,
+                nutrition_per_serving, logged_at
+         FROM nutrition_logs WHERE user_id = ? AND date >= ? ORDER BY date DESC, id DESC`
+      ).all(req.userId, since)
+    : month
     ? db.prepare(
         `SELECT id, plan_id, entry_id, meal_id, meal_name, date, meal_type, servings, persons,
                 nutrition_per_serving, logged_at

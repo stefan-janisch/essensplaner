@@ -7,7 +7,7 @@
  * errors — raw ingredient sums for dishes that soak up water, forgetting that a stew boils
  * down for an hour, or 10x unit slips — not to pin down exact grams.
  *
- * Usage: node scripts/test-portion-weight.js [--model gpt-5.2]
+ * Usage: node scripts/test-portion-weight.js [--model <id>]
  */
 
 import OpenAI from 'openai';

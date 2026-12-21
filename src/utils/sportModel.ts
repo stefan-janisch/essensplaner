@@ -12,6 +12,7 @@ export type SportModel = {
 export const TRAINING_TYPES: { key: TrainingType; label: string; icon: string }[] = [
   { key: 'cardio', label: 'Ausdauer', icon: '🏃' },
   { key: 'strength', label: 'Kraft', icon: '🏋️' },
+  { key: 'walk', label: 'Spaziergang', icon: '🚶' },
   { key: 'sport', label: 'Ballsport', icon: '⚽' },
   { key: 'mobility', label: 'Yoga/Mobility', icon: '🧘' },
 ];
@@ -22,13 +23,27 @@ export const TRAINING_INTENSITIES: { key: TrainingIntensity; label: string }[] =
   { key: 'intense', label: 'intensiv' },
 ];
 
+/** Walks are graded by pace/terrain rather than "leicht/mittel/intensiv". */
+const WALK_INTENSITY_LABELS: Record<TrainingIntensity, string> = {
+  light: 'gemütlich',
+  moderate: 'zügig',
+  intense: 'bergauf',
+};
+
+export function intensityLabel(type: TrainingType, intensity: TrainingIntensity): string {
+  if (type === 'walk') return WALK_INTENSITY_LABELS[intensity];
+  return TRAINING_INTENSITIES.find(x => x.key === intensity)?.label ?? intensity;
+}
+
 /**
  * MET values (Compendium of Physical Activities, rounded) — e.g. cardio: brisk walking/easy
- * cycling 5, jogging 7, fast running/intervals 10; strength: light machine work 3.5 … heavy 6.
+ * cycling 5, jogging 7, fast running/intervals 10; strength: light machine work 3.5 … heavy 6;
+ * walk: leisurely ~4 km/h 3, brisk ~5.5 km/h 4.3, uphill 6.
  */
 const MET: Record<TrainingType, Record<TrainingIntensity, number>> = {
   cardio: { light: 5, moderate: 7, intense: 10 },
   strength: { light: 3.5, moderate: 5, intense: 6 },
+  walk: { light: 3, moderate: 4.3, intense: 6 },
   sport: { light: 5, moderate: 7, intense: 9 },
   mobility: { light: 2.5, moderate: 3, intense: 4 },
 };
@@ -47,8 +62,7 @@ export function trainingIcon(type: TrainingType): string {
 
 export function trainingLabel(t: Pick<Training, 'type' | 'intensity' | 'minutes'>): string {
   const type = TRAINING_TYPES.find(x => x.key === t.type)?.label ?? t.type;
-  const intensity = TRAINING_INTENSITIES.find(x => x.key === t.intensity)?.label ?? t.intensity;
-  return `${type} · ${intensity} · ${t.minutes} min`;
+  return `${type} · ${intensityLabel(t.type, t.intensity)} · ${t.minutes} min`;
 }
 
 export function buildSportModel(trainings: Training[]): SportModel {

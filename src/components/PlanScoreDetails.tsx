@@ -4,6 +4,7 @@ import { COLOR_HEX } from '../utils/nutritionColors';
 import type { NutrientColor } from '../utils/nutritionColors';
 import { MICRO_REFERENCES, getMicroReference, getSupplementedMicros } from '../utils/microReference';
 import { getDayEnergy } from '../utils/nutritionCalculator';
+import { KCAL_PER_KG, DAYS_PER_MONTH, kgPerMonth } from '../utils/weightProjection';
 import type { ActivityModel } from '../utils/activityModel';
 import type { SportModel } from '../utils/sportModel';
 import type { DayScoreComponent, PlanScore, TargetsForDate } from '../utils/dayScore';
@@ -18,9 +19,6 @@ import type { NutritionInfo, NutritionProfile } from '../types/index.js';
  * are actually short, macros → how the days are distributed and which ones drag.
  */
 
-/** Energy density of body tissue lost/gained — the standard 7700 kcal ≈ 1 kg rule of thumb. */
-const KCAL_PER_KG = 7700;
-const DAYS_PER_MONTH = 30;
 
 const fmtDay = (date: string) => format(parseISO(date), 'EEE dd.MM.', { locale: de });
 const fmtSigned = (n: number, unit: string) =>
@@ -64,7 +62,7 @@ function KcalDetail({ score, targetsFor, profile, activity, sport }: {
   const measuredDays = energies ? energies.filter(e => e.source === 'actual').length : 0;
   const averagedDays = energies ? energies.filter(e => e.source === 'weekday').length : 0;
   const balance = avgBurn === null ? null : avgIntake - avgBurn;
-  const kgPerMonth = balance === null ? null : (balance * DAYS_PER_MONTH) / KCAL_PER_KG;
+  const kgMonth = balance === null ? null : kgPerMonth(balance);
 
   const over = score.days
     .map(d => ({ date: d.date, pct: d.day.components.find(c => c.key === 'kcal')?.percent ?? 0 }))
@@ -81,7 +79,7 @@ function KcalDetail({ score, targetsFor, profile, activity, sport }: {
         color={Math.abs(vsTarget) < 100 ? COLOR_HEX.green : vsTarget > 0 ? COLOR_HEX.red : COLOR_HEX.yellow}
       />
 
-      {balance !== null && kgPerMonth !== null ? (
+      {balance !== null && kgMonth !== null ? (
         <>
           <div className="chip-detail-sep" />
           <Row label="Ø Gesamtumsatz" value={`${Math.round(avgBurn!).toLocaleString('de-DE')} kcal/Tag`} muted />
@@ -92,8 +90,8 @@ function KcalDetail({ score, targetsFor, profile, activity, sport }: {
           />
           <Row
             label="Rechnerisch pro Monat"
-            value={fmtKg(kgPerMonth)}
-            color={kgPerMonth < 0 ? COLOR_HEX.green : COLOR_HEX.red}
+            value={fmtKg(kgMonth)}
+            color={kgMonth < 0 ? COLOR_HEX.green : COLOR_HEX.red}
           />
           <div className="chip-detail-note plan-score-muted">
             Modellrechnung: {KCAL_PER_KG.toLocaleString('de-DE')} kcal ≈ 1 kg Körpergewicht, {DAYS_PER_MONTH} Tage,

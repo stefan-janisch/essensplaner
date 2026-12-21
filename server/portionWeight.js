@@ -10,7 +10,7 @@
  * Deliberately a separate call from the nutrition estimate (server/nutritionEstimate.js)
  * rather than one more field in that prompt: the nutrition routine stays untouched, and
  * recipes that already have nutrition can get their weight backfilled without paying for a
- * full re-estimate. Same model (gpt-5.2) as the nutrition estimate.
+ * full re-estimate. Same model (NUTRITION_MODEL) as the nutrition estimate.
  *
  * Used by the live endpoint (server/index.js → POST /api/estimate-nutrition) and the
  * offline backfill (scripts/backfill-nutrition.js), so both run the same prompt.

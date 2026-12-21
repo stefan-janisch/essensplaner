@@ -1,8 +1,9 @@
 import type { NutritionInfo, NutritionTargets, MicroNutrients, NutritionProfile } from '../types/index.js';
-import { resolveDayTargets } from './nutritionCalculator';
+import { resolveDayTargets, getDayEnergy, goalAdjustment } from './nutritionCalculator';
+import { kgPerMonth } from './weightProjection';
 import type { SportModel } from './sportModel';
 import {
-  NUTRITION_KEYS, NUTRITION_LABELS, MORE_IS_BETTER, getNutrientStatuses, getNutrientColor,
+  NUTRITION_KEYS, NUTRITION_LABELS, MORE_IS_BETTER, getNutrientStatuses, getNutrientColor, getKcalColor,
 } from './nutritionColors';
 import type { NutrientStatus, NutrientColor } from './nutritionColors';
 import { MICRO_REFERENCES, getMicroReference, getScoredMicroReference, getSupplementedMicros } from './microReference';
@@ -64,7 +65,36 @@ export type MonthlyReport = {
   heatmap: { date: string; color: NutrientColor | 'gray'; score: number | null }[];
   topFoods: Record<string, { name: string; amount: number }[]>;
   donut: { protein: number; carbs: number; fat: number };
+  /** Grams the averaged day targets aim for — the ideal split the ring compares against. */
+  donutTarget: { protein: number; carbs: number; fat: number };
+  /** Mean day score over the logged days (null when no day could be scored). */
+  avgScore: number | null;
+  /**
+   * Calorie balance of the logged days against their expenditure (Apple Health, logged trainings
+   * or profile — as the day targets) and the weight change it implies. Null without a profile.
+   */
+  energy: {
+    avgIntake: number;
+    avgBurn: number;
+    /** kcal/day, negative = deficit. */
+    balance: number;
+    /** The goal's planned balance (e.g. −500 for a cut). */
+    planned: number;
+    kgPerMonth: number;
+    color: NutrientColor;
+  } | null;
 };
+
+/**
+ * How well the actual balance matches the goal: cut = a real deficit (≥ 70 % of the planned one
+ * green, any deficit yellow, surplus red); bulk mirrored; maintain = within ±150/±350 kcal.
+ */
+function balanceColor(balance: number, planned: number): NutrientColor {
+  if (planned < 0) return balance <= planned * 0.7 ? 'green' : balance < 0 ? 'yellow' : 'red';
+  if (planned > 0) return balance >= planned * 0.7 ? 'green' : balance > 0 ? 'yellow' : 'red';
+  const off = Math.abs(balance);
+  return off <= 150 ? 'green' : off <= 350 ? 'yellow' : 'red';
+}
 
 const DEFICIT_THRESHOLD = 70; // percent of target below which a nutrient counts as a possible deficiency
 
@@ -93,7 +123,11 @@ export function buildMonthlyReport(
   activity?: ActivityModel | null,
   sport?: SportModel | null,
 ): MonthlyReport {
-  const rows = logs.filter(l => l.date.startsWith(month));
+  // A day counts as tracked only with at least one entry besides drinks — the ☕ habit pre-fills
+  // coffee on every day, which alone would make untracked days look like near-zero-kcal days.
+  const monthRows = logs.filter(l => l.date.startsWith(month));
+  const trackedDays = new Set(monthRows.filter(l => l.mealType !== 'drinks').map(l => l.date));
+  const rows = monthRows.filter(l => trackedDays.has(l.date));
   const daysInMonth = daysInMonthOf(month);
 
   // Per-day macro + micro sums (per person), and per-meal contributions for top-foods.
@@ -142,7 +176,8 @@ export function buildMonthlyReport(
     return {
       month, daysInMonth, daysWithData: 0, loggedMeals, microCoverage, microDataSufficient,
       avgMacros: { ...EMPTY_MACROS }, proteinDensity: 0, targetProteinDensity: 0, macros: [], micros: [], deficiencies: [], heatmap: [],
-      topFoods: {}, donut: { protein: 0, carbs: 0, fat: 0 },
+      topFoods: {}, donut: { protein: 0, carbs: 0, fat: 0 }, donutTarget: { protein: 0, carbs: 0, fat: 0 },
+      avgScore: null, energy: null,
     };
   }
 
@@ -161,7 +196,8 @@ export function buildMonthlyReport(
     avgTarget[key] = Math.round(avgTarget[key] / daysWithData);
   }
 
-  const macros = getNutrientStatuses(avgMacros, avgTarget);
+  const macros = getNutrientStatuses(avgMacros, avgTarget)
+    .map(s => (s.key === 'kcal' ? { ...s, color: getKcalColor(s.percent) } : s));
 
   // Micros: average per logged day vs reference.
   const microTargets = getMicroReference(profile);
@@ -219,12 +255,35 @@ export function buildMonthlyReport(
       .map(([name, amount]) => ({ name, amount: Math.round(amount * 10) / 10 }));
   }
 
+  const scores = heatmap.map(h => h.score).filter((s): s is number => s !== null);
+  const avgScore = scores.length > 0 ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : null;
+
+  let energy: MonthlyReport['energy'] = null;
+  if (profile) {
+    let intake = 0, burn = 0;
+    for (const [date, day] of dailyMacros) {
+      intake += day.kcal;
+      burn += getDayEnergy(profile, date, activity, sport).tdee;
+    }
+    const balance = (intake - burn) / daysWithData;
+    const planned = Math.round(goalAdjustment(profile));
+    energy = {
+      avgIntake: Math.round(intake / daysWithData),
+      avgBurn: Math.round(burn / daysWithData),
+      balance: Math.round(balance),
+      planned,
+      kgPerMonth: kgPerMonth(balance),
+      color: balanceColor(balance, planned),
+    };
+  }
+
   return {
-    month, daysInMonth, daysWithData, loggedMeals, microCoverage, microDataSufficient,
+    month, daysInMonth, daysWithData, loggedMeals, microCoverage, microDataSufficient, avgScore, energy,
     avgMacros, macros, micros, deficiencies, heatmap, topFoods,
     proteinDensity: avgMacros.kcal > 0 ? (avgMacros.protein / avgMacros.kcal) * 100 : 0,
     targetProteinDensity: targetDensity(avgTarget),
     donut: { protein: avgMacros.protein, carbs: avgMacros.carbs, fat: avgMacros.fat },
+    donutTarget: { protein: avgTarget.protein, carbs: avgTarget.carbs, fat: avgTarget.fat },
   };
 }
 

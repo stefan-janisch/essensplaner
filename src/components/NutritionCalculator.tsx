@@ -6,6 +6,8 @@ import { nextDateForWeekday } from '../utils/activityModel';
 import type { ActivityModel } from '../utils/activityModel';
 import { AppleHealthSettings } from './AppleHealthSettings';
 import { EnergyOverview } from './EnergyOverview';
+import { CalorieBankSettings } from './CalorieBankSettings';
+import { kgPerMonth } from '../utils/weightProjection';
 import type { NutritionProfile, DayType, WeekDayTypes, CalculatedNutrition } from '../types/index.js';
 import { MICRO_REFERENCES, getMicroReference, normalizeSupplementedMicros } from '../utils/microReference';
 import type { MicroKeyName } from '../utils/microReference';
@@ -25,8 +27,7 @@ const DAY_TYPE_LABELS: Record<DayType, string> = { strength: 'Kraft', cardio: 'A
 const DAY_TYPE_COLORS: Record<DayType, string> = { strength: '#4dabf7', cardio: '#51cf66', rest: '#dee2e6' };
 const WEEK_DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
 
-// ~7700 kcal per kg of body fat; average month = 30.44 days.
-const monthlyWeightChangeKg = (dailyKcal: number) => Math.abs(dailyKcal) * 30.44 / 7700;
+const monthlyWeightChangeKg = (dailyKcal: number) => Math.abs(kgPerMonth(dailyKcal));
 
 /**
  * The average of the coming seven day targets — exactly what the week plan shows per day — so the
@@ -246,7 +247,7 @@ function WeekEditor({ profile, calc, activity, onChange }: {
 }
 
 export function NutritionCalculator() {
-  const { nutritionProfile, setNutritionProfile, activity, today, sport, flexibleSportEnabled, setFlexibleSportEnabled } = useMealPlan();
+  const { nutritionProfile, setNutritionProfile, activity, today, sport, flexibleSportEnabled, setFlexibleSportEnabled, calorieBank } = useMealPlan();
   const [profile, setProfile] = useState<NutritionProfile>(nutritionProfile ?? { ...DEFAULT_NUTRITION_PROFILE });
   const saveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
@@ -271,7 +272,8 @@ export function NutritionCalculator() {
 
   return (
     <div className="nutrition-calculator">
-      <EnergyOverview profile={profile} today={today} activity={activity} sport={sport} />
+      <EnergyOverview profile={profile} today={today} activity={activity} sport={sport}
+        bankCorrection={calorieBank?.correctionFor(today) ?? 0} bankDetail={calorieBank?.detailFor(today)} />
 
       {/* ① Body data */}
       <div className="calc-section">
@@ -401,6 +403,7 @@ export function NutritionCalculator() {
             </div>
           </div>
         )}
+        <CalorieBankSettings />
       </div>
 
       {/* ⑤ Results */}

@@ -111,8 +111,42 @@
   Gesamtbewertung für die Woche: "Dein Wochenplan deckt 94% deiner Ziele — mit
   optimierten Portionen wären es 98%". Ein-Klick-Optimierung für den ganzen Plan.
 
+- [x] Neue Funktion: Wokchenplaner (sid!) 
+    Mit dem Wokchenplaner kann der User sich schnell Woks zusammenbauen, indem er aus einer Liste von Saucen, Beilagen und Zutaten auswählt. Dafür brauchen wir die neue Essenskategorie Saucen (Wok). Der User wählt eine Sauce aus, dann eine Beilage (Reis, Udon, Reisnudeln, Glasnudeln, etc.) und dann die Zutaten (entweder als Liste oder als Foto). Das ganze soll ähnlich wie die QuickMeals auch eine Historie mit Favoriten-Kombis haben. Die KI soll dann die Nährwerte für den zusammengestellten Wok schätzen und ein Rezept für den Meal Plan erstellen. Dieses gibt die Reihenfolge der Zutaten und die Bratdauer an. Der User kann dann die Portionsgröße anpassen, bevor er den Wok in seinen Meal Plan einfügt. Brainstorme zunächst mit mir, wie wir die KI-Funktion am besten implementieren können. Wir sollten auch überlegen, wie wir die Nährwerte für die Woks in der Datenbank speichern und abrufen können. Woksaucen sollen über das Rezept hinzufügen Menü automatisch als solche erkannt werden, damit sie in der Wok-Auswahl erscheinen. Überlege dir gut, wie du das möglichst benutzerfreundlich integrierst; die Oberfläche ist jetzt schon ziemlich vollgepackt. Teste die Saucenerstellung an folgenden Rezepten: https://www.hungryhuy.com/gochujang-sauce/#wprm-recipe-container-23191, https://www.daringgourmet.com/homemade-teriyaki-sauce/#recipe,https://jessicainthekitchen.com/thai-peanut-sauce-recipe/#recipe 
 
+    - Füge außerdem noch Pad See Ew-Sauce hinzu: 2 tsp dark soy sauce ▢ 1 1/2 tbsp oyster sauce ▢ 1 tbsp light soy sauce (or all purpose, Note 3) ▢ 2 tsp white vinegar (plain white vinegar) ▢ 2 tsp sugar (any type)
 
+- [x] Ergänze die Möglichkeit, dass Zutatenliste Unterüberschriften haben, wie in diesem Beispiel. Dann sollen die Zutatn in der User-Ansicht gruppiert sein und die Einkaufsliste soll die Unterüberschriften ignorieren und alle Zutaten in einer Liste zusammenfassen.
+Zutaten (große Tarte)
+Mürbteigboden (Pâte sablée)
+113 g ungesalzene Butter (Zimmertemperatur)
+60 g Staubzucker
+1 Eigelb (Zimmertemperatur)
+170 g glattes Mehl
+½ TL Salz
+Espresso (für alle Schichten)
+3 doppelte Espressi à 18 g Kaffee → 43 g Espresso = 129 g gesamt
+davon 93 g für die Espresso-Gel-Schicht
+davon 36 g für die Kaffee-Milch-Schicht
+Entkoffeinierter Kaffee (decaf) funktioniert ohne Qualitätsverlust.
+Espresso-Gel-Schicht
+93 g Espresso
+2 Tropfen Salzlösung (20 % Salz : 80 % Wasser)
+17 g Demerara-/brauner Zucker
+150 g weiches Wasser (wie für Espresso)
+0,45 g Iota-Carrageen
+0,25 g Kappa-Carrageen
+Kaffee-Milch-Schicht
+220 ml Vollmilch
+36 g Espresso
+47 g Zucker
+18 g Speisestärke (cornstarch)
+Milchschaum-Schicht
+170 ml Vollmilch
+10 g Staubzucker
+0,6 g Iota-Carrageen
+Zum Servieren
+Kakaopulver (oder Zimt)
 
 - [ ] Nahrungsmittelunverträglichkeiten: Der User kann in den Einstellungen Unverträglichkeiten angeben, z.B. gegen Histamin, Nüsse, Laktose, Gluten oder FODMAPs. [...]
     - Histamin

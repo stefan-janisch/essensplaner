@@ -9,8 +9,15 @@
  */
 import { MICRO_PROMPT_FRAGMENT, parseMicros } from './nutritionMicros.js';
 import { sanitizeLlmInput } from './utils/security.js';
+import { DEFAULT_MODEL } from './aiModels.js';
 
-export const NUTRITION_MODEL = 'gpt-5.2';
+export const NUTRITION_MODEL = DEFAULT_MODEL;
+
+/** When the AI sets the automatic tags — shared with the Wokplaner prompt (server/wok.js). */
+export const NUTRITION_TAG_RULES = `  - "gesund": Setze diesen Tag wenn das Gericht ein ausgewogenes Verhältnis von Protein/Kohlenhydraten/Fett hat, reich an Ballaststoffen/Gemüse ist, und wenig Zucker/gesättigte Fette enthält
+  - "entzündungshemmend": Setze diesen Tag wenn das Gericht erkennbar antiinflammatorische Bestandteile enthält (z.B. Omega-3-Quellen wie fetter Fisch/Leinsamen/Walnüsse, Beeren, grünes Blattgemüse, Kreuzblütler, Olivenöl, Kurkuma, Ingwer) UND keine größeren pro-inflammatorischen Anteile (raffinierter Zucker, frittiert, viel rotes/verarbeitetes Fleisch, raffinierte Mehle)
+  - "entzündungshemmend+": Strenge Variante — überwiegend antiinflammatorische Bestandteile, kaum bis keine pro-inflammatorischen. Setze diesen Tag NUR wenn "entzündungshemmend" ebenfalls zutrifft.
+  - Setze nur Tags die EINDEUTIG zutreffen. Im Zweifel weglassen.`;
 
 export const NUTRITION_SYSTEM_PROMPT = `Du bist ein Ernährungsexperte. Schätze die Nährwerte für die folgenden Zutaten. Die Mengen sind bereits für EINE Portion angegeben.
 
@@ -24,10 +31,7 @@ Gib das Ergebnis als JSON zurück:
 - fiber: Ballaststoffe in Gramm
 - sugar: ZUGESETZTER Zucker in Gramm (NUR Haushaltszucker, Honig, Sirup, Süßungsmittel — NICHT natürlicher Zucker aus Obst, Milch etc.)
 - tags: Array mit 0-3 Einträgen aus ["gesund", "entzündungshemmend", "entzündungshemmend+"]:
-  - "gesund": Setze diesen Tag wenn das Gericht ein ausgewogenes Verhältnis von Protein/Kohlenhydraten/Fett hat, reich an Ballaststoffen/Gemüse ist, und wenig Zucker/gesättigte Fette enthält
-  - "entzündungshemmend": Setze diesen Tag wenn das Gericht erkennbar antiinflammatorische Bestandteile enthält (z.B. Omega-3-Quellen wie fetter Fisch/Leinsamen/Walnüsse, Beeren, grünes Blattgemüse, Kreuzblütler, Olivenöl, Kurkuma, Ingwer) UND keine größeren pro-inflammatorischen Anteile (raffinierter Zucker, frittiert, viel rotes/verarbeitetes Fleisch, raffinierte Mehle)
-  - "entzündungshemmend+": Strenge Variante — überwiegend antiinflammatorische Bestandteile, kaum bis keine pro-inflammatorischen. Setze diesen Tag NUR wenn "entzündungshemmend" ebenfalls zutrifft.
-  - Setze nur Tags die EINDEUTIG zutreffen. Im Zweifel weglassen.
+${NUTRITION_TAG_RULES}
 
 Runde die Makro-Nährwerte (kcal, protein, carbs, fat, fiber, sugar) auf ganze Zahlen.
 Antworte NUR mit dem JSON-Objekt, ohne zusätzlichen Text.
@@ -50,7 +54,7 @@ export function cleanJsonResponse(text) {
   return text.replace(/```json\n?/g, '').replace(/```\n?/g, '').trim();
 }
 
-const ALLOWED_AUTO_TAGS = ['gesund', 'entzündungshemmend', 'entzündungshemmend+'];
+export const ALLOWED_AUTO_TAGS = ['gesund', 'entzündungshemmend', 'entzündungshemmend+'];
 
 /** Validated per-serving nutrition (6 macros + background micros) and the AI's auto tags. */
 export function parseNutritionEstimate(parsed) {

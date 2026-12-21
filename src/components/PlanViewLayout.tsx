@@ -76,9 +76,11 @@ export function PlanViewLayout({ onBack, children, planType = 'weekly' }: PlanVi
     setAddTarget({ date, mealType });
   };
 
-  const handleTapSelect = (mealId: string) => {
+  // `servings` comes from the 🥢 wok builder (persons × chosen size); recipes leave it to the
+  // slot's default portion (🎯).
+  const handleTapSelect = (mealId: string, servings?: number) => {
     if (addTarget) {
-      addMealToSlot(addTarget.date, addTarget.mealType, mealId);
+      addMealToSlot(addTarget.date, addTarget.mealType, mealId, servings);
       setAddTarget(null);
     }
   };
@@ -99,7 +101,7 @@ export function PlanViewLayout({ onBack, children, planType = 'weekly' }: PlanVi
                 {children}
               </MenuAddContext.Provider>
             )}
-            {activeTab === 'shopping' && <ShoppingList />}
+            {activeTab === 'shopping' && <ShoppingList defaultExpanded />}
           </div>
 
           {addTarget && (
@@ -125,7 +127,7 @@ export function PlanViewLayout({ onBack, children, planType = 'weekly' }: PlanVi
           <MobileDayView onAddRequest={handleAddRequest} />
         )}
         {activeTab === 'shopping' && (
-          <ShoppingList />
+          <ShoppingList defaultExpanded />
         )}
 
         {/* Rezeptauswahl als Fullscreen-Overlay wenn "+" getippt */}

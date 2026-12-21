@@ -4,6 +4,9 @@ import { api } from '../api/client.js';
 type GroupBy = 'none' | 'endpoint' | 'user' | 'day';
 type AdminSection = 'ai-costs' | 'users';
 
+const ADMIN_SECTIONS: AdminSection[] = ['ai-costs', 'users'];
+const LS_ADMIN_SECTION = 'admin.section';
+
 interface UsageSummary {
   call_count: number;
   total_cost: number | null;
@@ -49,10 +52,13 @@ function formatTokens(n: number | null | undefined): string {
 
 const ENDPOINT_LABELS: Record<string, string> = {
   'parse-recipe-url': 'Rezept-URL parsen',
+  'detect-sub-recipes': 'Vorausgesetzte Rezepte erkennen',
   'parse-ingredients': 'Zutaten parsen',
   'clean-recipe-text': 'Rezepttext aufräumen',
+  'ingredient-sections': 'Zutaten nach Komponenten gliedern',
   'convert-units': 'Einheiten umrechnen',
   'recipe-chat': 'Rezept-Chat',
+  'recipe-chat-edit': 'Rezept-Chat (Ändern)',
 };
 
 function getDefaultDateRange(): { from: string; to: string } {
@@ -310,7 +316,15 @@ function UsersView() {
 }
 
 export function AdminPanel() {
-  const [section, setSection] = useState<AdminSection>('ai-costs');
+  // Remembered so a reload lands in the same section
+  const [section, setSectionState] = useState<AdminSection>(() => {
+    const saved = localStorage.getItem(LS_ADMIN_SECTION) as AdminSection | null;
+    return saved && ADMIN_SECTIONS.includes(saved) ? saved : 'ai-costs';
+  });
+  const setSection = (next: AdminSection) => {
+    localStorage.setItem(LS_ADMIN_SECTION, next);
+    setSectionState(next);
+  };
 
   return (
     <div className="admin-panel">
@@ -332,7 +346,7 @@ export function AdminPanel() {
         </nav>
       </div>
       <div className="admin-content">
-        <h2>{section === 'ai-costs' ? 'API-Kosten' : section === 'users' ? 'Benutzerverwaltung' : ''}</h2>
+        <h2>{section === 'ai-costs' ? 'API-Kosten' : 'Benutzerverwaltung'}</h2>
         {section === 'ai-costs' && <AiCostsView />}
         {section === 'users' && <UsersView />}
       </div>

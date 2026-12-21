@@ -1,14 +1,34 @@
-import React, { useState, useRef, useMemo } from 'react';
+import { componentHeadings, fromFormRows, hasSections, toFormRows, withSections } from '../utils/ingredientSections';
+import React, { useState, useRef, useMemo, useEffect } from 'react';
 import { RECIPE_CATEGORIES } from '../constants/categories';
 import { TAG_GROUPS, parseTag, formatTag } from '../constants/tags';
-import type { Meal, Ingredient } from '../types/index.js';
+import type { Meal, Ingredient, EngineSnapshot, MealRevisionInput, MealRevisionInfo, RevisionSource } from '../types/index.js';
+import { sortByOrderOfUse } from '../utils/ingredientOrder';
+import { api } from '../api/client';
+import { RECIPE_ENGINE_VERSION, REVISION_SOURCE_LABELS } from '../constants/recipeEngine';
 import { compressImage } from '../utils/image';
+import { browserImportText } from '../utils/browserImport';
+import type { BrowserImport } from '../utils/browserImport';
+import { useMealPlan } from '../context/MealPlanContext';
+import { findByRecipeUrl, initialLinkServings, isLinked } from '../utils/subRecipes';
+import type { SubRecipeDraft, SubRecipeRow } from '../utils/subRecipes';
+import { SubRecipesField } from './SubRecipesField';
+import { ImageSearchDialog } from './ImageSearchDialog';
+import { imageSearchQuery } from '../utils/imageSearch';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
 
 // Recipe-ingredient amounts may be ranges ("150-200"); we keep the raw text while editing
 // and split it into amount/amountMax on submit.
-type FormIngredient = Ingredient & { amountText?: string };
+// Heading rows (`isHeading`, text in `name`) exist only in the form — on save they become the
+// `section` of the ingredients below them (utils/ingredientSections).
+type FormIngredient = Ingredient & { amountText?: string; isHeading?: boolean };
+
+const hostOf = (url: string) => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return url; } };
+
+const headingRow = (name: string): FormIngredient => ({ name, amount: 0, unit: '', amountText: '' });
+const toEditorRows = (list: Ingredient[]): FormIngredient[] =>
+  toFormRows<FormIngredient>(list.map(ing => ({ ...ing, amountText: formatAmountRange(ing.amount, ing.amountMax) })), headingRow);
 
 // "150-200" -> { amount: 150, amountMax: 200 }; "150" -> { amount: 150 }. Tolerates commas.
 function parseAmountRange(text: string): { amount: number; amountMax?: number } {
@@ -28,31 +48,74 @@ function formatAmountRange(amount: number, amountMax?: number): string {
   return amount ? String(amount) : '';
 }
 
+/** Form rows → ingredients: heading rows become the `section` of the rows below them. */
+function rowsToIngredients(rows: FormIngredient[]): Ingredient[] {
+  return fromFormRows(rows)
+    .filter(ing => ing.name.trim())
+    .map(ing => {
+      const { amount, amountMax } = parseAmountRange(ing.amountText ?? String(ing.amount || ''));
+      const out: Ingredient = { name: ing.name, amount, unit: ing.unit };
+      if (amountMax != null) out.amountMax = amountMax;
+      if (ing.section) out.section = ing.section;
+      return out;
+    })
+    .filter(ing => ing.amount >= 0);
+}
+
+/** POST /api/meals/:id/reparse (server/recipeReparse.js), streamed as NDJSON. */
+type ReparseResult = {
+  name: string; servings: number; ingredientText: string; recipeText: string;
+  prepTime: number | null; totalTime: number | null; changes: string[];
+  engineVersion: number; usedSource: boolean; sourceError: string | null; usedHistory: boolean;
+  seconds: number; costUsd: number | null;
+};
+type ReparseEvent =
+  | { type: 'status'; phase: 'source' | 'thinking' }
+  | { type: 'ping' }
+  | { type: 'done'; result: ReparseResult }
+  | { type: 'error'; error: string };
+type ReparsePhase = 'source' | 'thinking' | 'ingredients';
+const REPARSE_PHASE_LABELS: Record<ReparsePhase, string> = {
+  source: '🌐 Lädt die Quelle…',
+  thinking: '🤖 Überarbeitet das Rezept…',
+  ingredients: '🧾 Liest die Zutaten…',
+};
+type RevisionHistory = {
+  revisions: MealRevisionInfo[]; engineVersion: number | null; currentEngineVersion: number;
+  engineVersions: Record<string, string>;
+};
+
 type ParsedRecipe = {
   name: string; ingredientText: string; recipeText: string; servings: number;
   photoUrl?: string | null; category?: string | null; tags?: string[]; prepTime?: number | null; totalTime?: number | null;
+  /** Address of the imported page after redirects (URL import). */
+  pageUrl?: string;
+  /** Other recipes this one needs (server/subRecipes.js). */
+  subRecipes?: { name: string; url: string | null; required: boolean; ingredientLine: string | null }[];
 };
 
-async function parseRecipeFromURL(url: string, existingTags: string[]): Promise<ParsedRecipe> {
+// `categoryHint` 'wok_sauce': the user is creating a wok sauce — the server then sets that
+// category and counts servings as wok portions instead of the source's servings.
+async function parseRecipeFromURL(url: string, existingTags: string[], categoryHint?: string): Promise<ParsedRecipe> {
   const response = await fetch(`${API_URL}/api/parse-recipe-url`, {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ url, existingTags }),
+    body: JSON.stringify({ url, existingTags, categoryHint }),
   });
   if (!response.ok) {
-    const error = await response.json();
+    const error = await response.json().catch(() => ({}));
     throw new Error(error.error || 'Fehler beim Parsen der URL');
   }
   return response.json();
 }
 
-async function parseRecipeFromText(text: string, existingTags: string[]): Promise<ParsedRecipe> {
+async function parseRecipeFromText(text: string, existingTags: string[], categoryHint?: string): Promise<ParsedRecipe> {
   const response = await fetch(`${API_URL}/api/parse-recipe-text`, {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text, existingTags }),
+    body: JSON.stringify({ text, existingTags, categoryHint }),
   });
   if (!response.ok) {
     const error = await response.json().catch(() => ({ error: 'Fehler beim Parsen des Textes' }));
@@ -61,10 +124,11 @@ async function parseRecipeFromText(text: string, existingTags: string[]): Promis
   return response.json();
 }
 
-async function parseRecipeFromImages(files: File[], existingTags: string[]): Promise<ParsedRecipe> {
+async function parseRecipeFromImages(files: File[], existingTags: string[], categoryHint?: string): Promise<ParsedRecipe> {
   const formData = new FormData();
   for (const f of files) formData.append('photos', f);
   formData.append('existingTags', JSON.stringify(existingTags));
+  if (categoryHint) formData.append('categoryHint', categoryHint);
   const response = await fetch(`${API_URL}/api/parse-recipe-image`, {
     method: 'POST',
     credentials: 'include',
@@ -77,12 +141,12 @@ async function parseRecipeFromImages(files: File[], existingTags: string[]): Pro
   return response.json();
 }
 
-async function generateRecipeFromDescription(description: string, existingTags: string[]): Promise<ParsedRecipe> {
+async function generateRecipeFromDescription(description: string, existingTags: string[], categoryHint?: string): Promise<ParsedRecipe> {
   const response = await fetch(`${API_URL}/api/generate-recipe`, {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ description, existingTags }),
+    body: JSON.stringify({ description, existingTags, categoryHint }),
   });
   if (!response.ok) {
     const error = await response.json().catch(() => ({ error: 'Fehler beim Erstellen des Rezepts' }));
@@ -92,15 +156,19 @@ async function generateRecipeFromDescription(description: string, existingTags: 
 }
 
 // Re-encode an image to JPEG with a long-edge cap. Cuts upload size and Vision API tokens.
-async function cleanRecipeText(recipeText: string): Promise<string> {
+// Rewrites the „Zubereitung“ by the app's recipe style (server/recipeStyle.js). The ingredient
+// list goes along so the steps can name ingredients like the list and drop amounts it carries.
+async function cleanRecipeText(
+  recipeText: string, ingredientText = '', servings?: number, linkedRecipes: { name: string; servings?: number }[] = [],
+): Promise<string> {
   const response = await fetch(`${API_URL}/api/clean-recipe-text`, {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ recipeText }),
+    body: JSON.stringify({ recipeText, ingredientText, servings, linkedRecipes }),
   });
   if (!response.ok) {
-    const error = await response.json();
+    const error = await response.json().catch(() => ({}));
     throw new Error(error.error || 'Fehler beim Bereinigen');
   }
   const data = await response.json();
@@ -115,27 +183,83 @@ async function parseIngredientsWithAI(ingredientText: string): Promise<{ ingredi
     body: JSON.stringify({ ingredientText }),
   });
   if (!response.ok) {
-    const error = await response.json();
+    const error = await response.json().catch(() => ({}));
     throw new Error(error.error || 'Fehler beim Parsen');
   }
   return response.json();
 }
+
+/**
+ * An imported list for its final text: grouped under the text's components („### Teig“) when the
+ * source gave one flat list (POST /api/ingredient-sections), then in order of use. `changed` =
+ * the list differs from the parsed one. A failed call keeps the list flat.
+ */
+async function organizeImportedIngredients(list: Ingredient[], recipeText: string): Promise<{ ingredients: Ingredient[]; changed: boolean }> {
+  let ingredients = list;
+  let grouped = false;
+  const headings = componentHeadings(recipeText);
+  if (headings.length >= 2 && list.length >= 2 && !hasSections(list)) {
+    try {
+      const { sections } = await api.post<{ sections: string[] | null }>('/api/ingredient-sections', {
+        ingredients: list.map(({ name, amount, unit }) => ({ name, amount, unit })), recipeText,
+      });
+      if (sections?.length === list.length) { ingredients = withSections(list, sections, headings); grouped = true; }
+    } catch { /* stays one list */ }
+  }
+  const sorted = sortByOrderOfUse(ingredients, recipeText);
+  return { ingredients: sorted.ingredients, changed: grouped || sorted.changed };
+}
+
+/**
+ * 🧩 An imported page → a complete recipe for a link, with the same steps as the form's own import
+ * (clean-up and ingredient parsing side by side, then order of use).
+ */
+async function buildSubRecipeDraft(parsed: ParsedRecipe, url: string): Promise<SubRecipeDraft> {
+  const [recipeText, parsedIngs] = await Promise.all([
+    parsed.recipeText.trim()
+      ? cleanRecipeText(parsed.recipeText, parsed.ingredientText, parsed.servings).catch(() => parsed.recipeText)
+      : '',
+    parseIngredientsWithAI(parsed.ingredientText),
+  ]);
+  if (parsedIngs.ingredients.length === 0) throw new Error('Keine Zutaten gefunden');
+  const { ingredients } = await organizeImportedIngredients(parsedIngs.ingredients, recipeText);
+  return {
+    meal: {
+      name: parsed.name, ingredients, shoppingIngredients: parsedIngs.shoppingIngredients, defaultServings: parsed.servings,
+      starred: false, recipeUrl: url, recipeText: recipeText || undefined, category: parsed.category || undefined,
+      tags: parsed.tags?.length ? parsed.tags : undefined,
+      prepTime: parsed.prepTime || undefined, totalTime: parsed.totalTime || undefined,
+    },
+    photoUrl: parsed.photoUrl,
+    revision: { engine: { source: 'import-url', name: parsed.name, ingredients, defaultServings: parsed.servings, recipeText } },
+  };
+}
+
+const errorText = (error: unknown) => (error instanceof Error ? error.message : 'Unbekannter Fehler');
 
 export interface RecipeFormData {
   meal: Omit<Meal, 'id'>;
   photoFile?: File | null;
   deletePhoto?: boolean;
   remotePhotoUrl?: string;
+  /** What an import / re-parse produced, for the recipe history (pass on to addMeal/updateMeal). */
+  revision?: MealRevisionInput;
 }
 
 interface RecipeFormProps {
   initialData?: Partial<Meal>;
+  /** Category of a new recipe (no initialData), e.g. 'wok_sauce' from the wok builder. */
+  defaultCategory?: string;
   allUserTags?: string[];
   formId?: string;
   onSubmit: (data: RecipeFormData) => void;
   onCancel?: () => void;
   submitLabel?: string;
   showUrlParsing?: boolean;
+  /** Page data from the 🔖 browser import: starts in the 📝 Text import with text, source and photo filled in. */
+  initialImport?: BrowserImport;
+  /** Existing recipe: start 🔄 „Mit aktueller Engine neu parsen“ right away (recipe view → „Auf vN umsteigen“). */
+  autoReparse?: boolean;
 }
 
 // --- Tag Group Selector with autocomplete ---
@@ -264,24 +388,27 @@ function TagGroupSelector({
 
 export const RecipeForm: React.FC<RecipeFormProps> = ({
   initialData,
+  defaultCategory,
   allUserTags = [],
   formId,
   onSubmit,
   onCancel,
   submitLabel = 'Speichern',
   showUrlParsing = true,
+  initialImport,
+  autoReparse = false,
 }) => {
-  const [recipeUrl, setRecipeUrl] = useState(initialData?.recipeUrl || '');
+  const [recipeUrl, setRecipeUrl] = useState(initialData?.recipeUrl || initialImport?.url || '');
   const [ingredientText, setIngredientText] = useState('');
   const [isParsing, setIsParsing] = useState(false);
   const [isCleaning, setIsCleaning] = useState(false);
-  const [importMode, setImportMode] = useState<'url' | 'image' | 'text' | 'ai'>('url');
+  const [importMode, setImportMode] = useState<'url' | 'image' | 'text' | 'ai'>(initialImport ? 'text' : 'url');
   const [aiDescription, setAiDescription] = useState('');
   const [aiStep, setAiStep] = useState<null | 'recipe' | 'ingredients'>(null);
   const [importImages, setImportImages] = useState<File[]>([]);
   const [importImagePreviews, setImportImagePreviews] = useState<string[]>([]);
   const imageImportInputRef = useRef<HTMLInputElement>(null);
-  const [importText, setImportText] = useState('');
+  const [importText, setImportText] = useState(() => (initialImport ? browserImportText(initialImport) : ''));
 
   const [name, setName] = useState(initialData?.name || '');
   const [servings, setServings] = useState(initialData?.defaultServings || 2);
@@ -289,14 +416,21 @@ export const RecipeForm: React.FC<RecipeFormProps> = ({
   const [recipeText, setRecipeText] = useState(initialData?.recipeText || '');
   const [ingredients, setIngredients] = useState<FormIngredient[]>(
     initialData?.ingredients?.length
-      ? initialData.ingredients.map(ing => ({ ...ing, amountText: formatAmountRange(ing.amount, ing.amountMax) }))
+      ? toEditorRows(initialData.ingredients)
       : [{ name: '', amount: 0, unit: '', amountText: '' }]
   );
   const [shoppingIngredients, setShoppingIngredients] = useState<Ingredient[]>(
     initialData?.shoppingIngredients?.length ? initialData.shoppingIngredients : []
   );
 
-  const [category, setCategory] = useState(initialData?.category || '');
+  const [category, setCategory] = useState((initialData ? initialData.category : defaultCategory) || '');
+  const isWokSauce = category === 'wok_sauce';
+  // Imports of a wok sauce count servings in wok portions (server-side, see categoryHint). The
+  // hint follows what the USER chose (wok builder preset, category select) — not a category an
+  // earlier import result set, or one ✨ result would turn every later generation into a sauce.
+  const [hintCategory, setHintCategory] = useState((initialData ? initialData.category : defaultCategory) || '');
+  const wantsWokSauce = hintCategory === 'wok_sauce';
+  const categoryHint = wantsWokSauce ? 'wok_sauce' : undefined;
   const [tags, setTags] = useState<string[]>(initialData?.tags || []);
   const [rating, setRating] = useState<number>(initialData?.rating || 0);
   const [prepTime, setPrepTime] = useState<number | ''>(initialData?.prepTime || '');
@@ -304,11 +438,40 @@ export const RecipeForm: React.FC<RecipeFormProps> = ({
 
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoPreview, setPhotoPreview] = useState<string | null>(
-    initialData?.photoUrl ? `${API_URL}${initialData.photoUrl}` : null
+    initialData?.photoUrl ? `${API_URL}${initialData.photoUrl}` : initialImport?.image ?? null
   );
   const [deletePhoto, setDeletePhoto] = useState(false);
-  const [remotePhotoUrl, setRemotePhotoUrl] = useState<string | undefined>();
+  // A page photo (import) — the server downloads it when the recipe is saved.
+  const [remotePhotoUrl, setRemotePhotoUrl] = useState<string | undefined>(initialImport?.image ?? undefined);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  // 🔍 Bildersuche: the picked image becomes photoFile, like one from the device.
+  const [showImageSearch, setShowImageSearch] = useState(false);
+  const [photoNote, setPhotoNote] = useState<string | null>(null);
+
+  // Recipe history (server/mealRevisions.js): what the last import / re-parse put into the form,
+  // so the history can tell it from the user's own changes made before saving.
+  const [engineSnapshot, setEngineSnapshot] = useState<EngineSnapshot | null>(null);
+  const [reparsePhase, setReparsePhase] = useState<ReparsePhase | null>(null);
+  const [reparseResult, setReparseResult] = useState<(ReparseResult & { undo: () => void }) | null>(null);
+  const [history, setHistory] = useState<RevisionHistory | null>(null);
+  const [showHistory, setShowHistory] = useState(false);
+  const [orderNotice, setOrderNotice] = useState<string | null>(null);
+  // 🧩 Recipes that go into this one: own ones, new ones (saved with this recipe), and components
+  // an import found that still need a recipe.
+  const { ownRecipes, addMeal, downloadMealPhotoFromUrl } = useMealPlan();
+  const [subRows, setSubRows] = useState<SubRecipeRow[]>(() => (initialData?.subRecipes ?? []).map(link => ({
+    key: link.mealId, mealId: link.mealId, servings: link.servings,
+    name: ownRecipes.find(m => m.id === link.mealId)?.name ?? link.name,
+  })));
+  const [saving, setSaving] = useState(false);
+  const subRecipesLoading = subRows.some(r => r.loading);
+  const linkableRecipes = useMemo(
+    () => ownRecipes.filter(m => m.id !== initialData?.id && m.category !== 'wok'),
+    [ownRecipes, initialData?.id],
+  );
+  const patchSubRow = (key: string, change: Partial<SubRecipeRow>) =>
+    setSubRows(prev => prev.map(r => (r.key === key ? { ...r, ...change } : r)));
+  const canReparse = Boolean(initialData?.id) && !initialData?.isQuick && initialData?.category !== 'wok';
 
   // Collect known custom values per tag group from all user tags
   const knownValuesByGroup = useMemo(() => {
@@ -330,37 +493,236 @@ export const RecipeForm: React.FC<RecipeFormProps> = ({
    * Fill the form from an imported/generated recipe. Imports only fill empty fields;
    * `overwrite` (AI recipe) replaces them, so generating again replaces the previous result.
    * `skipClean`: the text is already in the app's format (AI recipe), no clean-up call needed.
+   * Imports end with the ingredient list sorted by order of use (utils/ingredientOrder) and the
+   * result remembered as the engine version of the recipe (`source`, for the history).
    */
-  const applyParsedRecipe = async (parsed: ParsedRecipe, opts: { overwrite?: boolean; skipClean?: boolean } = {}) => {
-    const { overwrite = false, skipClean = false } = opts;
+  const applyParsedRecipe = async (parsed: ParsedRecipe, opts: {
+    overwrite?: boolean; skipClean?: boolean; source: RevisionSource; linked?: { name: string; servings: number }[];
+  }) => {
+    const { overwrite = false, skipClean = false, source, linked } = opts;
+    // A wok sauce's servings are wok portions from the import — the ingredient parser below
+    // would put the source's servings back.
+    const keepServings = parsed.category === 'wok_sauce' || wantsWokSauce;
+    // Own preparation text is kept — also from the clean-up below.
+    const fillText = overwrite || !recipeText.trim();
+    const finalName = overwrite || !name.trim() ? parsed.name : name;
+    let finalServings = overwrite || servings === 2 || !servings ? parsed.servings : servings;
+    let finalText = fillText ? parsed.recipeText : recipeText;
+    let parsedList: Ingredient[] | null = null;
+    let parsedRows: FormIngredient[] | null = null;
     if (overwrite || !name.trim()) setName(parsed.name);
     if (overwrite || servings === 2 || !servings) setServings(parsed.servings);
     setIngredientText(parsed.ingredientText);
-    if (overwrite || !recipeText.trim()) setRecipeText(parsed.recipeText);
-    if ((overwrite || !category) && parsed.category) setCategory(parsed.category);
+    if (fillText) setRecipeText(parsed.recipeText);
+    // A wok sauce result always takes its category: its servings are already wok portions.
+    if ((overwrite || !category || parsed.category === 'wok_sauce') && parsed.category) setCategory(parsed.category);
     if ((overwrite || tags.length === 0) && parsed.tags?.length) setTags(parsed.tags);
-    if ((overwrite || !prepTime) && parsed.prepTime) setPrepTime(parsed.prepTime);
-    if ((overwrite || !totalTime) && parsed.totalTime) setTotalTime(parsed.totalTime);
+    // Whole minutes — the AI sometimes estimates e.g. 12.5.
+    if ((overwrite || !prepTime) && parsed.prepTime) setPrepTime(Math.round(parsed.prepTime));
+    if ((overwrite || !totalTime) && parsed.totalTime) setTotalTime(Math.round(parsed.totalTime));
     if (!photoPreview && parsed.photoUrl) {
       setRemotePhotoUrl(parsed.photoUrl);
       setPhotoPreview(parsed.photoUrl);
       setPhotoFile(null);
       setDeletePhoto(false);
     }
-    if (parsed.recipeText?.trim() && !skipClean) {
-      try {
-        const cleaned = await cleanRecipeText(parsed.recipeText);
-        setRecipeText(cleaned);
-      } catch { /* keep raw text */ }
-    }
-    try {
-      const parsedIngs = await parseIngredientsWithAI(parsed.ingredientText);
-      if (parsedIngs.ingredients.length > 0) {
-        setIngredients(parsedIngs.ingredients.map(ing => ({ ...ing, amountText: formatAmountRange(ing.amount, ing.amountMax) })));
+    // Clean-up and ingredient parsing do not depend on each other — run them side by side.
+    const cleanTask = fillText && !skipClean && parsed.recipeText?.trim()
+      ? cleanRecipeText(parsed.recipeText, parsed.ingredientText, parsed.servings, linked)
+          // Only while the field still holds the raw import (not edited in the meantime).
+          .then(cleaned => {
+            finalText = cleaned;
+            setRecipeText(prev => (prev === parsed.recipeText ? cleaned : prev));
+          })
+          .catch(() => { /* keep raw text */ })
+      : Promise.resolve();
+    const ingredientTask = parseIngredientsWithAI(parsed.ingredientText)
+      .then(parsedIngs => {
+        if (parsedIngs.ingredients.length === 0) return;
+        parsedList = parsedIngs.ingredients;
+        parsedRows = toEditorRows(parsedIngs.ingredients);
+        setIngredients(parsedRows);
         setShoppingIngredients(parsedIngs.shoppingIngredients || []);
-        if (parsedIngs.servings && !overwrite && (servings === 2 || !servings)) setServings(parsedIngs.servings);
+        // Only fills a servings count that is still the default — against the CURRENT value,
+        // so the import's own count (e.g. the page's yield) is not replaced.
+        const fromIngredients = parsedIngs.servings;
+        if (fromIngredients && !overwrite && !keepServings) {
+          if (finalServings === 2 || !finalServings) finalServings = fromIngredients;
+          setServings(prev => (prev === 2 || !prev ? fromIngredients : prev));
+        }
+      })
+      .catch(() => { /* user can still parse manually */ });
+    await Promise.all([cleanTask, ingredientTask]);
+
+    // Components and order of use, by the final text. AI recipes are written that way already.
+    let finalIngredients: Ingredient[] = parsedList ?? rowsToIngredients(ingredients);
+    if (parsedList && !skipClean) {
+      const sorted = await organizeImportedIngredients(parsedList, finalText);
+      if (sorted.changed) {
+        finalIngredients = sorted.ingredients;
+        const sortedRows = toEditorRows(sorted.ingredients);
+        const shownRows = parsedRows;
+        setIngredients(prev => (prev === shownRows ? sortedRows : prev));
       }
-    } catch { /* user can still parse manually */ }
+    }
+    setEngineSnapshot({ source, name: finalName, ingredients: finalIngredients, defaultServings: finalServings, recipeText: finalText });
+  };
+
+  /** The page of a linked recipe: the user's own recipe if it was imported before, else its raw import. */
+  const loadSubRecipe = async (url: string): Promise<{ own?: Meal; parsed?: ParsedRecipe; error?: string }> => {
+    try {
+      let own = findByRecipeUrl(linkableRecipes, url);
+      if (own) return { own };
+      const parsed = await parseRecipeFromURL(url, allUserTags);
+      own = findByRecipeUrl(linkableRecipes, parsed.pageUrl);
+      if (own) return { own };
+      return parsed.ingredientText.trim() ? { parsed } : { error: 'Keine Zutaten gefunden' };
+    } catch (error) {
+      return { error: errorText(error) };
+    }
+  };
+
+  /** Turns the raw import of a linked recipe into the draft that is saved with this recipe. */
+  const finishSubRecipe = async (key: string, parsed: ParsedRecipe, url: string) => {
+    try {
+      const draft = await buildSubRecipeDraft(parsed, parsed.pageUrl ?? url);
+      patchSubRow(key, { draft, loading: false });
+    } catch (error) {
+      patchSubRow(key, { loading: false, error: errorText(error) });
+    }
+  };
+
+  /** „Importieren“ in a row of 🧩 Verlinkte Rezepte. */
+  const handleImportSubRecipe = async (row: SubRecipeRow, url: string) => {
+    patchSubRow(row.key, { loading: true, error: undefined, url });
+    const { own, parsed, error } = await loadSubRecipe(url);
+    const source = own ? { name: own.name, servings: own.defaultServings } : parsed;
+    if (!source) { patchSubRow(row.key, { loading: false, error }); return; }
+    patchSubRow(row.key, {
+      name: source.name, servings: initialLinkServings(source.servings, servings, row.sourceLine),
+      ...(own ? { mealId: own.id, loading: false } : {}),
+    });
+    if (parsed) await finishSubRecipe(row.key, parsed, url);
+  };
+
+  /**
+   * Fills the form from an import. Other recipes it needs are fetched FIRST: once linked, their
+   * line must not also be an ingredient, and the clean-up has to know their names.
+   */
+  const importParsedRecipe = async (parsed: ParsedRecipe, source: RevisionSource) => {
+    const refs = parsed.subRecipes ?? [];
+    const loaded = await Promise.all(refs.map(ref => (ref.required && ref.url ? loadSubRecipe(ref.url) : null)));
+    const stamp = Date.now();
+    const rows = refs.map((ref, i): SubRecipeRow => {
+      const { own, parsed: sub, error } = loaded[i] ?? {};
+      const found = own ? { name: own.name, servings: own.defaultServings } : sub;
+      return {
+        key: `import-${stamp}-${i}`, name: found?.name ?? ref.name, url: ref.url, sourceLine: ref.ingredientLine, error,
+        servings: found ? initialLinkServings(found.servings, parsed.servings, ref.ingredientLine) : parsed.servings,
+        mealId: own?.id, loading: Boolean(sub), lineRemoved: Boolean(found),
+      };
+    });
+    setSubRows(prev => {
+      const kept = prev.filter(isLinked);
+      return [...kept, ...rows.filter(r => !r.mealId || !kept.some(k => k.mealId === r.mealId))];
+    });
+    const removed = new Set(rows.filter(r => r.lineRemoved && r.sourceLine).map(r => r.sourceLine!.trim()));
+    const ingredientText = parsed.ingredientText.split('\n').filter(line => !removed.has(line.trim())).join('\n');
+    await Promise.all([
+      applyParsedRecipe({ ...parsed, ingredientText: ingredientText.trim() ? ingredientText : parsed.ingredientText }, {
+        source, linked: rows.filter(r => r.lineRemoved),
+      }),
+      ...rows.map((row, i) => {
+        const sub = loaded[i]?.parsed;
+        return sub ? finishSubRecipe(row.key, sub, row.url!) : null;
+      }),
+    ]);
+  };
+
+  /**
+   * 🔄 Re-parse the saved recipe with the current engine: the server sends recipe, history and
+   * source to the AI (server/recipeReparse.js); the form is filled in, nothing is saved yet.
+   */
+  const handleReparse = async () => {
+    const mealId = initialData?.id;
+    if (!mealId || reparsePhase) return;
+    const before = { name, servings, ingredients, shoppingIngredients, recipeText, prepTime, totalTime, engineSnapshot };
+    setReparseResult(null);
+    setReparsePhase('thinking');
+    try {
+      const got: { result?: ReparseResult; error?: string } = {};
+      await api.stream<ReparseEvent>(`/api/meals/${mealId}/reparse`, {}, ev => {
+        if (ev.type === 'status') setReparsePhase(ev.phase);
+        else if (ev.type === 'done') got.result = ev.result;
+        else if (ev.type === 'error') got.error = ev.error;
+      });
+      const result = got.result;
+      if (!result) throw new Error(got.error || 'Keine Antwort vom Server');
+      setReparsePhase('ingredients');
+      const parsedIngs = await parseIngredientsWithAI(result.ingredientText);
+      if (parsedIngs.ingredients.length === 0) throw new Error('Die neue Zutatenliste ließ sich nicht lesen');
+      setName(result.name);
+      setServings(result.servings);
+      setRecipeText(result.recipeText);
+      setIngredientText(result.ingredientText);
+      setIngredients(toEditorRows(parsedIngs.ingredients));
+      setShoppingIngredients(parsedIngs.shoppingIngredients || []);
+      if (result.prepTime) setPrepTime(result.prepTime);
+      if (result.totalTime) setTotalTime(result.totalTime);
+      setEngineSnapshot({
+        source: 'reparse', name: result.name, ingredients: parsedIngs.ingredients,
+        defaultServings: result.servings, recipeText: result.recipeText,
+      });
+      setReparseResult({
+        ...result,
+        undo: () => {
+          setName(before.name);
+          setServings(before.servings);
+          setIngredients(before.ingredients);
+          setShoppingIngredients(before.shoppingIngredients);
+          setRecipeText(before.recipeText);
+          setPrepTime(before.prepTime);
+          setTotalTime(before.totalTime);
+          setEngineSnapshot(before.engineSnapshot);
+          setReparseResult(null);
+        },
+      });
+    } catch (error) {
+      alert('Fehler beim Neu-Parsen: ' + (error instanceof Error ? error.message : 'Unbekannter Fehler'));
+    } finally {
+      setReparsePhase(null);
+    }
+  };
+
+  // „Auf vN umsteigen“ in the recipe view opens the form with the re-parse already running.
+  const autoReparseStarted = useRef(false);
+  useEffect(() => {
+    if (!autoReparse || !canReparse || autoReparseStarted.current) return;
+    autoReparseStarted.current = true;
+    handleReparse();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoReparse, canReparse]);
+
+  const toggleHistory = async () => {
+    const next = !showHistory;
+    setShowHistory(next);
+    if (next && initialData?.id) {
+      try {
+        setHistory(await api.get<RevisionHistory>(`/api/meals/${initialData.id}/revisions`));
+      } catch {
+        setHistory(null);
+      }
+    }
+  };
+
+  const handleSortByUse = () => {
+    const sorted = sortByOrderOfUse(rowsToIngredients(ingredients), recipeText);
+    if (sorted.changed) {
+      setIngredients(toEditorRows(sorted.ingredients));
+      setOrderNotice('Nach Verwendung in der Zubereitung sortiert.');
+    } else {
+      setOrderNotice('Nichts verschoben – die Reihenfolge passt schon, oder die Zubereitung nennt zu wenige Zutaten (dann hilft 🔄 Neu parsen).');
+    }
   };
 
   const handleGenerateRecipe = async () => {
@@ -368,9 +730,9 @@ export const RecipeForm: React.FC<RecipeFormProps> = ({
     try {
       setIsParsing(true);
       setAiStep('recipe');
-      const generated = await generateRecipeFromDescription(aiDescription, allUserTags);
+      const generated = await generateRecipeFromDescription(aiDescription, allUserTags, categoryHint);
       setAiStep('ingredients');
-      await applyParsedRecipe(generated, { overwrite: true, skipClean: true });
+      await applyParsedRecipe(generated, { overwrite: true, skipClean: true, source: 'ai-generate' });
     } catch (error) {
       alert('Fehler beim Erstellen: ' + (error instanceof Error ? error.message : 'Unbekannter Fehler'));
     } finally {
@@ -383,9 +745,9 @@ export const RecipeForm: React.FC<RecipeFormProps> = ({
     if (!recipeUrl.trim()) return;
     try {
       setIsParsing(true);
-      const parsed = await parseRecipeFromURL(recipeUrl, allUserTags);
+      const parsed = await parseRecipeFromURL(recipeUrl, allUserTags, categoryHint);
       if (parsed.ingredientText.trim()) {
-        await applyParsedRecipe(parsed);
+        await importParsedRecipe(parsed, 'import-url');
       } else {
         alert('Keine Zutaten gefunden. Bitte überprüfen Sie die URL.');
       }
@@ -430,9 +792,9 @@ export const RecipeForm: React.FC<RecipeFormProps> = ({
     if (importImages.length === 0) return;
     try {
       setIsParsing(true);
-      const parsed = await parseRecipeFromImages(importImages, allUserTags);
+      const parsed = await parseRecipeFromImages(importImages, allUserTags, categoryHint);
       if (parsed.ingredientText?.trim()) {
-        await applyParsedRecipe(parsed);
+        await importParsedRecipe(parsed, 'import-photo');
         setImportImages([]);
         setImportImagePreviews([]);
       } else {
@@ -449,9 +811,9 @@ export const RecipeForm: React.FC<RecipeFormProps> = ({
     if (!importText.trim()) return;
     try {
       setIsParsing(true);
-      const parsed = await parseRecipeFromText(importText, allUserTags);
+      const parsed = await parseRecipeFromText(importText, allUserTags, categoryHint);
       if (parsed.ingredientText?.trim()) {
-        await applyParsedRecipe(parsed);
+        await importParsedRecipe(parsed, 'import-text');
         setImportText('');
       } else {
         alert('Keine Zutaten im Text erkennbar.');
@@ -469,9 +831,10 @@ export const RecipeForm: React.FC<RecipeFormProps> = ({
       setIsParsing(true);
       const parsed = await parseIngredientsWithAI(ingredientText);
       if (parsed.ingredients.length > 0) {
-        setIngredients(parsed.ingredients.map(ing => ({ ...ing, amountText: formatAmountRange(ing.amount, ing.amountMax) })));
+        setIngredients(toEditorRows(parsed.ingredients));
         setShoppingIngredients(parsed.shoppingIngredients || []);
-        if (parsed.servings) setServings(parsed.servings);
+        // Wok sauce: servings are wok portions, not what the pasted list says.
+        if (parsed.servings && !isWokSauce) setServings(parsed.servings);
       } else {
         alert('Keine Zutaten gefunden. Bitte überprüfen Sie den Text.');
       }
@@ -486,7 +849,15 @@ export const RecipeForm: React.FC<RecipeFormProps> = ({
     if (!recipeText.trim()) return;
     try {
       setIsCleaning(true);
-      const cleaned = await cleanRecipeText(recipeText);
+      // The form's rows as text lines; headings as "Name:" like an imported list.
+      const ingredientLines = ingredients
+        .filter(ing => ing.name.trim())
+        .map(ing => ing.isHeading
+          ? `${ing.name.trim()}:`
+          : [ing.unit === 'NB' ? '' : (ing.amountText || (ing.amount ? String(ing.amount) : '')), ing.unit === 'NB' || ing.unit === 'Stück' ? '' : ing.unit, ing.name]
+            .filter(Boolean).join(' '))
+        .join('\n');
+      const cleaned = await cleanRecipeText(recipeText, ingredientLines, servings, subRows.filter(isLinked).map(({ name, servings }) => ({ name, servings })));
       setRecipeText(cleaned);
     } catch (error) {
       alert('Fehler beim Bereinigen: ' + (error instanceof Error ? error.message : 'Unbekannter Fehler'));
@@ -496,6 +867,16 @@ export const RecipeForm: React.FC<RecipeFormProps> = ({
   };
 
   const handleAddIngredient = () => setIngredients([...ingredients, { name: '', amount: 0, unit: '', amountText: '' }]);
+  const handleAddHeading = () => setIngredients([...ingredients, { ...headingRow(''), isHeading: true }]);
+  // Moving a heading row is how a section starts in the middle of an existing list.
+  const handleMoveRow = (index: number, delta: -1 | 1) => {
+    const target = index + delta;
+    if (target < 0 || target >= ingredients.length) return;
+    const updated = [...ingredients];
+    [updated[index], updated[target]] = [updated[target], updated[index]];
+    setIngredients(updated);
+  };
+  const ingredientRowCount = ingredients.filter(ing => !ing.isHeading).length;
   const handleRemoveIngredient = (index: number) => setIngredients(ingredients.filter((_, i) => i !== index));
   const handleIngredientChange = (index: number, field: keyof FormIngredient, value: string | number) => {
     const updated = [...ingredients];
@@ -513,11 +894,17 @@ export const RecipeForm: React.FC<RecipeFormProps> = ({
 
   const handlePhotoSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) { setPhotoFile(file); setPhotoPreview(URL.createObjectURL(file)); setDeletePhoto(false); setRemotePhotoUrl(undefined); }
+    if (file) { setPhotoFile(file); setPhotoPreview(URL.createObjectURL(file)); setDeletePhoto(false); setRemotePhotoUrl(undefined); setPhotoNote(null); }
   };
   const handlePhotoRemove = () => {
-    setPhotoFile(null); setPhotoPreview(null); setDeletePhoto(true); setRemotePhotoUrl(undefined);
+    setPhotoFile(null); setPhotoPreview(null); setDeletePhoto(true); setRemotePhotoUrl(undefined); setPhotoNote(null);
     if (fileInputRef.current) fileInputRef.current.value = '';
+  };
+  const handleImageSearchPick = (file: File, { lowRes }: { lowRes: boolean }) => {
+    setPhotoFile(file); setPhotoPreview(URL.createObjectURL(file)); setDeletePhoto(false); setRemotePhotoUrl(undefined);
+    setPhotoNote(lowRes ? 'Die Seite gibt das große Bild nicht heraus – übernommen wird die kleinere Vorschau.' : null);
+    if (fileInputRef.current) fileInputRef.current.value = '';
+    setShowImageSearch(false);
   };
 
   const toggleTag = (tag: string) => {
@@ -528,20 +915,36 @@ export const RecipeForm: React.FC<RecipeFormProps> = ({
   };
   const removeTag = (tag: string) => setTags(prev => prev.filter(t => t !== tag));
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving) return;
     if (!name.trim()) { alert('Bitte geben Sie einen Namen ein'); return; }
-    const validIngredients: Ingredient[] = ingredients
-      .filter(ing => ing.name.trim())
-      .map(ing => {
-        const { amount, amountMax } = parseAmountRange(ing.amountText ?? String(ing.amount || ''));
-        const out: Ingredient = { name: ing.name, amount, unit: ing.unit };
-        if (amountMax != null) out.amountMax = amountMax;
-        return out;
-      })
-      .filter(ing => ing.amount >= 0);
+    // Heading rows become the `section` of the ingredients below them.
+    const validIngredients = rowsToIngredients(ingredients);
     if (validIngredients.length === 0) { alert('Bitte fügen Sie mindestens eine Zutat hinzu'); return; }
     const validShoppingIngredients = shoppingIngredients.filter(ing => ing.name.trim() && ing.amount >= 0);
+    if (subRecipesLoading) { alert('Ein verlinktes Rezept wird noch importiert – bitte kurz warten.'); return; }
+
+    // 🧩 New linked recipes first: this recipe needs their ids. A row keeps its id, so a second
+    // try after an error does not create the recipe twice.
+    const linkedRows = subRows.filter(r => isLinked(r) && r.servings > 0);
+    const subRecipes: NonNullable<Meal['subRecipes']> = [];
+    setSaving(true);
+    try {
+      for (const row of linkedRows) {
+        let mealId = row.mealId;
+        if (!mealId && row.draft) {
+          const created = await addMeal(row.draft.meal, row.draft.revision);
+          if (!created) { alert(`Das verlinkte Rezept „${row.name}“ konnte nicht gespeichert werden.`); return; }
+          mealId = created.id;
+          patchSubRow(row.key, { mealId, draft: undefined });
+          if (row.draft.photoUrl) void downloadMealPhotoFromUrl(mealId, row.draft.photoUrl);
+        }
+        if (mealId) subRecipes.push({ mealId, name: row.name, servings: row.servings });
+      }
+    } finally {
+      setSaving(false);
+    }
 
     onSubmit({
       meal: {
@@ -558,13 +961,69 @@ export const RecipeForm: React.FC<RecipeFormProps> = ({
         rating: rating > 0 ? rating : undefined,
         prepTime: prepTime ? Number(prepTime) : undefined,
         totalTime: totalTime ? Number(totalTime) : undefined,
+        subRecipes,
       },
       photoFile, deletePhoto, remotePhotoUrl,
+      revision: engineSnapshot ? { engine: engineSnapshot } : undefined,
     });
   };
 
+  const engineVersion = initialData?.engineVersion;
+  const engineBox = canReparse && (
+    <div className="recipe-engine-box">
+      <div className="recipe-engine-row">
+        <span className={`recipe-engine-version${engineVersion != null && engineVersion < RECIPE_ENGINE_VERSION ? ' is-old' : ''}`}
+          title="Version der Rezept-Engine (Prompts, Regeln, Modell), mit der das Rezept zuletzt erstellt oder neu geparst wurde">
+          {engineVersion != null ? `Engine v${engineVersion}` : 'Engine unbekannt'}
+        </span>
+        <button type="button" className="btn btn-warning btn-sm" onClick={handleReparse} disabled={Boolean(reparsePhase) || isParsing}>
+          {reparsePhase ? REPARSE_PHASE_LABELS[reparsePhase] : `🔄 Mit aktueller Engine (v${RECIPE_ENGINE_VERSION}) neu parsen`}
+        </button>
+        <button type="button" className="btn btn-muted btn-sm" onClick={toggleHistory} aria-expanded={showHistory}>
+          {showHistory ? 'Verlauf ▲' : 'Verlauf ▼'}
+        </button>
+      </div>
+      <p className="recipe-engine-hint">
+        Schickt Rezept, Verlauf{recipeUrl ? ' und die Quelle' : ''} an die KI und schreibt es nach den aktuellen Regeln neu. Deine eigenen Änderungen bleiben erhalten; gespeichert wird erst mit 💾.
+      </p>
+      {reparseResult && (
+        <div className="recipe-engine-result">
+          <div className="recipe-engine-result-head">
+            <strong>Neu geparst mit Engine v{reparseResult.engineVersion}</strong>
+            <span>
+              {reparseResult.seconds} s{reparseResult.usedHistory ? ' · mit Verlauf' : ''}{reparseResult.usedSource ? ' · mit Quelle' : ''}
+            </span>
+            <button type="button" className="btn btn-muted btn-sm" onClick={reparseResult.undo}>↩ Rückgängig</button>
+          </div>
+          {reparseResult.changes.length > 0 && (
+            <ul>{reparseResult.changes.map((c, i) => <li key={i}>{c}</li>)}</ul>
+          )}
+          {reparseResult.sourceError && <p className="recipe-engine-hint">Quelle nicht verfügbar ({reparseResult.sourceError}) – nur Rezept und Verlauf verwendet.</p>}
+          <p className="recipe-engine-hint">Bitte prüfen und dann speichern.</p>
+        </div>
+      )}
+      {showHistory && (
+        history ? (
+          history.revisions.length > 0 ? (
+            <ol className="recipe-history">
+              {history.revisions.map(r => (
+                <li key={r.id} className={r.byUser ? 'by-user' : undefined}>
+                  <span className="recipe-history-when">{new Date(`${r.createdAt.replace(' ', 'T')}Z`).toLocaleString('de-AT', { dateStyle: 'short', timeStyle: 'short' })}</span>
+                  <span className="recipe-history-source">{REVISION_SOURCE_LABELS[r.source] ?? r.source}</span>
+                  {r.engineVersion != null && !r.byUser && <span className="recipe-history-engine" title={r.engineLabel ?? undefined}>v{r.engineVersion}</span>}
+                  {r.summary.length > 0 && <span className="recipe-history-summary">{r.summary.join(' · ')}</span>}
+                </li>
+              ))}
+            </ol>
+          ) : <p className="recipe-engine-hint">Noch kein Verlauf – er beginnt mit der nächsten Änderung.</p>
+        ) : <p className="recipe-engine-hint">Lädt…</p>
+      )}
+    </div>
+  );
+
   return (
     <form id={formId} onSubmit={handleSubmit}>
+      {engineBox}
       {showUrlParsing && (
         <div style={{ marginBottom: '15px' }}>
           <div style={{ display: 'flex', gap: '6px', marginBottom: '10px' }}>
@@ -599,13 +1058,15 @@ export const RecipeForm: React.FC<RecipeFormProps> = ({
 
           {importMode === 'ai' ? (
             <div>
-              <label style={{ display: 'block', marginBottom: '5px' }}>Gericht beschreiben:</label>
+              <label style={{ display: 'block', marginBottom: '5px' }}>{wantsWokSauce ? 'Woksauce beschreiben:' : 'Gericht beschreiben:'}</label>
               <textarea
                 className="textarea"
                 value={aiDescription}
                 onChange={(e) => setAiDescription(e.target.value)}
                 onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) handleGenerateRecipe(); }}
-                placeholder={'z.B. „Proteinreiche Linsen-Bolognese für 4 Personen, max. 30 Minuten“\noder „Asiatisches Hähnchen mit Gemüse, ohne Pilze, Meal-Prep-tauglich“'}
+                placeholder={wantsWokSauce
+                  ? 'z.B. „Süß-scharfe Gochujang-Sauce mit Honig“\noder „Erdnusssauce wie beim Thai-Imbiss, nicht zu süß“'
+                  : 'z.B. „Proteinreiche Linsen-Bolognese für 4 Personen, max. 30 Minuten“\noder „Asiatisches Hähnchen mit Gemüse, ohne Pilze, Meal-Prep-tauglich“'}
                 rows={4}
                 maxLength={2000}
                 style={{ width: '100%', fontSize: '13px' }}
@@ -634,6 +1095,12 @@ export const RecipeForm: React.FC<RecipeFormProps> = ({
             </div>
           ) : importMode === 'text' ? (
             <div>
+              {initialImport && (
+                <p className="browser-import-banner">
+                  🔖 Aus dem Browser übernommen: <strong>{initialImport.title || 'Rezeptseite'}</strong>
+                  {' '}({hostOf(initialImport.url)}). Kurz prüfen, dann „📝 Rezept aus Text parsen“ tippen.
+                </p>
+              )}
               <label style={{ display: 'block', marginBottom: '5px' }}>Rezept-Text (eingefügt):</label>
               <textarea
                 className="textarea"
@@ -661,6 +1128,12 @@ export const RecipeForm: React.FC<RecipeFormProps> = ({
               >
                 {isParsing ? '🤖 Parst...' : '📝 Rezept aus Text parsen'}
               </button>
+              {!initialImport && (
+                <p style={{ fontSize: '12px', color: 'var(--text-muted)', margin: '8px 0 0', textAlign: 'center' }}>
+                  Rezept hinter Login oder Abo? Mit dem Lesezeichen <b>🔖 → Essensplaner</b> geht es ohne Kopieren –{' '}
+                  <a href="/#einstellungen" target="_blank" rel="noopener">einrichten</a>.
+                </p>
+              )}
             </div>
           ) : (
             <div>
@@ -707,6 +1180,14 @@ export const RecipeForm: React.FC<RecipeFormProps> = ({
         </div>
       )}
 
+      {subRows.some(r => r.key.startsWith('import-')) && (
+        <p className="browser-import-banner">
+          🧩 Dieses Rezept baut auf anderen Rezepten auf: {subRows.filter(r => r.key.startsWith('import-')).map(r => (
+            `${r.name} (${r.loading ? 'wird importiert…' : r.draft ? 'neu, verlinkt' : r.mealId ? 'aus deinen Rezepten, verlinkt' : 'noch offen'})`
+          )).join(', ')}. Details unten bei „Verlinkte Rezepte“.
+        </p>
+      )}
+
       {/* Photo */}
       <div style={{ marginBottom: '15px' }}>
         <label style={{ display: 'block', marginBottom: '5px' }}>Foto:</label>
@@ -716,10 +1197,19 @@ export const RecipeForm: React.FC<RecipeFormProps> = ({
             <button type="button" className="btn btn-danger btn-sm" onClick={handlePhotoRemove} style={{ position: 'absolute', top: '4px', right: '4px' }}>✗</button>
           </div>
         )}
-        <div>
+        {photoNote && <p className="photo-note">{photoNote}</p>}
+        <div className="photo-actions">
           <input ref={fileInputRef} type="file" accept="image/jpeg,image/png,image/webp" onChange={handlePhotoSelect} style={{ display: 'none' }} />
-          <button type="button" className="btn btn-muted" onClick={() => fileInputRef.current?.click()} style={{ display: 'block', marginLeft: 'auto', marginRight: 'auto' }}>{photoPreview ? 'Foto ändern' : 'Foto hochladen'}</button>
+          <button type="button" className="btn btn-muted" onClick={() => fileInputRef.current?.click()}>{photoPreview ? 'Foto ändern' : 'Foto hochladen'}</button>
+          <button type="button" className="btn btn-muted" onClick={() => setShowImageSearch(true)} title="Im Web nach einem Foto des Gerichts suchen">🔍 Bild suchen</button>
         </div>
+        {showImageSearch && (
+          <ImageSearchDialog
+            initialQuery={imageSearchQuery(name)}
+            onPick={handleImageSearchPick}
+            onClose={() => setShowImageSearch(false)}
+          />
+        )}
       </div>
 
       {/* Name */}
@@ -731,7 +1221,7 @@ export const RecipeForm: React.FC<RecipeFormProps> = ({
       {/* Category */}
       <div style={{ marginBottom: '15px' }}>
         <label style={{ display: 'block', marginBottom: '5px' }}>Kategorie:</label>
-        <select className="input" value={category} onChange={(e) => setCategory(e.target.value)} style={{ width: '100%' }}>
+        <select className="input" value={category} onChange={(e) => { setCategory(e.target.value); setHintCategory(e.target.value); }} style={{ width: '100%' }}>
           <option value="">Keine Kategorie</option>
           {RECIPE_CATEGORIES.map(cat => (<option key={cat.value} value={cat.value}>{cat.label}</option>))}
         </select>
@@ -776,18 +1266,23 @@ export const RecipeForm: React.FC<RecipeFormProps> = ({
         <div>
           <label style={{ display: 'block', marginBottom: '5px' }}>Portionen:*</label>
           <input className="input" type="number" min="1" value={servings} onChange={(e) => setServings(parseInt(e.target.value) || 0)} onBlur={() => { if (!servings) setServings(1); }} required style={{ width: '80px' }} />
+          {isWokSauce && (
+            <div style={{ fontSize: '11px', color: 'var(--text)', marginTop: '4px', maxWidth: '220px', lineHeight: 1.35 }}>
+              Woksauce: 1 Portion = Sauce für 1 Wok-Portion (≈ 60–80 ml).
+            </div>
+          )}
         </div>
         <div>
           <label style={{ display: 'block', marginBottom: '5px' }}>Aktive Zeit:</label>
           <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-            <input className="input" type="number" min="0" step="5" value={prepTime} onChange={(e) => setPrepTime(e.target.value ? parseInt(e.target.value) : '')} style={{ width: '70px' }} placeholder="—" />
+            <input className="input" type="number" min="0" step="1" value={prepTime} onChange={(e) => setPrepTime(e.target.value ? parseInt(e.target.value) : '')} style={{ width: '70px' }} placeholder="—" />
             <span style={{ fontSize: '12px', color: 'var(--text)' }}>Min.</span>
           </div>
         </div>
         <div>
           <label style={{ display: 'block', marginBottom: '5px' }}>Gesamtzeit:</label>
           <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-            <input className="input" type="number" min="0" step="5" value={totalTime} onChange={(e) => setTotalTime(e.target.value ? parseInt(e.target.value) : '')} style={{ width: '70px' }} placeholder="—" />
+            <input className="input" type="number" min="0" step="1" value={totalTime} onChange={(e) => setTotalTime(e.target.value ? parseInt(e.target.value) : '')} style={{ width: '70px' }} placeholder="—" />
             <span style={{ fontSize: '12px', color: 'var(--text)' }}>Min.</span>
           </div>
         </div>
@@ -813,6 +1308,11 @@ export const RecipeForm: React.FC<RecipeFormProps> = ({
       <div style={{ marginBottom: '15px' }}>
         <label style={{ display: 'block', marginBottom: '5px' }}>Zubereitung:</label>
         <textarea className="textarea" value={recipeText} onChange={(e) => setRecipeText(e.target.value)} placeholder="Optionale Zubereitungsschritte..." rows={6} style={{ width: '100%' }} />
+        {/{[^{}\n]{1,24}}/.test(recipeText) && (
+          <p style={{ margin: '4px 0 0', fontSize: '12px', color: 'var(--text-muted)' }}>
+            Mengen in geschweiften Klammern wie {'{200 g}'} rechnet die Rezeptansicht mit den Portionen um.
+          </p>
+        )}
         <button type="button" className="btn btn-warning" onClick={handleCleanRecipeText} disabled={!recipeText.trim() || isCleaning} style={{ marginTop: '8px', display: 'block', marginLeft: 'auto', marginRight: 'auto' }}>
           {isCleaning ? '🤖 Räumt auf...' : '✨ Aufräumen'}
         </button>
@@ -827,12 +1327,26 @@ export const RecipeForm: React.FC<RecipeFormProps> = ({
         </button>
       </div>
 
+      <SubRecipesField rows={subRows} recipes={linkableRecipes} dishServings={servings} disabled={isParsing || saving}
+        onChange={setSubRows} onImport={handleImportSubRecipe} />
+
       {/* Ingredients — side by side: display + shopping */}
       <div className="ingredient-columns" style={{ marginBottom: '15px', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '15px' }}>
         {/* Display ingredients (verbatim from recipe) */}
         <div>
           <label style={{ display: 'block', marginBottom: '5px' }}>Rezept-Zutaten:*</label>
-          {ingredients.map((ing, index) => (
+          {ingredients.map((ing, index) => ing.isHeading ? (
+            <div key={index} className="ingredient-heading-row">
+              <input className="input" type="text" placeholder="Überschrift, z.B. Für den Teig" value={ing.name}
+                onChange={(e) => handleIngredientChange(index, 'name', e.target.value)} aria-label="Zwischenüberschrift" />
+              <button type="button" className="btn btn-muted btn-sm" onClick={() => handleMoveRow(index, -1)} disabled={index === 0}
+                title="Überschrift eine Zeile nach oben" aria-label="Überschrift nach oben">▲</button>
+              <button type="button" className="btn btn-muted btn-sm" onClick={() => handleMoveRow(index, 1)} disabled={index === ingredients.length - 1}
+                title="Überschrift eine Zeile nach unten" aria-label="Überschrift nach unten">▼</button>
+              <button type="button" className="btn btn-danger btn-sm" onClick={() => handleRemoveIngredient(index)} style={{ padding: '2px 6px' }}
+                aria-label="Überschrift entfernen">✗</button>
+            </div>
+          ) : (
             <div key={index} style={{ display: 'flex', gap: '3px', marginBottom: '4px' }}>
               <input className="input" type="text" placeholder="Zutat" value={ing.name} onChange={(e) => handleIngredientChange(index, 'name', e.target.value)}
                 style={{ flex: 2, ...(ing.unit === 'NB' || ing.unit === 'Nach Belieben' ? { backgroundColor: 'var(--color-danger-light)', borderColor: 'var(--color-danger)', color: 'var(--color-danger)' } : {}) }} />
@@ -841,12 +1355,19 @@ export const RecipeForm: React.FC<RecipeFormProps> = ({
               <input className="input ing-unit" type="text" placeholder="Einh." value={ing.unit} onChange={(e) => handleIngredientChange(index, 'unit', e.target.value)}
                 onFocus={(e) => { const el = e.target; setTimeout(() => el.select()); }}
                 style={{ flex: 0, width: '55px', minWidth: '55px', ...(ing.unit === 'NB' || ing.unit === 'Nach Belieben' ? { backgroundColor: 'var(--color-danger-light)', borderColor: 'var(--color-danger)', color: 'var(--color-danger)', fontWeight: 'bold' } : {}) }} />
-              {ingredients.length > 1 && (
+              {ingredientRowCount > 1 && (
                 <button type="button" className="btn btn-danger btn-sm" onClick={() => handleRemoveIngredient(index)} style={{ padding: '2px 6px' }}>✗</button>
               )}
             </div>
           ))}
-          <button type="button" className="btn btn-muted btn-sm" onClick={handleAddIngredient} style={{ marginTop: '5px' }}>+ Zutat</button>
+          <div style={{ display: 'flex', gap: '6px', marginTop: '5px', flexWrap: 'wrap' }}>
+            <button type="button" className="btn btn-muted btn-sm" onClick={handleAddIngredient}>+ Zutat</button>
+            <button type="button" className="btn btn-muted btn-sm" onClick={handleAddHeading}
+              title="Zwischenüberschrift, z.B. „Für den Teig“ – mit ▲ an die richtige Stelle schieben">+ Überschrift</button>
+            <button type="button" className="btn btn-muted btn-sm" onClick={handleSortByUse} disabled={!recipeText.trim()}
+              title="Zutaten in der Reihenfolge, in der die Zubereitung sie zum ersten Mal nennt (innerhalb jeder Überschrift)">↕ Nach Verwendung</button>
+          </div>
+          {orderNotice && <p className="recipe-engine-hint" style={{ marginTop: '4px' }}>{orderNotice}</p>}
         </div>
 
         {/* Shopping ingredients (normalized for shopping list) */}
@@ -881,7 +1402,7 @@ export const RecipeForm: React.FC<RecipeFormProps> = ({
 
       {/* Actions */}
       <div style={{ display: 'flex', gap: '10px', justifyContent: 'center' }}>
-        <button type="submit" className="btn btn-primary">{submitLabel}</button>
+        <button type="submit" className="btn btn-primary" disabled={saving || subRecipesLoading}>{saving ? 'Speichert…' : submitLabel}</button>
         {onCancel && (<button type="button" className="btn btn-muted" onClick={onCancel}>Abbrechen</button>)}
       </div>
     </form>

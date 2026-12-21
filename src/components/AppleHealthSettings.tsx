@@ -17,7 +17,7 @@ const STALE_DAYS = 2;
 
 const fmtKcal = (n: number) => Math.round(n).toLocaleString('de-DE');
 
-function CopyButton({ text }: { text: string }) {
+export function CopyButton({ text, label = 'Kopieren', className = 'btn btn-ghost btn-sm' }: { text: string; label?: string; className?: string }) {
   const [copied, setCopied] = useState(false);
   const copy = () => {
     navigator.clipboard?.writeText(text).then(() => {
@@ -26,8 +26,8 @@ function CopyButton({ text }: { text: string }) {
     }).catch(() => {});
   };
   return (
-    <button type="button" className="btn btn-ghost btn-sm" onClick={copy}>
-      {copied ? 'Kopiert ✓' : 'Kopieren'}
+    <button type="button" className={className} onClick={copy}>
+      {copied ? 'Kopiert ✓' : label}
     </button>
   );
 }

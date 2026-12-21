@@ -39,6 +39,17 @@ export function getNutrientColor(percent: number, key: keyof NutritionInfo): Nut
   return 'green';
 }
 
+/**
+ * Calories against a DAY target, which already contains the goal (deficit/surplus): beyond
+ * +10 % the planned deficit is largely gone, so over is judged stricter than under. Matches the
+ * day score, which starts deducting at 110 %.
+ */
+export function getKcalColor(percent: number): NutrientColor {
+  if (percent > 115 || percent < 80) return 'red';
+  if (percent > 110 || percent < 90) return 'yellow';
+  return 'green';
+}
+
 export type NutrientStatus = {
   key: keyof NutritionInfo;
   label: string;

@@ -1,5 +1,5 @@
 import type { Meal, MealPlanEntry, MealType, NutritionInfo, NutritionTargets } from '../types/index.js';
-import { NUTRITION_KEYS, NUTRITION_LABELS } from './nutritionColors';
+import { NUTRITION_KEYS, NUTRITION_LABELS, getKcalColor } from './nutritionColors';
 import type { NutrientColor } from './nutritionColors';
 import { MICRO_REFERENCES } from './microReference';
 import type { MicroKeyName } from './microReference';
@@ -318,7 +318,7 @@ export function calculatePlanScore(
     const f = key === 'micros'
       ? clamp01((percent - MICRO_ZERO) / (MICRO_FULL - MICRO_ZERO))
       : curveFraction(percent, MACRO_RULES[key].curve);
-    return { key, label: a.label, percent: Math.round(percent), color: fractionColor(f) };
+    return { key, label: a.label, percent: Math.round(percent), color: key === 'kcal' ? getKcalColor(percent) : fractionColor(f) };
   });
 
   return { score, color: getScoreColor(score), days, daysScored: days.length, daysTotal, avgPercent };

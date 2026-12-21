@@ -1,6 +1,4 @@
 import { useEffect, useMemo, useState } from 'react';
-import { differenceInCalendarDays, format, parseISO } from 'date-fns';
-import { de } from 'date-fns/locale';
 import { api } from '../api/client';
 import { useMealPlan } from '../context/MealPlanContext';
 import { useAuth } from '../context/AuthContext';
@@ -8,11 +6,11 @@ import { useCanteensOnDate } from '../hooks/useCanteensOnDate';
 import { useIsMobile } from '../hooks/useIsMobile';
 import type { Meal } from '../types/index.js';
 import { canteensLabel, type CanteenKey } from '../utils/canteens';
+import { createdDate, relativeDay, type MealUsage as Usage } from '../utils/mealUsage';
 import { computeProteinDensity, formatProteinDensity } from '../utils/nutritionScore';
 import { ModalPortal } from './Modal';
 import { QuickMealForm } from './QuickMealDialog';
 
-type Usage = Record<string, { lastDate: string; count: number }>;
 type Tab = 'favorites' | 'recent';
 type Sort = 'default' | 'protein' | 'density' | 'kcal';
 
@@ -25,21 +23,6 @@ const SORT_LABELS: Record<Sort, string> = {
 type View = { kind: 'list' } | { kind: 'new'; description: string; canteens?: CanteenKey[] } | { kind: 'edit'; meal: Meal };
 
 const TAB_KEY = 'quickMealTab';
-
-/** Date a QuickMeal was created, from its id ("meal_<ms>_…") — the fallback when it was never entered. */
-function createdDate(meal: Meal): string {
-  const ms = Number(meal.id.split('_')[1]);
-  return Number.isFinite(ms) && ms > 0 ? format(new Date(ms), 'yyyy-MM-dd') : '';
-}
-
-function relativeDay(date: string, today: string): string {
-  const diff = differenceInCalendarDays(parseISO(today), parseISO(date));
-  if (diff === 0) return 'heute';
-  if (diff === 1) return 'gestern';
-  if (diff === -1) return 'morgen';
-  if (diff > 1 && diff < 7) return `vor ${diff} Tagen`;
-  return format(parseISO(date), date.slice(0, 4) === today.slice(0, 4) ? 'EEEEEE dd.MM.' : 'dd.MM.yyyy', { locale: de });
-}
 
 const normalize = (s: string) => s.toLocaleLowerCase('de').trim();
 

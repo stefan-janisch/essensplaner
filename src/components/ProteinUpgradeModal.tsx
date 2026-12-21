@@ -23,7 +23,12 @@ const density = (v: { kcal: number; protein: number } | null) =>
  * per serving. Saving creates a new variant (original untouched): the ingredient text goes through
  * the regular parser (display + shopping list) and the variant gets the regular nutrition estimate.
  */
-export function ProteinUpgradeModal({ meal, onClose }: { meal: Meal; onClose: () => void }) {
+export function ProteinUpgradeModal({ meal, onClose, onOpenMeal }: {
+  meal: Meal;
+  onClose: () => void;
+  /** Opens a recipe (the saved variant) — e.g. on top of the recipe view. */
+  onOpenMeal?: (mealId: string) => void;
+}) {
   const { duplicateMeal } = useMealPlan();
   const [upgrade, setUpgrade] = useState<Upgrade | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -52,7 +57,7 @@ export function ProteinUpgradeModal({ meal, onClose }: { meal: Meal; onClose: ()
         ingredients: parsed.ingredients,
         shoppingIngredients: parsed.shoppingIngredients?.length ? parsed.shoppingIngredients : undefined,
         recipeText: upgrade.recipeText || meal.recipeText,
-      });
+      }, { source: 'protein-upgrade' });
       if (!variant) throw new Error('Variante konnte nicht gespeichert werden');
       setSaved(variant);
     } catch (e) {
@@ -130,7 +135,10 @@ export function ProteinUpgradeModal({ meal, onClose }: { meal: Meal; onClose: ()
             <>
               <p>✓ „{saved.name}“ ist gespeichert. Das Original bleibt unverändert; Nährwerte und Einkaufsliste der Variante werden gerade berechnet.</p>
               <div className="quick-meal-footer">
-                <button className="btn btn-primary" onClick={onClose}>Schließen</button>
+                <button className="btn btn-muted" onClick={onClose}>Schließen</button>
+                {onOpenMeal && (
+                  <button className="btn btn-primary" onClick={() => { onOpenMeal(saved.id); onClose(); }}>Variante ansehen →</button>
+                )}
               </div>
             </>
           )}

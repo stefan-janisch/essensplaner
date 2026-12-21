@@ -1,5 +1,4 @@
 import { useState, useMemo } from 'react';
-import { api } from '../api/client.js';
 import { useMealPlan } from '../context/MealPlanContext';
 import type { Meal, NutritionInfo, MicroNutrients } from '../types/index.js';
 import { getNutrientColor, COLOR_HEX, NUTRITION_LABELS, calculateOptimalMultiplier, getPerMealTargets } from '../utils/nutritionColors';
@@ -19,7 +18,6 @@ interface NutritionTableProps {
   meal: Meal;
   /** Plan day the recipe is viewed for — its targets set the per-meal reference; else today's. */
   date?: string;
-  onTagsUpdated?: (tags: string[]) => void;
   onApplyRecommendation?: (multiplier: number) => void;
 }
 
@@ -32,11 +30,14 @@ const DISPLAY_KEYS: { key: keyof NutritionInfo; unit: string }[] = [
   { key: 'sugar', unit: 'g' },
 ];
 
-export function NutritionTable({ meal, date, onTagsUpdated, onApplyRecommendation }: NutritionTableProps) {
-  const { targetsForDate, todayTargets, mealsPerDay, nutritionProfile } = useMealPlan();
-  const [nutrition, setNutrition] = useState<FullNutrition | null>(meal.nutritionPerServing ?? null);
-  const [portionWeight, setPortionWeight] = useState<number | undefined>(meal.portionWeight);
-  const [loading, setLoading] = useState(false);
+export function NutritionTable({ meal, date, onApplyRecommendation }: NutritionTableProps) {
+  const { targetsForDate, todayTargets, mealsPerDay, nutritionProfile, estimateNutrition, estimatingMealIds } = useMealPlan();
+  // Straight from the meal: after an edit the background re-estimate replaces both values, and
+  // the open recipe view follows (a local copy used to keep showing the old ones).
+  const nutrition: FullNutrition | null = meal.nutritionPerServing ?? null;
+  const portionWeight = meal.portionWeight;
+  const [manualLoading, setManualLoading] = useState(false);
+  const loading = manualLoading || estimatingMealIds.has(meal.id);
   const [error, setError] = useState<string | null>(null);
   const [portionScale, setPortionScale] = useState(100); // percentage: 50-200
   const [showMicros, setShowMicros] = useState(false);
@@ -55,23 +56,16 @@ export function NutritionTable({ meal, date, onTagsUpdated, onApplyRecommendatio
     ) as Record<keyof NutritionInfo, number>;
   }, [nutrition, portionScale]);
 
+  // Tags the estimate adds are saved by the server and land in state with the result.
   const handleEstimate = async () => {
-    setLoading(true);
+    setManualLoading(true);
     setError(null);
     try {
-      const result = await api.post<{ nutritionPerServing: FullNutrition; portionWeight?: number; tagsUpdated: string[] | null }>(
-        '/api/estimate-nutrition',
-        { mealId: meal.id }
-      );
-      setNutrition(result.nutritionPerServing);
-      setPortionWeight(result.portionWeight);
-      if (result.tagsUpdated && onTagsUpdated) {
-        onTagsUpdated(result.tagsUpdated);
-      }
+      await estimateNutrition(meal.id);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Fehler beim Schätzen der Nährwerte');
     } finally {
-      setLoading(false);
+      setManualLoading(false);
     }
   };
 
@@ -88,7 +82,7 @@ export function NutritionTable({ meal, date, onTagsUpdated, onApplyRecommendatio
   if (loading) {
     return (
       <div className="nutrition-section" style={{ textAlign: 'center', padding: '20px' }}>
-        <div style={{ color: 'var(--text-muted)' }}>Nährwerte werden geschätzt...</div>
+        <div style={{ color: 'var(--text-muted)' }}>Nährwerte und Portionsgewicht werden geschätzt…</div>
       </div>
     );
   }

@@ -3,17 +3,20 @@ import { useDraggable } from '@dnd-kit/core';
 import { useMealPlan } from '../context/MealPlanContext';
 import { RecipeCard, RecipeDetailModal, EditRecipeModal, CreateRecipeModal } from './RecipeManagement';
 import { QuickMealPicker } from './QuickMealPicker';
+import { WokPicker } from './WokPicker';
 import { RecipeRow } from './RecipeRow';
 import { useIsMobile } from '../hooks/useIsMobile';
+import { useIngredientSuggestions } from '../hooks/useIngredientSuggestions';
 import { requiredDensity } from '../utils/proteinPlanning';
 import { computeProteinDensity, formatProteinDensity } from '../utils/nutritionScore';
+import { personsForDate } from '../utils/dayPersons';
 import { getCategoryLabel } from '../constants/categories';
 import { TAG_GROUPS } from '../constants/tags';
 import { filterMeals, sortMeals, buildTagValuesByGroup, SORT_OPTIONS } from '../utils/mealFilters';
 import type { SortBy, RatingComparator } from '../utils/mealFilters';
-import { computeMissingIngredients, normalizeIngredientName } from '../utils/ingredientMatch';
+import { computeMissingIngredients } from '../utils/ingredientMatch';
+import { deleteRecipeQuestion, mealLookup, shoppingIngredientsWithLinked } from '../utils/subRecipes';
 import { IngredientChipInput } from './IngredientChipInput';
-import { INGREDIENT_GROUP_LABELS } from '../constants/ingredientGroups';
 import type { Meal, MealType, MealPlanEntry, NutritionInfo } from '../types/index.js';
 import { calculateOptimalMultiplier, getPerMealTargets, NUTRITION_KEYS } from '../utils/nutritionColors';
 import { format, parseISO } from 'date-fns';
@@ -29,13 +32,14 @@ function computeAdditionalIngredients(
   planEntries: MealPlanEntry[],
   allMeals: Meal[],
 ): Map<string, { extra: number; total: number; extraNames: string[] }> {
+  const byId = mealLookup(allMeals);
   // Build set of normalized ingredient names already in the plan
   const planIngredientNames = new Set<string>();
   for (const entry of planEntries) {
     if (!entry.enabled || !entry.mealId) continue;
-    const meal = allMeals.find(m => m.id === entry.mealId);
+    const meal = byId.get(entry.mealId);
     if (!meal) continue;
-    const ings = meal.shoppingIngredients?.length ? meal.shoppingIngredients : meal.ingredients;
+    const ings = shoppingIngredientsWithLinked(meal, byId);
     for (const ing of ings) {
       planIngredientNames.add(ing.name.toLowerCase().trim());
     }
@@ -43,7 +47,7 @@ function computeAdditionalIngredients(
 
   const result = new Map<string, { extra: number; total: number; extraNames: string[] }>();
   for (const meal of meals) {
-    const ings = meal.shoppingIngredients?.length ? meal.shoppingIngredients : meal.ingredients;
+    const ings = shoppingIngredientsWithLinked(meal, byId);
     // Filter out "nach Belieben" ingredients
     const meaningful = ings.filter(i => i.unit !== 'NB' && i.unit !== 'Nach Belieben');
     const extraNames: string[] = [];
@@ -58,7 +62,7 @@ function computeAdditionalIngredients(
 }
 
 function DraggableRecipeCard({ meal, onEdit, onSetRating, hideNutrition, asRow }: { meal: Meal; onEdit: () => void; onSetRating: (r: number) => void; hideNutrition?: boolean; asRow?: boolean }) {
-  const { toggleMealStar, deleteMeal } = useMealPlan();
+  const { state, toggleMealStar, deleteMeal } = useMealPlan();
   const [showRecipe, setShowRecipe] = useState(false);
 
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
@@ -71,7 +75,7 @@ function DraggableRecipeCard({ meal, onEdit, onSetRating, hideNutrition, asRow }
     : undefined;
 
   const handleDelete = () => {
-    if (confirm(`Rezept "${meal.name}" wirklich löschen?`)) {
+    if (confirm(deleteRecipeQuestion(meal, state.meals))) {
       deleteMeal(meal.id);
     }
   };
@@ -113,7 +117,8 @@ function DraggableRecipeCard({ meal, onEdit, onSetRating, hideNutrition, asRow }
 
 interface MealHistoryProps {
   tapMode?: { date: string; mealType: MealType } | null;
-  onTapSelect?: (mealId: string) => void;
+  /** `servings` (total) only from the 🥢 wok builder; recipes get the slot's default portion. */
+  onTapSelect?: (mealId: string, servings?: number) => void;
   onCancelTap?: () => void;
   nutritionGap?: NutritionInfo | null;
 }
@@ -130,8 +135,9 @@ const MEAL_TYPE_LABELS: Record<string, string> = {
 };
 
 export const MealHistory: React.FC<MealHistoryProps> = ({ tapMode, onTapSelect, onCancelTap, nutritionGap }) => {
-  const { state, activePlan, updateMeal, toggleMealStar, deleteMeal, targetsForDate, todayTargets, mealsPerDay, pantryStaples, setPantryStaples, freshIngredients, setFreshIngredients, defaultRecipeSort } = useMealPlan();
+  const { state, activePlan, allMealsForActivePlan, defaultServings, updateMeal, toggleMealStar, deleteMeal, targetsForDate, todayTargets, mealsPerDay, pantryStaples, setPantryStaples, freshIngredients, setFreshIngredients, defaultRecipeSort } = useMealPlan();
   const [showQuickMeal, setShowQuickMeal] = useState(false);
+  const [showWok, setShowWok] = useState(false);
   const isMobile = useIsMobile();
   // Most recent quick meals, one per name, for one-click reuse.
   const [searchQuery, setSearchQuery] = useState('');
@@ -198,10 +204,11 @@ export const MealHistory: React.FC<MealHistoryProps> = ({ tapMode, onTapSelect, 
 
   const additionalIngredientsMap = useMemo(() => {
     if (!smartMode || planEntries.length === 0) return null;
-    // Exclude meals already in the plan
+    // Exclude meals already in the plan. Plan entries are looked up in all of the plan's meals —
+    // a 🥢 wok hidden from the recipe list still puts its ingredients on the shopping list.
     const candidates = filteredMeals.filter(m => !planMealIds.has(m.id));
-    return computeAdditionalIngredients(candidates, planEntries, state.meals);
-  }, [smartMode, filteredMeals, planEntries, planMealIds, state.meals]);
+    return computeAdditionalIngredients(candidates, planEntries, allMealsForActivePlan);
+  }, [smartMode, filteredMeals, planEntries, planMealIds, allMealsForActivePlan]);
 
   // Nutrifit scoring: how well does a meal fill the day's nutrition gap?
   // Protein density the target day still needs to reach its protein target within the kcal budget.
@@ -238,26 +245,14 @@ export const MealHistory: React.FC<MealHistoryProps> = ({ tapMode, onTapSelect, 
   }, [nutriFitMode, nutritionGap, state.meals, perMeal]);
 
   // "Aus Vorrat" — ingredient vocabulary for autocomplete + missing-ingredient map
-  const ingredientSuggestions = useMemo(() => {
-    const byNorm = new Map<string, string>();
-    for (const meal of state.meals) {
-      const ings = meal.shoppingIngredients?.length ? meal.shoppingIngredients : meal.ingredients;
-      for (const ing of ings) {
-        if (ing.unit === 'NB' || ing.unit === 'Nach Belieben') continue;
-        const norm = normalizeIngredientName(ing.name);
-        if (norm && !byNorm.has(norm)) byNorm.set(norm, ing.name.trim());
-      }
-    }
-    const names = [...byNorm.values()].sort((a, b) => a.localeCompare(b));
-    return [...INGREDIENT_GROUP_LABELS, ...names];
-  }, [state.meals]);
+  const ingredientSuggestions = useIngredientSuggestions(state.meals);
 
   const haveNames = useMemo(() => [...pantryStaples, ...freshIngredients], [pantryStaples, freshIngredients]);
 
   const vorratMissingMap = useMemo(() => {
     if (!vorratMode || haveNames.length === 0) return null;
-    return computeMissingIngredients(filteredMeals, haveNames);
-  }, [vorratMode, filteredMeals, haveNames]);
+    return computeMissingIngredients(filteredMeals, haveNames, allMealsForActivePlan);
+  }, [vorratMode, filteredMeals, haveNames, allMealsForActivePlan]);
 
   const displayMeals = useMemo(() => {
     if (randomIds) {
@@ -303,6 +298,11 @@ export const MealHistory: React.FC<MealHistoryProps> = ({ tapMode, onTapSelect, 
     const { id: _, ...mealWithoutId } = meal;
     await updateMeal(mealId, { ...mealWithoutId, rating: rating || undefined });
   };
+
+  // Header line of the QuickMeal and 🥢 Wok windows, e.g. "Mittagessen · Samstag 03.10."
+  const slotSubtitle = tapMode && !tapMode.date.startsWith('course_')
+    ? `${MEAL_TYPE_LABELS[tapMode.mealType] || tapMode.mealType} · ${format(parseISO(tapMode.date), 'EEEE dd.MM.', { locale: de })}`
+    : '';
 
   const resetFilters = () => {
     setCategoryFilter('');
@@ -453,16 +453,28 @@ export const MealHistory: React.FC<MealHistoryProps> = ({ tapMode, onTapSelect, 
       <div style={{ flex: 1, overflowY: 'auto', minHeight: 0 }}>
       {tapMode && onTapSelect && !tapMode.date.startsWith('course_') && (
         <div className="quick-meal-entry">
-          <button className="btn btn-muted" onClick={() => setShowQuickMeal(true)}>
-            🍽️ QuickMeal{isMobile ? '' : <small> · Kantine, Snack, Fertigprodukt …</small>}
+          <button className="btn btn-muted" onClick={() => setShowQuickMeal(true)} title="Kantine, Snack, Fertigprodukt …">
+            🍽️ QuickMeal
+          </button>
+          <button className="btn btn-muted" onClick={() => setShowWok(true)} title="Wok aus Sauce, Beilage und Zutaten zusammenstellen">
+            🥢 Wok
           </button>
           {showQuickMeal && (
             <QuickMealPicker
               date={tapMode.date}
-              subtitle={`${MEAL_TYPE_LABELS[tapMode.mealType] || tapMode.mealType} · ${format(parseISO(tapMode.date), 'EEEE dd.MM.', { locale: de })}`}
+              subtitle={slotSubtitle}
               onClose={() => setShowQuickMeal(false)}
               onSelect={m => { setShowQuickMeal(false); onTapSelect(m.id); }}
               requiredProteinDensity={finiteNeed ?? undefined}
+            />
+          )}
+          {showWok && (
+            <WokPicker
+              date={tapMode.date}
+              subtitle={slotSubtitle}
+              persons={personsForDate(activePlan, tapMode.date, defaultServings)}
+              onClose={() => setShowWok(false)}
+              onSelect={(m, servings) => { setShowWok(false); onTapSelect(m.id, servings); }}
             />
           )}
         </div>
@@ -659,7 +671,7 @@ export const MealHistory: React.FC<MealHistoryProps> = ({ tapMode, onTapSelect, 
                         compact
                         requiredProteinDensity={finiteNeed ?? undefined}
                         onEdit={() => setEditingMeal(meal)}
-                        onDelete={() => { if (confirm(`Rezept "${meal.name}" wirklich löschen?`)) deleteMeal(meal.id); }}
+                        onDelete={() => { if (confirm(deleteRecipeQuestion(meal, state.meals))) deleteMeal(meal.id); }}
                         onToggleStar={() => toggleMealStar(meal.id)}
                         onSetRating={(r) => handleSetRating(meal.id, r)}
                         hideNutrition={!showNutritionIndicators}

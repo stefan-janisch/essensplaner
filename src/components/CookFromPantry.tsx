@@ -10,8 +10,8 @@ import { IngredientChipInput } from './IngredientChipInput';
 import { filterMeals, sortMeals, buildTagValuesByGroup, SORT_OPTIONS } from '../utils/mealFilters';
 import type { SortBy, RatingComparator } from '../utils/mealFilters';
 import { computeMissingIngredients } from '../utils/ingredientMatch';
-import { normalizeIngredientName } from '../utils/ingredientMatch';
-import { INGREDIENT_GROUP_LABELS } from '../constants/ingredientGroups';
+import { deleteRecipeQuestion } from '../utils/subRecipes';
+import { useIngredientSuggestions } from '../hooks/useIngredientSuggestions';
 import { RECIPE_CATEGORIES } from '../constants/categories';
 import { TAG_GROUPS } from '../constants/tags';
 import type { Meal } from '../types/index.js';
@@ -30,6 +30,7 @@ export const CookFromPantry: React.FC = () => {
     deleteMeal,
     updateMeal,
     duplicateMeal,
+    ownRecipes,
   } = useMealPlan();
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -56,22 +57,9 @@ export const CookFromPantry: React.FC = () => {
 
   const tagValuesByGroup = useMemo(() => buildTagValuesByGroup(state.meals), [state.meals]);
 
-  // Autocomplete vocabulary: all ingredient names across the user's recipes,
-  // de-duplicated by normalized form (keeping the first-seen display casing).
-  const suggestions = useMemo(() => {
-    const byNorm = new Map<string, string>();
-    for (const meal of state.meals) {
-      const ings = meal.shoppingIngredients?.length ? meal.shoppingIngredients : meal.ingredients;
-      for (const ing of ings) {
-        if (ing.unit === 'NB' || ing.unit === 'Nach Belieben') continue;
-        const norm = normalizeIngredientName(ing.name);
-        if (norm && !byNorm.has(norm)) byNorm.set(norm, ing.name.trim());
-      }
-    }
-    const names = [...byNorm.values()].sort((a, b) => a.localeCompare(b));
-    // Surface umbrella terms ("Gewürze", "Öle", ...) at the top for discovery.
-    return [...INGREDIENT_GROUP_LABELS, ...names];
-  }, [state.meals]);
+  // Autocomplete vocabulary: all ingredient names across the user's recipes, umbrella terms
+  // ("Gewürze", "Öle", ...) on top for discovery.
+  const suggestions = useIngredientSuggestions(state.meals);
 
   const haveNames = useMemo(
     () => [...pantryStaples, ...freshIngredients],
@@ -88,8 +76,8 @@ export const CookFromPantry: React.FC = () => {
   );
 
   const missingMap = useMemo(
-    () => (hasIngredients ? computeMissingIngredients(filteredMeals, haveNames) : null),
-    [hasIngredients, filteredMeals, haveNames],
+    () => (hasIngredients ? computeMissingIngredients(filteredMeals, haveNames, ownRecipes) : null),
+    [hasIngredients, filteredMeals, haveNames, ownRecipes],
   );
 
   const displayMeals = useMemo(() => {
@@ -118,7 +106,7 @@ export const CookFromPantry: React.FC = () => {
   }, [missingMap]);
 
   const handleSetRating = async (mealId: string, rating: number) => {
-    const meal = state.meals.find(m => m.id === mealId);
+    const meal = ownRecipes.find(m => m.id === mealId);
     if (!meal) return;
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     const { id: _, ...mealWithoutId } = meal;
@@ -129,10 +117,10 @@ export const CookFromPantry: React.FC = () => {
   };
 
   const handleDelete = (meal: Meal) => {
-    if (confirm(`Rezept "${meal.name}" wirklich löschen?`)) deleteMeal(meal.id);
+    if (confirm(deleteRecipeQuestion(meal, ownRecipes))) deleteMeal(meal.id);
   };
 
-  const currentViewingMeal = viewingMeal ? state.meals.find(m => m.id === viewingMeal.id) || viewingMeal : null;
+  const currentViewingMeal = viewingMeal ? ownRecipes.find(m => m.id === viewingMeal.id) || viewingMeal : null;
 
   return (
     <div className="recipe-management-container" style={{ padding: '24px 32px', width: '85%', margin: '0 auto' }}>

@@ -20,11 +20,15 @@ type Row = { label: string; value: string; hint?: string };
  * today's target as a short calculation, and which rule applies to which days. Read-only — it
  * explains the methods in nutritionCalculator.ts, it does not add one.
  */
-export function EnergyOverview({ profile, today, activity, sport }: {
+export function EnergyOverview({ profile, today, activity, sport, bankCorrection = 0, bankDetail }: {
   profile: NutritionProfile;
   today: string;
   activity: ActivityModel | null;
   sport: SportModel | null;
+  /** Calorie bank correction of today's target (kcal, signed). */
+  bankCorrection?: number;
+  /** Planned vs applied correction, to explain a capped one. */
+  bankDetail?: { planned: number; applied: number; limited: boolean; floorKcal: number | null };
 }) {
   const calc = calculateNutrition(profile, sport);
   const energy = getDayEnergy(profile, today, activity, sport);
@@ -54,6 +58,15 @@ export function EnergyOverview({ profile, today, activity, sport }: {
     rows.push({ label: DAY_TYPE_NAMES[dayType], value: signed(energy.tdee - calc.tdee) });
   }
   rows.push({ label: `Ziel: ${GOAL_NAMES[profile.goal]}`, value: signed(energy.targetKcal - energy.tdee) });
+  if (bankCorrection !== 0) {
+    rows.push({
+      label: 'Ausgleich Cheat-Day',
+      value: signed(bankCorrection),
+      hint: bankDetail?.limited
+        ? `begrenzt durch Untergrenze${bankDetail.floorKcal ? ` (${fmt(bankDetail.floorKcal)} kcal)` : ''} – ${fmt(bankDetail.planned - bankDetail.applied)} kcal bleiben offen`
+        : 'Kalorienkonto, siehe Schritt 4',
+    });
+  }
 
   const rules: { when: string; how: string }[] = [];
   if (activity) {
@@ -102,7 +115,7 @@ export function EnergyOverview({ profile, today, activity, sport }: {
         ))}
         <div className="energy-row energy-row-total">
           <span>Tagesziel</span>
-          <span className="energy-row-value">{fmt(energy.targetKcal)} kcal</span>
+          <span className="energy-row-value">{fmt(energy.targetKcal + bankCorrection)} kcal</span>
         </div>
       </div>
 

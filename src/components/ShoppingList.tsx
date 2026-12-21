@@ -1,109 +1,209 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { format, parseISO } from 'date-fns';
+import { de } from 'date-fns/locale';
+import {
+  Archive, CalendarDays, Check, ChevronDown, ChevronUp, Copy, LoaderCircle, Pencil, Plus, Printer, Send, ShoppingBasket,
+} from 'lucide-react';
 import { useMealPlan } from '../context/MealPlanContext';
-import { generateShoppingList, mergeUnitsInShoppingList, normalizeIngredientName } from '../utils/shoppingListAggregator';
-import type { AggregatedIngredient } from '../utils/shoppingListAggregator';
+import { api, API_URL } from '../api/client';
+import {
+  applyConversions, conversionsNeeded, defaultShoppingRange, entriesInRange, formatAmounts, formatSourceAmount,
+  generateShoppingList, planDays, purchaseAmount, shoppingNameKey,
+} from '../utils/shoppingListAggregator';
+import type { AggregatedIngredient, ShoppingRange, UnitConversionResult } from '../utils/shoppingListAggregator';
+import { pantryMatcher } from '../utils/shoppingPantry';
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
+/**
+ * 🛒 The plan's shopping list (look: App.css „SHOPPING LIST“). A line reads like a shopping slip —
+ * name, dotted leader, amount — and flows into columns on wide screens. The circle ticks a line
+ * off (= excluded for this plan: not printed, copied or sent to Bring!); a tap on the line opens
+ * its details: recipes it comes from, rename, Vorratskammer.
+ */
 
-export const ShoppingList: React.FC = () => {
-  const { allMealsForActivePlan, activePlan, renameIngredientInAllMeals, toggleIngredientExcluded } = useMealPlan();
-  const [isExpanded, setIsExpanded] = useState(false);
-  const [editingIndex, setEditingIndex] = useState<number | null>(null);
-  const [editingName, setEditingName] = useState('');
-  const [infoIndex, setInfoIndex] = useState<number | null>(null);
-  const [mergedList, setMergedList] = useState<AggregatedIngredient[] | null>(null);
+const fmtDay = (date: string) => format(parseISO(date), 'EEEEEE dd.MM.', { locale: de });
+const fmtRange = (r: ShoppingRange) => (r.from === r.to ? fmtDay(r.from) : `${fmtDay(r.from)}–${fmtDay(r.to)}`);
+
+/** A choice made for one plan; another plan starts from the defaults again. */
+type PlanChoice<T> = { planId: number | undefined; value: T };
+
+// /api/convert-units takes at most 50 conversions per request.
+const CONVERT_BATCH = 50;
+
+/** Lines with several units summed up in one, via the shared density cache (AI only on a miss). */
+async function mergeUnits(list: AggregatedIngredient[]): Promise<AggregatedIngredient[]> {
+  const needed = conversionsNeeded(list);
+  if (needed.length === 0) return list;
+  const results: UnitConversionResult[] = [];
+  for (let i = 0; i < needed.length; i += CONVERT_BATCH) {
+    const answer = await api.post<{ results?: UnitConversionResult[] }>('/api/convert-units', {
+      conversions: needed.slice(i, i + CONVERT_BATCH),
+    });
+    results.push(...(answer.results ?? []));
+  }
+  return applyConversions(list, results);
+}
+
+const esc = (value: unknown) => String(value)
+  .replace(/&/g, '&amp;')
+  .replace(/</g, '&lt;')
+  .replace(/>/g, '&gt;')
+  .replace(/"/g, '&quot;')
+  .replace(/'/g, '&#39;');
+
+/** `defaultExpanded`: the phone's „Einkauf“ tab shows the list right away (no collapse). */
+export const ShoppingList: React.FC<{ defaultExpanded?: boolean }> = ({ defaultExpanded = false }) => {
+  const {
+    allMealsForActivePlan, activePlan, renameIngredientInAllMeals, toggleIngredientExcluded, togglePantryBuy,
+    pantryStaples, setPantryStaples,
+  } = useMealPlan();
+  const [isExpanded, setIsExpanded] = useState(defaultExpanded);
+  // The line whose details are open, and its rename field (null = not renaming).
+  const [openKey, setOpenKey] = useState<string | null>(null);
+  const [editingName, setEditingName] = useState<string | null>(null);
+  const [stockOpen, setStockOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
+  // The merged list belongs to the list it was computed from: after a plan change the fresh
+  // (unmerged) list shows until its own merge is back — never an older merge.
+  const [merged, setMerged] = useState<{ listKey: string; list: AggregatedIngredient[] } | null>(null);
   const [isMerging, setIsMerging] = useState(false);
-  const infoRef = useRef<HTMLDivElement>(null);
+  const detailsRef = useRef<HTMLDivElement>(null);
 
-  const entries = activePlan?.entries || [];
-  const extras = activePlan?.extras || [];
-  const shoppingList = generateShoppingList(entries, allMealsForActivePlan, extras);
+  // 📅 Period: plan days to buy for. Default while the plan runs: from today on (earlier days are
+  // cooked); menus have no dates. Extras have no day — they come along unless unticked.
+  const planId = activePlan?.id;
+  const today = format(new Date(), 'yyyy-MM-dd');
+  const days = useMemo(
+    () => (activePlan?.planType === 'menu' ? [] : planDays(activePlan?.startDate, activePlan?.endDate)),
+    [activePlan?.planType, activePlan?.startDate, activePlan?.endDate]
+  );
+  const firstDay = days[0];
+  const lastDay = days[days.length - 1];
+  const [rangeChoice, setRangeChoice] = useState<PlanChoice<ShoppingRange | null> | null>(null);
+  const [extrasChoice, setExtrasChoice] = useState<PlanChoice<boolean> | null>(null);
+  const range = days.length === 0
+    ? null
+    : rangeChoice && rangeChoice.planId === planId ? rangeChoice.value : defaultShoppingRange(firstDay, lastDay, today);
+  const withExtras = range === null || (extrasChoice && extrasChoice.planId === planId ? extrasChoice.value : true);
+  const chooseRange = (r: ShoppingRange | null) =>
+    setRangeChoice({ planId, value: r && r.from === firstDay && r.to === lastDay ? null : r });
 
-  // Async unit merging when expanded
-  const runMerge = useCallback(async (list: AggregatedIngredient[]) => {
-    const needsMerge = list.some(item => item.amounts.length > 1);
-    if (!needsMerge) {
-      setMergedList(list);
+  const entries = activePlan?.entries;
+  const extras = activePlan?.extras;
+  const rangeFrom = range?.from;
+  const rangeTo = range?.to;
+  const shoppingList = useMemo(
+    () => generateShoppingList(
+      entriesInRange(entries || [], rangeFrom && rangeTo ? { from: rangeFrom, to: rangeTo } : null),
+      allMealsForActivePlan,
+      withExtras ? extras || [] : []
+    ),
+    [entries, extras, allMealsForActivePlan, rangeFrom, rangeTo, withExtras]
+  );
+  const enabledExtras = (extras || []).filter(e => e.enabled).length;
+  const listKey = useMemo(
+    () => JSON.stringify(shoppingList.map(i => [i.key, i.name, i.amounts])),
+    [shoppingList]
+  );
+
+  useEffect(() => {
+    if (!isExpanded || !shoppingList.some(item => item.amounts.length > 1)) {
+      setMerged(null);
+      setIsMerging(false);
       return;
     }
+    let current = true;
     setIsMerging(true);
-    try {
-      const merged = await mergeUnitsInShoppingList(list);
-      setMergedList(merged);
-    } catch {
-      setMergedList(list);
-    } finally {
-      setIsMerging(false);
-    }
-  }, []);
-
-  const shoppingListKey = JSON.stringify(shoppingList.map(i => ({ n: i.name, a: i.amounts })));
-
-  useEffect(() => {
-    if (isExpanded && shoppingList.length > 0) {
-      runMerge(shoppingList);
-    } else {
-      setMergedList(null);
-    }
+    mergeUnits(shoppingList)
+      .catch(() => shoppingList)
+      .then(list => {
+        if (!current) return;
+        setMerged({ listKey, list });
+        setIsMerging(false);
+      });
+    return () => { current = false; };
+    // shoppingList changes exactly when listKey does.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isExpanded, shoppingListKey, runMerge]);
+  }, [isExpanded, listKey]);
 
-  // Close info popup on outside click
+  // Details close on a click elsewhere and on Escape.
   useEffect(() => {
-    if (infoIndex === null) return;
+    if (openKey === null) return;
+    const close = () => { setOpenKey(null); setEditingName(null); };
     const handleClick = (e: MouseEvent) => {
-      if (infoRef.current && !infoRef.current.contains(e.target as Node)) {
-        setInfoIndex(null);
-      }
+      const target = e.target as Element;
+      if (detailsRef.current?.contains(target) || target.closest?.(`[data-shop-line="${CSS.escape(openKey)}"]`)) return;
+      close();
     };
+    const handleKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
     document.addEventListener('mousedown', handleClick);
-    return () => document.removeEventListener('mousedown', handleClick);
-  }, [infoIndex]);
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleClick);
+      document.removeEventListener('keydown', handleKey);
+    };
+  }, [openKey]);
 
-  const displayList = mergedList || shoppingList;
+  const displayList = merged?.listKey === listKey ? merged.list : shoppingList;
 
-  const excludedSet = React.useMemo(
-    () => new Set(activePlan?.excludedIngredients || []),
+  const excludedSet = useMemo(
+    // Stored names are lowercased display names; the key also maps an old „sahne“ to today's
+    // „Schlagobers“ and „majoran (getrocknet)“ to „Majoran getrocknet“.
+    () => new Set((activePlan?.excludedIngredients || []).map(shoppingNameKey)),
     [activePlan?.excludedIngredients]
   );
-  const isExcluded = (name: string) => excludedSet.has(normalizeIngredientName(name));
-  const exportList = displayList.filter(item => !isExcluded(item.name));
+  const isExcluded = (item: AggregatedIngredient) => excludedSet.has(item.key);
+
+  // 🥫 Lines the Vorratskammer covers are not bought — unless marked „diesmal kaufen“ for this plan.
+  const matchPantry = useMemo(() => pantryMatcher(pantryStaples), [pantryStaples]);
+  const pantryTerms = useMemo(
+    () => new Map(shoppingList.map(item => [item.key, matchPantry(item.name)?.term ?? null])),
+    [shoppingList, matchPantry]
+  );
+  const buysSet = useMemo(
+    () => new Set((activePlan?.pantryBuys || []).map(shoppingNameKey)),
+    [activePlan?.pantryBuys]
+  );
+  const isInStock = (item: AggregatedIngredient) => !!pantryTerms.get(item.key) && !buysSet.has(item.key);
+  const toBuyList = displayList.filter(item => !isInStock(item));
+  const stockList = displayList.filter(isInStock);
+  const exportList = toBuyList.filter(item => !isExcluded(item));
+  const doneCount = toBuyList.length - exportList.length;
+  const lineText = (item: AggregatedIngredient) => {
+    const amounts = formatAmounts(item);
+    return amounts ? `${item.name}: ${amounts}` : item.name;
+  };
 
   const handlePrint = () => {
     const printWindow = window.open('', '', 'width=800,height=600');
     if (!printWindow) return;
-
-    const html = `
-      <!DOCTYPE html>
-      <html>
-        <head>
-          <title>Einkaufsliste</title>
-          <style>
-            body { font-family: Arial, sans-serif; padding: 20px; }
-            h1 { color: #333; }
-            ul { list-style-type: none; padding: 0; }
-            li { margin: 8px 0; padding: 8px; border-bottom: 1px solid #eee; }
-            .amounts { color: #666; margin-left: 10px; }
-          </style>
-        </head>
-        <body>
-          <h1>Einkaufsliste</h1>
-          <ul>
-            ${exportList
-              .map(
-                item =>
-                  `<li>
-                    <strong>${item.name}</strong>
-                    <span class="amounts">
-                      ${item.amounts.map(a => `${a.amount} ${a.unit}`).join(', ')}
-                    </span>
-                  </li>`
-              )
-              .join('')}
-          </ul>
-        </body>
-      </html>
-    `;
+    // The print window shares the app's origin: every value (ingredient names can come from
+    // shared recipes of other users) must be escaped before it goes into document.write.
+    // A slip for the pen: two columns, a box to tick per line.
+    const sub = [activePlan?.name, range ? fmtRange(range) : null].filter(Boolean).join(', ');
+    const html = `<!DOCTYPE html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8">
+    <title>Einkaufsliste</title>
+    <style>
+      body { font: 13px/1.4 system-ui, 'Segoe UI', Roboto, sans-serif; color: #1a1a1a; margin: 28px; }
+      h1 { font-size: 20px; margin: 0; }
+      p { margin: 2px 0 18px; color: #666; }
+      ul { columns: 2; column-gap: 36px; list-style: none; padding: 0; margin: 0; }
+      li { break-inside: avoid; display: flex; align-items: baseline; gap: 8px; padding: 5px 0; border-bottom: 1px solid #ddd; }
+      .box { flex: none; width: 10px; height: 10px; border: 1.5px solid #444; border-radius: 2px; transform: translateY(1px); }
+      .name { flex: 1; }
+      .amount { white-space: nowrap; font-variant-numeric: tabular-nums; font-weight: 600; }
+    </style>
+  </head>
+  <body>
+    <h1>Einkaufsliste</h1>
+    <p>${esc(sub)}</p>
+    <ul>
+      ${exportList.map(item => `<li><span class="box"></span><span class="name">${esc(item.name)}</span><span class="amount">${esc(formatAmounts(item))}</span></li>`).join('')}
+    </ul>
+  </body>
+</html>`;
 
     printWindow.document.write(html);
     printWindow.document.close();
@@ -111,19 +211,23 @@ export const ShoppingList: React.FC = () => {
   };
 
   const handleCopyToClipboard = () => {
-    const text = exportList
-      .map(item => {
-        const amounts = item.amounts.map(a => `${a.amount} ${a.unit}`).join(', ');
-        return `${item.name}: ${amounts}`;
-      })
-      .join('\n');
-
+    const text = exportList.map(lineText).join('\n');
     navigator.clipboard.writeText(text).then(() => {
-      alert('Einkaufsliste in Zwischenablage kopiert!');
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
     });
   };
 
   const handleExportToBring = () => {
+    // Bring! reads numbers: amounts to buy (whole pieces, rounded grams), „nach Belieben“ as the
+    // name alone. The server writes them as „3 Zwiebeln“, „285 g Mehl“ (sanitizeBringList).
+    const bringList = exportList.map(item => ({
+      name: item.name,
+      amounts: item.amounts
+        .filter(a => a.amount > 0)
+        .map(a => ({ amount: purchaseAmount(a.amount, a.unit), unit: a.unit })),
+    }));
+
     const form = document.createElement('form');
     form.method = 'POST';
     form.action = `${API_URL}/api/bring-export`;
@@ -132,7 +236,7 @@ export const ShoppingList: React.FC = () => {
     const input = document.createElement('input');
     input.type = 'hidden';
     input.name = 'shoppingList';
-    input.value = JSON.stringify(exportList);
+    input.value = JSON.stringify(bringList);
 
     form.appendChild(input);
     document.body.appendChild(form);
@@ -140,196 +244,281 @@ export const ShoppingList: React.FC = () => {
     document.body.removeChild(form);
   };
 
-  const handleStartEdit = (index: number, currentName: string) => {
-    setEditingIndex(index);
-    setEditingName(currentName);
+  const toggleDetails = (item: AggregatedIngredient) => {
+    setEditingName(null);
+    setOpenKey(openKey === item.key ? null : item.key);
   };
 
-  const handleSaveEdit = (oldName: string) => {
-    if (editingName.trim() && editingName !== oldName) {
+  // Renames every spelling of the line (Sahne, Schlagobers, „Zitrone“ …) in all own recipes — so
+  // renaming to the shown name also unifies the spellings.
+  const handleSaveEdit = (item: AggregatedIngredient) => {
+    const newName = (editingName ?? '').trim();
+    const changing = item.rawNames.filter(n => n !== newName);
+    if (newName && changing.length > 0) {
+      const spellings = changing.length > 1 || changing[0] !== item.name
+        ? `\n\nSchreibweisen: ${changing.map(n => `„${n}“`).join(', ')}`
+        : '';
       const confirmed = window.confirm(
-        `"${oldName}" wird in allen Rezepten zu "${editingName.trim()}" umbenannt. Fortfahren?`
+        `„${item.name}“ wird in allen Rezepten zu „${newName}“ umbenannt. Fortfahren?${spellings}`
       );
-      if (!confirmed) {
-        setEditingIndex(null);
-        setEditingName('');
-        return;
-      }
-      renameIngredientInAllMeals(oldName, editingName.trim());
+      if (confirmed) renameIngredientInAllMeals(item.rawNames, newName);
     }
-    setEditingIndex(null);
-    setEditingName('');
+    setEditingName(null);
+    setOpenKey(null);
   };
 
-  const handleCancelEdit = () => {
-    setEditingIndex(null);
-    setEditingName('');
+  const handlePantry = (item: AggregatedIngredient) => {
+    if (pantryTerms.get(item.key)) {
+      togglePantryBuy(item.name); // bought this time → back to „Im Vorrat“
+      setOpenKey(null);
+      return;
+    }
+    const ok = window.confirm(
+      `„${item.name}“ in die Vorratskammer aufnehmen?\n\nEs steht dann in allen Einkaufslisten unter „Im Vorrat“ statt auf der Liste und zählt bei „Was kann ich kochen?“ als vorhanden.`
+    );
+    if (ok) {
+      setPantryStaples([...pantryStaples, item.name]);
+      setOpenKey(null);
+    }
   };
 
-  const visibleCount = shoppingList.filter(item => !isExcluded(item.name)).length;
+  const visibleCount = shoppingList.filter(item => !isInStock(item) && !isExcluded(item)).length;
 
-  if (shoppingList.length === 0) {
+  // Nothing to buy in the whole plan: no panel. In a chosen period only: the panel stays, so the
+  // period can be changed.
+  if (shoppingList.length === 0 && (range === null || generateShoppingList(entries || [], allMealsForActivePlan, extras || []).length === 0)) {
     return null;
   }
 
+  if (!isExpanded) {
+    return (
+      <button type="button" className="shop-summary" onClick={() => setIsExpanded(true)}>
+        <ShoppingBasket className="shop-title-icon" aria-hidden />
+        <span className="shop-summary-text">
+          <strong>Einkaufsliste</strong>
+          <span className="shop-sub">
+            {visibleCount} {visibleCount === 1 ? 'Zutat' : 'Zutaten'}{range ? ` für ${fmtRange(range)}` : ''}
+          </span>
+        </span>
+        <span className="shop-summary-open">Anzeigen <ChevronDown size={16} aria-hidden /></span>
+      </button>
+    );
+  }
+
+  const showToday = days.length > 0 && today >= firstDay && today <= lastDay && today !== firstDay;
+  const from = range?.from ?? firstDay;
+  const to = range?.to ?? lastDay;
+
   return (
-    <div className="panel" style={{ marginTop: '20px', backgroundColor: 'var(--color-primary-light)' }}>
-      {!isExpanded ? (
-        <button
-          className="btn btn-primary btn-lg"
-          onClick={() => setIsExpanded(true)}
-          style={{ width: '100%' }}
-        >
-          🛒 Einkaufsliste anzeigen ({visibleCount} Zutaten)
-        </button>
-      ) : (
-        <div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '15px' }}>
-            <h3 style={{ margin: 0, color: 'var(--text-h)' }}>
-              Einkaufsliste
-              {isMerging && <span style={{ fontSize: '13px', color: 'var(--text)', marginLeft: '10px' }}>Einheiten werden zusammengefasst...</span>}
-            </h3>
-            <button className="btn-ghost" onClick={() => setIsExpanded(false)} style={{ fontSize: '20px' }}>
-              ✕
-            </button>
-          </div>
-
-          <div style={{ marginBottom: '15px', display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-            <button className="btn btn-accent" onClick={handlePrint}>
-              🖨️ Drucken
-            </button>
-            <button className="btn btn-accent" onClick={handleCopyToClipboard}>
-              📋 Kopieren
-            </button>
-            <button className="btn btn-warning" onClick={handleExportToBring}>
-              🛍️ Export to Bring!
-            </button>
-          </div>
-
-          <div className="card" style={{ padding: '16px', maxHeight: '90vh', overflowY: 'auto' }}>
-            <ul style={{ listStyleType: 'none', padding: 0, margin: 0 }}>
-              {displayList.map((item, index) => {
-                const excluded = isExcluded(item.name);
-                return (
-                <li
-                  key={index}
-                  style={{
-                    padding: '10px',
-                    borderBottom: index < displayList.length - 1 ? '1px solid var(--border-light)' : 'none',
-                    position: 'relative',
-                  }}
-                >
-                  {editingIndex === index ? (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '5px', marginBottom: '3px' }}>
-                      <input
-                        className="input"
-                        type="text"
-                        value={editingName}
-                        onChange={(e) => setEditingName(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') handleSaveEdit(item.name);
-                          if (e.key === 'Escape') handleCancelEdit();
-                        }}
-                        autoFocus
-                        style={{ flex: 1, fontWeight: 'bold' }}
-                      />
-                      <button className="btn btn-primary btn-sm" onClick={() => handleSaveEdit(item.name)}>
-                        ✓
-                      </button>
-                      <button className="btn btn-danger btn-sm" onClick={handleCancelEdit}>
-                        ✕
-                      </button>
-                    </div>
-                  ) : (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '3px' }}>
-                      <div
-                        style={{
-                          fontWeight: 'bold',
-                          flex: 1,
-                          color: 'var(--text-h)',
-                          opacity: excluded ? 0.4 : 1,
-                          textDecoration: excluded ? 'line-through' : 'none',
-                        }}
-                      >
-                        {item.name}
-                      </div>
-                      <button
-                        className="btn-ghost"
-                        onClick={() => setInfoIndex(infoIndex === index ? null : index)}
-                        style={{ fontSize: '14px', color: 'var(--accent)' }}
-                        title="Herkunft anzeigen"
-                      >
-                        ℹ️
-                      </button>
-                      <button
-                        className="btn-ghost"
-                        onClick={() => handleStartEdit(index, item.name)}
-                        style={{ fontSize: '14px', color: 'var(--accent)' }}
-                        title="Zutat umbenennen"
-                      >
-                        ✏️
-                      </button>
-                      <button
-                        className="btn-ghost"
-                        onClick={() => toggleIngredientExcluded(item.name)}
-                        style={{ fontSize: '14px', color: 'var(--accent)' }}
-                        title={excluded ? 'Wieder einschließen' : 'Zutat ausschließen'}
-                      >
-                        {excluded ? '↩️' : '🚫'}
-                      </button>
-                    </div>
-                  )}
-                  <div
-                    style={{
-                      fontSize: '14px',
-                      color: 'var(--text)',
-                      opacity: excluded ? 0.4 : 1,
-                      textDecoration: excluded ? 'line-through' : 'none',
-                    }}
-                  >
-                    {item.amounts.map((a, i) => (
-                      <span key={i}>
-                        {a.amount} {a.unit}
-                        {i < item.amounts.length - 1 ? ', ' : ''}
-                      </span>
-                    ))}
-                  </div>
-
-                  {/* Info popup showing source recipes */}
-                  {infoIndex === index && item.sources && item.sources.length > 0 && (
-                    <div
-                      ref={infoRef}
-                      className="card"
-                      style={{
-                        position: 'absolute',
-                        right: 0,
-                        top: '100%',
-                        zIndex: 20,
-                        padding: '12px',
-                        minWidth: '220px',
-                        boxShadow: 'var(--shadow-lg)',
-                        backgroundColor: 'var(--surface-0)',
-                        border: '1px solid var(--border-light)',
-                        borderRadius: 'var(--radius-sm)',
-                      }}
-                    >
-                      <strong style={{ fontSize: '13px', color: 'var(--text-h)' }}>Enthalten in:</strong>
-                      <ul style={{ margin: '6px 0 0', paddingLeft: '16px', fontSize: '13px', color: 'var(--text)' }}>
-                        {item.sources.map((s, i) => (
-                          <li key={i} style={{ marginBottom: '3px' }}>
-                            {s.mealName}: {Math.round(s.amount * 100) / 100} {s.unit}
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-                </li>
-                );
-              })}
-            </ul>
+    <section className="shop" aria-label="Einkaufsliste">
+      <header className="shop-head">
+        <div className="shop-title">
+          <ShoppingBasket className="shop-title-icon" aria-hidden />
+          <div>
+            <h3>Einkaufsliste</h3>
+            <p className="shop-sub" aria-live="polite">
+              {exportList.length} {exportList.length === 1 ? 'Zutat' : 'Zutaten'}
+              {doneCount > 0 && `, ${doneCount} abgehakt`}
+              {isMerging && (
+                <span className="shop-merging">
+                  <LoaderCircle size={13} className="shop-spin" aria-hidden /> Einheiten werden zusammengerechnet
+                </span>
+              )}
+            </p>
           </div>
         </div>
+        <div className="shop-actions">
+          <button type="button" className="btn btn-primary shop-bring" onClick={handleExportToBring} disabled={exportList.length === 0}>
+            <Send size={15} aria-hidden /> An Bring! senden
+          </button>
+          <button type="button" className="shop-icon-btn" onClick={handlePrint} title="Drucken" aria-label="Drucken" disabled={exportList.length === 0}>
+            <Printer size={18} aria-hidden />
+          </button>
+          <button type="button" className="shop-icon-btn" onClick={handleCopyToClipboard} title="Als Text kopieren" aria-label="Als Text kopieren" disabled={exportList.length === 0}>
+            {copied ? <Check size={18} aria-hidden /> : <Copy size={18} aria-hidden />}
+          </button>
+          {copied && <span className="visually-hidden" role="status">Kopiert</span>}
+          {!defaultExpanded && (
+            <button type="button" className="shop-icon-btn" onClick={() => setIsExpanded(false)} title="Einklappen" aria-label="Einklappen">
+              <ChevronUp size={18} aria-hidden />
+            </button>
+          )}
+        </div>
+      </header>
+
+      {days.length > 0 && (
+        <div className="shop-period" role="group" aria-label="Für welche Tage einkaufen">
+          <CalendarDays size={17} className="shop-period-icon" aria-hidden />
+          <div className="shop-seg">
+            {showToday && (
+              <button
+                type="button"
+                aria-pressed={range?.from === today && range.to === lastDay}
+                onClick={() => chooseRange({ from: today, to: lastDay })}
+              >
+                Ab heute
+              </button>
+            )}
+            <button type="button" aria-pressed={range === null} onClick={() => chooseRange(null)}>
+              Ganzer Plan
+            </button>
+          </div>
+          <span className="shop-days">
+            <select
+              className="shop-select"
+              aria-label="Einkaufen ab"
+              value={from}
+              onChange={e => chooseRange({ from: e.target.value, to: to < e.target.value ? e.target.value : to })}
+            >
+              {days.map(d => <option key={d} value={d}>{fmtDay(d)}</option>)}
+            </select>
+            <span aria-hidden>bis</span>
+            <select
+              className="shop-select"
+              aria-label="Einkaufen bis"
+              value={to}
+              onChange={e => chooseRange({ from, to: e.target.value })}
+            >
+              {days.filter(d => d >= from).map(d => <option key={d} value={d}>{fmtDay(d)}</option>)}
+            </select>
+          </span>
+          {range !== null && enabledExtras > 0 && (
+            <label className="shop-extras" title="Extras gehören zu keinem Tag">
+              <input type="checkbox" checked={withExtras} onChange={e => setExtrasChoice({ planId, value: e.target.checked })} />
+              Extras ({enabledExtras})
+            </label>
+          )}
+        </div>
       )}
-    </div>
+
+      {toBuyList.length === 0 ? (
+        <p className="shop-empty">
+          {shoppingList.length === 0
+            ? 'Für diese Tage ist nichts geplant. Wähle „Ganzer Plan“ oder andere Tage.'
+            : 'Alles ist im Vorrat – für diese Tage musst du nichts einkaufen.'}
+        </p>
+      ) : (
+        <ul
+          className="shop-list"
+          style={{
+            '--shop-rows-2': Math.ceil(toBuyList.length / 2),
+            '--shop-rows-3': Math.ceil(toBuyList.length / 3),
+          } as React.CSSProperties}
+        >
+          {toBuyList.map(item => {
+            const done = isExcluded(item);
+            const open = openKey === item.key;
+            const pantryTerm = pantryTerms.get(item.key);
+            const amounts = formatAmounts(item);
+            return (
+              <li key={item.key} className={`shop-item${done ? ' is-done' : ''}${open ? ' is-open' : ''}`}>
+                <div className="shop-row">
+                  <button
+                    type="button"
+                    className="shop-check"
+                    aria-pressed={done}
+                    aria-label={done ? `„${item.name}“ wieder kaufen` : `„${item.name}“ abhaken – nicht kaufen`}
+                    title={done ? 'Wieder kaufen' : 'Abhaken – nicht kaufen'}
+                    onClick={() => toggleIngredientExcluded(item.name)}
+                  >
+                    {done && <Check size={12} strokeWidth={3.2} aria-hidden />}
+                  </button>
+                  <button
+                    type="button"
+                    className="shop-line"
+                    data-shop-line={item.key}
+                    aria-expanded={open}
+                    onClick={() => toggleDetails(item)}
+                  >
+                    <span className="shop-name">
+                      {item.name}
+                      {pantryTerm && <span className="shop-tag">trotz Vorrat</span>}
+                    </span>
+                    <span className="shop-leader" aria-hidden />
+                    {amounts && <span className="shop-amount">{amounts}</span>}
+                  </button>
+                </div>
+
+                {open && (
+                  <div className="shop-details" ref={detailsRef}>
+                    {item.sources.length > 0 && (
+                      <>
+                        <p className="shop-details-head">Enthalten in</p>
+                        <ul className="shop-sources">
+                          {item.sources.map((s, i) => (
+                            <li key={i}>
+                              <span>{s.mealName}</span>
+                              <span className="shop-source-amount">{formatSourceAmount(s)}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </>
+                    )}
+                    {editingName !== null ? (
+                      <form className="shop-rename" onSubmit={e => { e.preventDefault(); handleSaveEdit(item); }}>
+                        <input
+                          className="input"
+                          aria-label={`Neuer Name für „${item.name}“`}
+                          value={editingName}
+                          onChange={e => setEditingName(e.target.value)}
+                          onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); setEditingName(null); } }}
+                          autoFocus
+                        />
+                        <button type="submit" className="btn btn-primary btn-sm">Umbenennen</button>
+                        <button type="button" className="btn-ghost shop-rename-cancel" onClick={() => setEditingName(null)}>Abbrechen</button>
+                      </form>
+                    ) : (
+                      <div className="shop-details-actions">
+                        <button type="button" onClick={() => setEditingName(item.name)}>
+                          <Pencil size={14} aria-hidden /> Umbenennen
+                        </button>
+                        <button type="button" onClick={() => handlePantry(item)}>
+                          <Archive size={14} aria-hidden /> {pantryTerm ? 'Zurück in den Vorrat' : 'In die Vorratskammer'}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      {stockList.length > 0 && (
+        <div className={`shop-stock${stockOpen ? ' is-open' : ''}`}>
+          <button type="button" className="shop-stock-head" aria-expanded={stockOpen} onClick={() => setStockOpen(!stockOpen)}>
+            <Archive size={16} aria-hidden />
+            <span>{stockList.length} {stockList.length === 1 ? 'Zutat hast du' : 'Zutaten hast du'} im Vorrat</span>
+            <ChevronDown size={16} className="shop-stock-chevron" aria-hidden />
+          </button>
+          {stockOpen ? (
+            <>
+              <ul className="shop-chips">
+                {stockList.map(item => (
+                  <li key={item.key}>
+                    <button
+                      type="button"
+                      className="shop-chip"
+                      onClick={() => togglePantryBuy(item.name)}
+                      title={`Vorrat: ${pantryTerms.get(item.key)} – diesmal trotzdem kaufen`}
+                      aria-label={`„${item.name}“ diesmal kaufen`}
+                    >
+                      <Plus size={13} strokeWidth={2.6} aria-hidden />
+                      {item.name}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              <p className="shop-stock-hint">
+                Tippe auf eine Zutat, um sie diesmal zu kaufen. Die Vorratskammer bearbeitest du unter „Was kann ich kochen?“.
+              </p>
+            </>
+          ) : (
+            <p className="shop-stock-names">{stockList.map(i => i.name).join(', ')}</p>
+          )}
+        </div>
+      )}
+    </section>
   );
 };

@@ -7,7 +7,7 @@ import { requireAuth } from '../middleware/auth.js';
 const router = Router();
 router.use(requireAuth);
 
-const TYPES = new Set(['cardio', 'strength', 'sport', 'mobility']);
+const TYPES = new Set(['cardio', 'strength', 'sport', 'mobility', 'walk']);
 const INTENSITIES = new Set(['light', 'moderate', 'intense']);
 const MAX_MINUTES = 600;
 

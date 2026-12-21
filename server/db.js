@@ -592,4 +592,79 @@ if (version < 29) {
   console.log('✓ Migration v29 complete');
 }
 
+if (version < 30) {
+  console.log('Running migration v30: calorie bank (cheat day compensation)...');
+  const userCols = db.prepare("PRAGMA table_info(users)").all().map(c => c.name);
+  if (!userCols.includes('calorie_bank')) {
+    db.exec('ALTER TABLE users ADD COLUMN calorie_bank TEXT');
+  }
+  db.pragma('user_version = 30');
+  console.log('✓ Migration v30 complete');
+}
+
+if (version < 31) {
+  console.log('Running migration v31: walking as training type...');
+  // SQLite cannot change a CHECK constraint in place — rebuild the table with 'walk' allowed.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS training_logs_new (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      date TEXT NOT NULL,
+      type TEXT NOT NULL CHECK(type IN ('cardio', 'strength', 'sport', 'mobility', 'walk')),
+      intensity TEXT NOT NULL CHECK(intensity IN ('light', 'moderate', 'intense')),
+      minutes INTEGER NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    INSERT INTO training_logs_new (id, user_id, date, type, intensity, minutes, created_at)
+      SELECT id, user_id, date, type, intensity, minutes, created_at FROM training_logs;
+    DROP TABLE training_logs;
+    ALTER TABLE training_logs_new RENAME TO training_logs;
+    CREATE INDEX IF NOT EXISTS idx_training_logs_user_date ON training_logs(user_id, date);
+  `);
+  db.pragma('user_version = 31');
+  console.log('✓ Migration v31 complete');
+}
+
+if (version < 32) {
+  console.log('Running migration v32: Wokplaner (hidden recipes + wok selection)...');
+  // Woks are normal recipes (category 'wok'), so only new columns — rebuilding meals would
+  // cascade-delete plan entries.
+  const mealCols = db.prepare("PRAGMA table_info(meals)").all().map(c => c.name);
+  if (!mealCols.includes('hidden_from_recipes')) {
+    db.exec('ALTER TABLE meals ADD COLUMN hidden_from_recipes INTEGER NOT NULL DEFAULT 0');
+  }
+  if (!mealCols.includes('wok_combo')) {
+    db.exec('ALTER TABLE meals ADD COLUMN wok_combo TEXT');
+  }
+  db.pragma('user_version = 32');
+  console.log('✓ Migration v32 complete');
+}
+
+if (version < 33) {
+  console.log('Running migration v33: recipe engine version...');
+  // Which recipe engine made a recipe (re-parse button, history). New column only — rebuilding
+  // meals would cascade-delete plan entries.
+  const mealCols = db.prepare("PRAGMA table_info(meals)").all().map(c => c.name);
+  if (!mealCols.includes('engine_version')) {
+    db.exec('ALTER TABLE meals ADD COLUMN engine_version INTEGER');
+  }
+  // Existing recipes by their creation date (server/recipeStyle.js RECIPE_ENGINE_VERSIONS):
+  // v1 until 2026-04-02 (gpt-4.1), v2 until today. QuickMeals and woks have no recipe engine.
+  db.exec(`UPDATE meals SET engine_version = CASE WHEN created_at < '2026-04-02' THEN 1 ELSE 2 END
+    WHERE engine_version IS NULL AND is_quick = 0 AND is_drink = 0 AND COALESCE(category, '') <> 'wok'`);
+  db.pragma('user_version = 33');
+  console.log('✓ Migration v33 complete');
+}
+
+if (version < 34) {
+  console.log('Running migration v34: linked recipes...');
+  // Recipes a recipe contains (server/linkedRecipes.js). New column only, as above.
+  const mealCols = db.prepare("PRAGMA table_info(meals)").all().map(c => c.name);
+  if (!mealCols.includes('sub_recipes')) {
+    db.exec('ALTER TABLE meals ADD COLUMN sub_recipes TEXT');
+  }
+  db.pragma('user_version = 34');
+  console.log('✓ Migration v34 complete');
+}
+
 export default db;

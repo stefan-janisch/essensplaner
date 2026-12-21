@@ -10,7 +10,7 @@ export const AddMealForm: React.FC = () => {
   const [formKey, setFormKey] = useState(0);
 
   const handleSubmit = async (data: RecipeFormData) => {
-    const newMeal = await addMeal(data.meal);
+    const newMeal = await addMeal(data.meal, data.revision);
     if (newMeal) {
       if (data.photoFile) {
         await uploadMealPhoto(newMeal.id, data.photoFile);

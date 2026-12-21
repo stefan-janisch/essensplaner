@@ -98,6 +98,15 @@ CREATE TABLE IF NOT EXISTS meals (
   is_quick INTEGER NOT NULL DEFAULT 0,
   -- Drink template for the ☕ counter (a QuickMeal that is hidden from the QuickMeal picker).
   is_drink INTEGER NOT NULL DEFAULT 0,
+  -- 1 = not listed in the recipe views (Wokplaner woks until „In Rezepte übernehmen“).
+  hidden_from_recipes INTEGER NOT NULL DEFAULT 0,
+  -- Wokplaner selection (sauce, sauce amount, base, ingredient chips, wish) as JSON; NULL otherwise.
+  wok_combo TEXT,
+  -- RECIPE_ENGINE_VERSION (server/recipeStyle.js) that last imported/re-parsed the whole recipe;
+  -- NULL = typed by hand or older than the version history. Older → the view offers „umsteigen“.
+  engine_version INTEGER,
+  -- Other recipes this one contains: JSON [{ mealId, name, servings }] (server/linkedRecipes.js).
+  sub_recipes TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_meals_user_id ON meals(user_id);
@@ -207,6 +216,16 @@ CREATE TABLE IF NOT EXISTS excluded_shopping_ingredients (
 );
 CREATE INDEX IF NOT EXISTS idx_excluded_plan ON excluded_shopping_ingredients(plan_id);
 
+-- 🥫 Shopping lines a member's Vorratskammer covers, but which are bought this time anyway
+-- (lowercased line names, matched like the exclusions above by the client's shopping key).
+CREATE TABLE IF NOT EXISTS shopping_pantry_buys (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  plan_id INTEGER NOT NULL REFERENCES meal_plans(id) ON DELETE CASCADE,
+  ingredient_name TEXT NOT NULL,
+  UNIQUE(plan_id, ingredient_name)
+);
+CREATE INDEX IF NOT EXISTS idx_pantry_buys_plan ON shopping_pantry_buys(plan_id);
+
 CREATE TABLE IF NOT EXISTS ingredient_conversions (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   ingredient_name TEXT NOT NULL,
@@ -238,3 +257,20 @@ CREATE TABLE IF NOT EXISTS canteen_estimates (
   created_at INTEGER NOT NULL,
   PRIMARY KEY (canteen, date)
 );
+
+-- Content versions of a recipe (name, ingredients, servings, text) with where each came from:
+-- the import/engine, the user's own edit, the recipe chat … The re-parse button sends this
+-- history to the AI so the user's deliberate changes survive (server/mealRevisions.js).
+CREATE TABLE IF NOT EXISTS meal_revisions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  meal_id TEXT NOT NULL REFERENCES meals(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL,
+  source TEXT NOT NULL,
+  name TEXT,
+  ingredients TEXT,
+  default_servings REAL,
+  recipe_text TEXT,
+  engine_version INTEGER,                -- RECIPE_ENGINE_VERSION live when the version was saved
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_meal_revisions_meal ON meal_revisions(meal_id, id);

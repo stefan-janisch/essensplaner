@@ -8,6 +8,8 @@ import { DayLabel } from './DayLabel';
 import { DayPersonsBadge } from './DayPersonsBadge';
 import { CoffeeChip } from './CoffeeChip';
 import { TrainingChip } from './TrainingChip';
+import { PrepHints } from './PrepHints';
+import { usePrepHints } from '../hooks/usePrepHints';
 import { MenuAddContext } from './PlanViewLayout';
 import { useSlotNote } from '../hooks/useSlotNote';
 import { useMealCellItemActions } from '../hooks/useMealCellItemActions';
@@ -382,6 +384,7 @@ const ExtrasCell: React.FC<{ category: ExtraItem['category'] }> = ({ category })
 export const MealPlanTable: React.FC = () => {
   const { activePlan } = useMealPlan();
   const [visualMode] = useVisualMode();
+  const prepHints = usePrepHints();
 
   if (!activePlan) {
     return (
@@ -422,6 +425,9 @@ export const MealPlanTable: React.FC = () => {
               <VisualMealCell date={date} mealType="lunch" />
               <VisualMealCell date={date} mealType="dinner" />
               <VisualMealCell date={date} mealType="snacks" />
+              {prepHints.has(date) && (
+                <div className="visual-plan-grid-full"><PrepHints date={date} hints={prepHints.get(date)!} /></div>
+              )}
             </React.Fragment>
           ))}
         </div>
@@ -438,20 +444,25 @@ export const MealPlanTable: React.FC = () => {
           </thead>
           <tbody>
             {dates.map(date => (
-              <tr key={date}>
-                <td style={{ whiteSpace: 'nowrap', fontSize: '12px', lineHeight: 1.4 }}>
-                  <DayLabel date={date} layout="stacked" />
-                  <span className="day-badges">
-                    <DayPersonsBadge date={date} />
-                    <CoffeeChip date={date} />
-                    <TrainingChip date={date} />
-                  </span>
-                </td>
-                <MealCell date={date} mealType="breakfast" />
-                <MealCell date={date} mealType="lunch" />
-                <MealCell date={date} mealType="dinner" />
-                <MealCell date={date} mealType="snacks" />
-              </tr>
+              <React.Fragment key={date}>
+                <tr>
+                  <td style={{ whiteSpace: 'nowrap', fontSize: '12px', lineHeight: 1.4 }}>
+                    <DayLabel date={date} layout="stacked" />
+                    <span className="day-badges">
+                      <DayPersonsBadge date={date} />
+                      <CoffeeChip date={date} />
+                      <TrainingChip date={date} />
+                    </span>
+                  </td>
+                  <MealCell date={date} mealType="breakfast" />
+                  <MealCell date={date} mealType="lunch" />
+                  <MealCell date={date} mealType="dinner" />
+                  <MealCell date={date} mealType="snacks" />
+                </tr>
+                {prepHints.has(date) && (
+                  <tr className="plan-prep-row"><td colSpan={5}><PrepHints date={date} hints={prepHints.get(date)!} /></td></tr>
+                )}
+              </React.Fragment>
             ))}
           </tbody>
         </table>

@@ -1,3 +1,4 @@
+import { mealLookup, shoppingIngredientsWithLinked } from './subRecipes';
 import type { Meal } from '../types/index.js';
 import { INGREDIENT_GROUPS } from '../constants/ingredientGroups';
 
@@ -65,12 +66,15 @@ function buildMatchTerms(haveNames: string[]): { loose: string[]; contains: stri
 export function computeMissingIngredients(
   meals: Meal[],
   haveNames: string[],
+  /** All recipes, to follow linked ones. */
+  allMeals: Meal[],
 ): Map<string, MissingInfo> {
+  const byId = mealLookup(allMeals);
   const { loose, contains } = buildMatchTerms(haveNames);
 
   const result = new Map<string, MissingInfo>();
   for (const meal of meals) {
-    const ings = meal.shoppingIngredients?.length ? meal.shoppingIngredients : meal.ingredients;
+    const ings = shoppingIngredientsWithLinked(meal, byId);
     const meaningful = ings.filter(i => i.unit !== 'NB' && i.unit !== 'Nach Belieben');
     const missing: string[] = [];
     for (const ing of meaningful) {

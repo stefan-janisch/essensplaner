@@ -994,7 +994,7 @@ label {
   opacity: 0.8;
 }
 .recipe-chat-messages {
-  max-height: 300px;
+  max-height: 420px;
   overflow-y: auto;
   padding: 12px;
   margin: 8px 0;
@@ -1035,9 +1035,11 @@ label {
 .recipe-chat-loading {
   animation: chatPulse 1.2s ease-in-out infinite;
 }
+/* Pulses the text color, not opacity: an animated-opacity layer inside the scroll box
+   kept Safari from repainting it when the reply replaced the bubble. */
 @keyframes chatPulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.4; }
+  0%, 100% { color: var(--text); }
+  50% { color: var(--text-muted); }
 }
 .recipe-chat-error {
   font-size: 12px;
@@ -1050,16 +1052,141 @@ label {
   gap: 8px;
   align-items: flex-end;
 }
-.recipe-chat-input textarea {
+.recipe-chat-input-field {
   flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.recipe-chat-input textarea {
+  width: 100%;
   resize: none;
   font-size: 13px;
   min-height: 36px;
   max-height: 80px;
   padding: 8px 10px;
 }
+/* Drag handle under the input (drag down = taller); large hit area, small visible pill. */
+.recipe-chat-grip {
+  height: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: ns-resize;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  border-radius: var(--radius-sm, 4px);
+}
+.recipe-chat-grip::before {
+  content: '';
+  width: 36px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--border-light);
+  transition: background 0.15s;
+}
+.recipe-chat-grip:hover::before,
+.recipe-chat-grip:focus-visible::before,
+.recipe-chat-grip:active::before {
+  background: var(--text-muted);
+}
+.recipe-chat-grip:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
 .recipe-chat-input button {
   flex-shrink: 0;
+  margin-bottom: 14px; /* level with the textarea, not with the grip below it */
+}
+/* Assistant answers are markdown (paragraphs, lists): no pre-wrap, or the newlines between
+   the rendered blocks show up as empty lines. */
+.recipe-chat-bubble-assistant {
+  white-space: normal;
+}
+.recipe-chat-bubble-assistant p {
+  margin: 0;
+}
+.recipe-chat-bubble-assistant p + p,
+.recipe-chat-bubble-assistant p + ul,
+.recipe-chat-bubble-assistant p + ol,
+.recipe-chat-bubble-assistant ul + p,
+.recipe-chat-bubble-assistant ol + p {
+  margin-top: 6px;
+}
+.recipe-chat-bubble-assistant ul,
+.recipe-chat-bubble-assistant ol {
+  margin: 0;
+  padding-left: 18px;
+}
+.recipe-chat-welcome-hint {
+  margin-top: 6px;
+  font-size: 11px;
+}
+/* Local feedback for /model, /effort … — not part of the conversation. */
+.recipe-chat-note {
+  align-self: center;
+  font-size: 11px;
+  color: var(--text-muted);
+  padding: 2px 8px;
+  border: 1px dashed var(--border-light);
+  border-radius: 10px;
+}
+.recipe-chat-reasoning {
+  align-self: flex-start;
+  max-width: 85%;
+  font-size: 11px;
+  color: var(--text-muted);
+  font-style: italic;
+  line-height: 1.4;
+}
+.recipe-chat-reasoning summary {
+  cursor: pointer;
+  font-style: normal;
+}
+.recipe-chat-reasoning[open] {
+  padding: 4px 8px;
+  border-left: 2px solid var(--border-light);
+}
+.recipe-chat-reasoning p {
+  margin: 4px 0 0;
+}
+.recipe-chat-elapsed {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-left: 4px;
+}
+.recipe-chat-status {
+  align-self: flex-start;
+  font-size: 12px;
+}
+.recipe-chat-meta {
+  align-self: flex-start;
+  font-size: 10px;
+  color: var(--text-muted);
+  margin-top: -2px;
+}
+/* Model + reasoning effort for the next message (like Claude Code's /model and /effort). */
+.recipe-chat-settings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-top: 6px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.recipe-chat-settings label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.recipe-chat-settings select {
+  font-size: 11px;
+  padding: 2px 4px;
+  border: 1px solid var(--border-light);
+  border-radius: 6px;
+  background: var(--surface-0);
+  color: var(--text);
 }
 
 /* === MOBILE BOTTOM TABS === */
@@ -1959,6 +2086,44 @@ label {
   font-size: 13px;
 }
 
+.browser-import-banner {
+  font-size: 13px;
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-1);
+  border: 1px solid var(--border-light);
+}
+
+.browser-import-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.browser-import-bookmarklet,
+.browser-import-bookmarklet:hover {
+  display: inline-flex;
+  align-items: center;
+  cursor: grab;
+  color: white;
+  text-decoration: none;
+}
+
+/* Step lists read top to bottom — not centered like the rest of the settings page. */
+#browser-import .health-setup ol {
+  text-align: left;
+}
+
+.browser-import-code {
+  width: 100%;
+  margin-top: 6px;
+  font-family: var(--mono);
+  font-size: 11px;
+  word-break: break-all;
+}
+
 .health-setup summary {
   cursor: pointer;
   font-weight: 600;
@@ -2536,12 +2701,16 @@ label {
   gap: 12px;
 }
 .report-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
   background: var(--surface-0);
   border: 1px solid var(--border-light);
   border-radius: 10px;
-  padding: 14px;
+  padding: 14px 10px;
   text-align: center;
 }
+.report-card-meta { font-size: 11px; color: var(--text); opacity: 0.8; margin-top: 2px; }
 .report-card-num { font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .report-card-sub { font-size: 15px; font-weight: 400; color: var(--text-muted); margin-left: 4px; }
 .report-card-label { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
@@ -2576,13 +2745,26 @@ label {
 .report-bars { display: flex; flex-direction: column; gap: 8px; }
 .report-bar-row { display: flex; align-items: center; gap: 10px; font-size: 13px; }
 .report-bar-label { width: 92px; flex-shrink: 0; }
-.report-bar-track { flex: 1; height: 12px; background: var(--surface-2); border-radius: 6px; overflow: hidden; }
+.report-bar-track { position: relative; flex: 1; height: 12px; background: var(--surface-2); border-radius: 6px; }
+/* Target line at 100 % (the track runs to 150 %) */
+.report-bar-target-mark { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--text-h); opacity: 0.55; }
+.report-bar-overflow { position: absolute; right: 3px; top: 50%; transform: translateY(-50%); font-size: 12px; line-height: 1; font-weight: 700; color: #fff; }
+.report-bars-legend { margin-top: 6px; font-size: 11px; color: var(--text); text-align: left; }
 .report-bar-fill { height: 100%; border-radius: 6px; transition: width 0.4s ease; }
 .report-bar-value { width: 150px; flex-shrink: 0; text-align: right; font-variant-numeric: tabular-nums; }
 .report-bar-target { color: var(--text-muted); }
 .report-supplement-tag { margin-left: 4px; font-size: 11px; }
 
 .report-donut-wrap { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.report-ring { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.report-ring-table { border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+.report-ring-table th { font-weight: 500; color: var(--text); padding: 0 6px 2px; text-align: right; }
+.report-ring-table td { padding: 2px 6px; text-align: right; white-space: nowrap; }
+.report-ring-table td:first-child { text-align: left; }
+.report-ring-table td i { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 2px; vertical-align: -1px; }
+.report-ring-diff { margin-left: 4px; font-size: 11px; color: var(--color-warning); }
+.report-ring-diff.is-big { color: var(--color-danger); font-weight: 600; }
+.report-ring-hint { font-size: 11px; color: var(--text); }
 .report-donut-legend { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
 .report-donut-legend span { display: flex; align-items: center; gap: 6px; }
 .report-donut-legend i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
@@ -2776,9 +2958,9 @@ label {
 }
 
 /* ===== Quick meals (eaten without recipe) ===== */
-.quick-meal-entry { margin-bottom: 10px; display: flex; flex-direction: column; gap: 6px; }
-.quick-meal-entry .btn { width: 100%; }
-.quick-meal-entry .btn small { font-size: 12px; font-weight: 400; opacity: 0.75; }
+/* Split row „🍽️ QuickMeal | 🥢 Wok“ above the recipe list (tap mode) */
+.quick-meal-entry { margin-bottom: 10px; display: flex; gap: 8px; }
+.quick-meal-entry .btn { flex: 1; min-width: 0; min-height: 36px; }
 .quick-meal-dialog { width: min(560px, 94vw); display: flex; flex-direction: column; gap: 12px; }
 .quick-meal-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
 .quick-meal-header h3 { margin: 0; color: var(--text-h); }
@@ -3016,6 +3198,142 @@ label {
 
 /* Caption above the plan-wide extras table (distinguishes it from the per-day snack column) */
 .extras-caption { margin-top: 24px; font-size: 12px; color: var(--text-muted); }
+
+/* ===== Ingredient subheadings (recipe view + form) ===== */
+/* Recipe view: the ingredient column floats along while the steps scroll (desktop, two columns).
+   align-self: start — a stretched grid item has no room to stick. */
+.recipe-detail-ingredients { text-align: left; }
+.recipe-detail-grid.has-steps .recipe-detail-ingredients {
+  position: sticky;
+  top: 8px;
+  align-self: start;
+  max-height: calc(85vh - 64px);
+  overflow-y: auto;
+}
+.recipe-detail-steps { text-align: left; }
+.recipe-scale-hint { margin: 6px 0 0; font-size: 13px; color: var(--text); }
+/* {…} quantities of the recipe text, scaled with the servings (src/utils/recipeQuantities.ts) */
+.recipe-qty { background: color-mix(in srgb, var(--accent) 16%, transparent); color: inherit; font-weight: 600; border-radius: 4px; padding: 0 2px; }
+.recipe-floating-ingredients { display: none; }
+@media (max-width: 768px) {
+  /* One column: a sticky list would cover the steps — a pill at the top of the steps opens it instead. */
+  .recipe-detail-grid.has-steps .recipe-detail-ingredients { position: static; max-height: none; overflow: visible; }
+  .recipe-floating-ingredients { display: block; position: sticky; top: 0; height: 0; z-index: 5; }
+  .recipe-floating-ingredients-toggle {
+    position: absolute; right: 0; top: 4px;
+    padding: 6px 12px; font-size: 13px; line-height: 1.3;
+    border: 1px solid var(--border); border-radius: 999px;
+    background: var(--surface-0); color: var(--text-h);
+    box-shadow: var(--shadow-md); cursor: pointer;
+  }
+  .recipe-floating-ingredients-panel {
+    position: absolute; left: 0; right: 0; top: 42px;
+    max-height: 55vh; overflow-y: auto;
+    padding: 4px 12px; text-align: left;
+    background: var(--surface-0); border: 1px solid var(--border);
+    border-radius: var(--radius-md); box-shadow: var(--shadow-lg);
+  }
+}
+.recipe-ingredient-section { font-weight: 700; color: var(--text-h); font-size: 14px; margin: 12px 0 -2px; }
+/* One row = label: box and name tick the ingredient off, the amount stays its own button. */
+.recipe-ingredient-list { margin: 8px 0; padding: 0; list-style: none; font-size: 14px; color: var(--text); text-align: left; }
+.recipe-ingredient-row { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 8px; align-items: start; padding: 4px 0; font: inherit; line-height: 1.4; color: inherit; cursor: pointer; }
+.recipe-ingredient-row > input { width: 16px; height: 16px; margin: 2px 0 0 1px; accent-color: var(--color-primary); cursor: pointer; }
+.recipe-ingredient-row.is-done > span { opacity: 0.5; text-decoration: line-through; }
+@media (max-width: 768px) { .recipe-ingredient-row { padding: 7px 0; } }
+.ingredient-heading-row { display: flex; gap: 3px; margin: 10px 0 4px; }
+.ingredient-heading-row .input { flex: 1; min-width: 0; font-weight: 700; }
+.ingredient-heading-row .btn-muted { padding: 2px 6px; }
+
+/* ===== Wok planner ===== */
+/* The window reuses the QuickMeal classes (header, tabs, rows); these cover the builder. One
+   scrolling form, mobile first: pills wrap, touch targets ≥ 36px, the footer stays reachable. */
+.wok-row-combo { font-size: 11px; line-height: 1.3; color: var(--text); opacity: 0.85; }
+.wok-section { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.wok-section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.wok-section-title {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text);
+}
+.wok-section-head .btn { min-height: 36px; }
+.wok-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+.wok-pills .pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  max-width: 100%;
+  padding: 6px 12px;
+  font-size: 13px;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.wok-pill-meta { font-size: 11px; font-weight: 400; opacity: 0.75; white-space: nowrap; }
+.wok-pill-add { border-style: dashed; background: none; color: var(--accent); }
+.wok-hint { font-size: 12px; line-height: 1.4; color: var(--text); }
+.wok-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px dashed var(--border-light);
+  border-radius: var(--radius-sm);
+  background: var(--surface-1);
+}
+.wok-empty .btn { min-height: 36px; }
+.wok-sauce-amount { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
+.wok-seg { flex: 0 1 260px; }
+.wok-seg button { min-height: 36px; font-size: 13px; }
+.wok-grams { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 13px; color: var(--text-h); }
+.wok-grams .input { width: 76px; padding: 6px 8px; text-align: center; }
+.wok-ingredients-hint { margin-top: -6px; }
+.wok-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.wok-field .input { width: 100%; }
+.wok-generate { width: 100%; min-height: 44px; font-size: 15px; }
+.wok-stale { text-align: center; margin-top: -6px; }
+.wok-result {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-light);
+  scroll-margin-top: 8px;
+}
+.wok-macros { display: flex; flex-direction: column; gap: 2px; font-size: 15px; color: var(--text-h); }
+.wok-macros strong { font-weight: 700; }
+.wok-macros-sub { font-size: 12px; color: var(--text); }
+.wok-details { border: 1px solid var(--border-light); border-radius: var(--radius-sm); padding: 0 12px; }
+.wok-details summary {
+  cursor: pointer;
+  padding: 10px 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-h);
+}
+.wok-details[open] summary { border-bottom: 1px solid var(--border-light); }
+.wok-ingredient-list { margin: 8px 0 10px; padding-left: 18px; font-size: 14px; line-height: 1.5; color: var(--text-h); text-align: left; }
+.wok-breakdown { white-space: pre-wrap; padding: 8px 0 10px; font-size: 12px; line-height: 1.5; color: var(--text); text-align: left; }
+/* Save stays in view under a long recipe. */
+.wok-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  align-items: center;
+  margin-top: auto;
+  padding: 10px 0 2px;
+  border-top: 1px solid var(--border-light);
+  background: var(--surface-0);
+  /* Covers the scroller's bottom padding, so no text peeks out below the sticky footer. */
+  box-shadow: 0 24px 0 var(--surface-0);
+}
+.wok-footer .quick-meal-error { flex-basis: 100%; }
+.wok-footer .btn { min-height: 36px; }
+.wok-footer .btn-ghost { min-height: 36px; }
 
 /* ===== Protein gap ("Lücke schließen") ===== */
 .protein-gap {
@@ -3486,6 +3804,40 @@ label {
   opacity: 0.8;
 }
 
+/* ⚖️ Gram popup of an amount in the recipe's ingredient list (IngredientGramsPopover). */
+.grams-popover-source {
+  font-size: 12px;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+.grams-popover-value {
+  margin: 2px 0;
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--text-h);
+  font-variant-numeric: tabular-nums;
+}
+.grams-popover-value.is-pending {
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--text-muted);
+}
+.grams-popover-note {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.grams-popover-empty {
+  margin: 6px 0 2px;
+  font-size: 13px;
+}
+.grams-popover-edit {
+  display: block;
+  width: 100%;
+  margin-top: 10px;
+  padding: 6px 10px;
+  font-size: 13px;
+}
+
 .coffee-list {
   list-style: none;
   margin: 0;
@@ -3901,5 +4253,698 @@ label {
   .settings-field > div {
     min-width: 0;
     max-width: 100%;
+  }
+}
+
+/* ===== Kalorienkonto (Cheat-Days ausgleichen) ===== */
+.calc-bank {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--border-light);
+}
+.calc-bank-options {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 16px;
+  font-size: 13px;
+}
+.calc-bank-options label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.calc-bank-select {
+  width: auto;
+  padding: 3px 6px;
+  font-size: 13px;
+}
+.calc-bank-status,
+.calc-bank-warning {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  margin-top: 10px;
+  font-size: 13px;
+}
+.calc-bank-warning {
+  color: var(--color-warning);
+}
+.day-bank-mark {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+.calc-bank-limited {
+  font-size: 12px;
+  color: var(--color-warning);
+}
+.coffee-row-name.training-row-name {
+  white-space: normal;
+}
+
+/* Rezept-Chat: Nachricht + optionaler Änderungsvorschlag */
+.recipe-chat-turn {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.recipe-proposal {
+  align-self: stretch;
+  padding: 10px 12px;
+  border: 1.5px solid var(--color-primary);
+  border-radius: var(--radius-md);
+  background: var(--color-primary-light);
+  font-size: 13px;
+  text-align: left;
+}
+.recipe-proposal-discarded,
+.recipe-proposal-undone {
+  border-color: var(--border-light);
+  background: var(--surface-0);
+  opacity: 0.7;
+}
+.recipe-proposal-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-weight: 700;
+  color: var(--text-h);
+}
+.recipe-proposal-badge {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--color-primary);
+}
+.recipe-proposal-badge.is-muted {
+  color: var(--text);
+}
+.recipe-proposal-meta {
+  margin-top: 4px;
+  color: var(--text-h);
+}
+.recipe-proposal-changes {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  line-height: 1.45;
+}
+.recipe-proposal-toggle {
+  margin-top: 6px;
+  padding: 2px 0;
+  font-size: 12px;
+  color: var(--accent);
+}
+.recipe-proposal-ingredients {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.recipe-proposal-ingredients .is-changed {
+  color: var(--color-primary);
+  font-weight: 600;
+}
+.recipe-proposal-ingredients .is-removed {
+  color: var(--color-danger);
+  text-decoration: line-through;
+}
+.recipe-proposal-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.recipe-proposal-hint {
+  font-size: 11px;
+  color: var(--text);
+}
+
+/* Kalorienkonto: ausklappbarer Plan */
+.calc-bank-plan {
+  margin-top: 10px;
+  text-align: left;
+  font-size: 13px;
+}
+.calc-bank-plan summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--accent);
+  text-align: center;
+}
+.calc-bank-plan-intro,
+.calc-bank-plan-note {
+  margin: 8px 0;
+  font-size: 12px;
+  color: var(--text);
+}
+.calc-bank-plan-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.calc-bank-plan-table th,
+.calc-bank-plan-table td {
+  padding: 4px 6px;
+  text-align: right;
+  border-bottom: 1px solid var(--border-light);
+  white-space: nowrap;
+}
+.calc-bank-plan-table th {
+  font-weight: 600;
+  color: var(--text);
+}
+.calc-bank-plan-table th:first-child,
+.calc-bank-plan-table td:first-child {
+  text-align: left;
+}
+.calc-bank-plan-table tr.is-idle td {
+  opacity: 0.55;
+}
+.calc-bank-plan-limited {
+  color: var(--color-warning);
+  font-weight: 700;
+}
+.calc-bank-plan-expired {
+  color: var(--color-warning);
+  white-space: normal;
+}
+.calc-bank-outcome {
+  margin-top: 8px;
+  font-size: 13px;
+  color: var(--color-primary);
+  text-align: center;
+}
+.calc-bank-outcome.is-warning {
+  color: var(--color-warning);
+}
+
+/* 🔄 Recipe engine + history in the recipe form (RecipeForm, server/recipeReparse.js) */
+.recipe-engine-box {
+  margin-bottom: 15px; padding: 10px 12px; text-align: left;
+  border: 1px solid var(--border-light); border-radius: var(--radius-md); background: var(--surface-1);
+}
+.recipe-engine-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.recipe-engine-version { font-size: 13px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--surface-2); }
+.recipe-engine-version.is-old { background: color-mix(in srgb, var(--color-warning) 22%, transparent); }
+.recipe-engine-hint { margin: 6px 0 0; font-size: 12.5px; color: var(--text); }
+.recipe-engine-result { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--border-light); font-size: 13.5px; }
+.recipe-engine-result-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.recipe-engine-result-head span { color: var(--text); font-size: 12.5px; }
+.recipe-engine-result-head button { margin-left: auto; }
+.recipe-engine-result ul { margin: 6px 0 0; padding-left: 20px; }
+.recipe-history { margin: 10px 0 0; padding: 8px 0 0; list-style: none; border-top: 1px solid var(--border-light); font-size: 13px; max-height: 220px; overflow-y: auto; }
+.recipe-history li { display: flex; flex-wrap: wrap; gap: 4px 10px; padding: 3px 0; }
+.recipe-history li.by-user .recipe-history-source { font-weight: 600; }
+.recipe-history-when { color: var(--text); min-width: 108px; font-variant-numeric: tabular-nums; }
+.recipe-history-engine { font-size: 12px; padding: 0 6px; border-radius: 999px; background: var(--surface-2); }
+.recipe-history-summary { color: var(--text); }
+/* Recipe view: recipe made with an older engine */
+.recipe-engine-upgrade { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 10px 0 0; font-size: 13px; color: var(--text); }
+.recipe-engine-upgrade button { font-size: 13px; }
+.recipe-engine-upgrade.is-check { padding: 6px 10px; border-radius: 8px; background: color-mix(in srgb, var(--color-warning-hover) 14%, transparent); color: var(--text-h); }
+
+/* 🧩 Linked recipes: field of the recipe form (SubRecipesField) and links in the recipe view */
+.sub-recipes { margin-bottom: 15px; text-align: left; }
+.sub-recipe-row { margin: 8px 0; padding: 8px 10px; border: 1px solid var(--border-light); border-radius: var(--radius-sm); background: var(--surface-1); }
+.sub-recipe-row.is-open { border-color: var(--color-warning); }
+.sub-recipe-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: 14px; }
+.sub-recipe-head .input { width: 70px; }
+.sub-recipe-head strong { flex: 1 1 100px; min-width: 0; }
+.sub-recipe-head .btn-danger { margin-left: auto; align-self: flex-start; }
+.sub-recipe-badge { font-size: 12px; padding: 1px 8px; border-radius: 999px; background: var(--surface-2); }
+.sub-recipe-row .recipe-engine-hint .btn { margin-left: 8px; }
+.sub-recipe-picker { position: relative; display: flex; gap: 6px; margin: 8px 0; }
+.sub-recipe-picker .input { flex: 1; min-width: 0; }
+.sub-recipe-suggestions {
+  position: absolute; top: 100%; left: 0; right: 0; z-index: 10; margin: 0; padding: 0; list-style: none; max-height: 220px; overflow-y: auto;
+  background: var(--surface-0); border: 1px solid var(--border-light); border-radius: var(--radius-sm); box-shadow: var(--shadow-md);
+}
+.sub-recipe-suggestions button { display: block; width: 100%; padding: 8px 10px; border: 0; background: none; color: var(--text-h); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.sub-recipe-suggestions button:hover { background: var(--surface-2); }
+.recipe-linked-list { margin: 8px 0; padding: 0; list-style: none; font-size: 14px; text-align: left; }
+.recipe-linked-list button { padding: 6px 8px; border: 1px solid var(--border-light); border-radius: var(--radius-sm); background: var(--surface-1); color: var(--text-h); font: inherit; text-align: left; cursor: pointer; }
+.recipe-linked-list button:hover { background: var(--surface-2); }
+.recipe-linked-name { text-decoration: underline; text-underline-offset: 2px; }
+
+/* ===== Recipe text (RecipeText.tsx): steps, boxes, time chips, temperatures, amounts ===== */
+.visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+.recipe-text { margin: 8px 0; font-size: 14px; line-height: 1.5; color: var(--text); text-align: left; }
+.recipe-text p { margin: 0 0 12px; }
+.recipe-text ul, .recipe-text ol { margin: 0 0 12px; padding-left: 20px; }
+.recipe-text li { margin-bottom: 4px; }
+.recipe-text-heading { margin: 16px 0 6px; font-weight: 700; color: var(--text-h); }
+.recipe-text > .recipe-text-heading:first-child, .recipe-text-block:first-child > .recipe-text-heading:first-child { margin-top: 0; }
+.recipe-text-block { margin-bottom: 12px; }
+.recipe-text-block > p { margin-bottom: 4px; }
+.recipe-text ol.recipe-steps { padding: 0; list-style: none; }
+.recipe-text .recipe-step { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 4px; margin-bottom: 10px; }
+.recipe-step-body > p { margin-bottom: 6px; }
+.recipe-step-body > :last-child { margin-bottom: 0; }
+/* Number = button that ticks the step; the padding makes it a finger-sized target. */
+.recipe-step-number {
+  align-self: start; min-height: 32px; margin: -5px 0 -5px -4px; padding: 5px 2px 5px 4px;
+  border: none; border-radius: var(--radius-sm); background: none;
+  font: inherit; font-weight: 700; text-align: left; font-variant-numeric: tabular-nums;
+  color: var(--color-primary); cursor: pointer;
+}
+.recipe-step-number:hover { background: var(--surface-2); }
+.recipe-step.is-done .recipe-step-body { opacity: 0.5; text-decoration: line-through; }
+/* A timer of a ticked step keeps running — its chip stays readable. */
+.recipe-step.is-done .recipe-time { text-decoration: none; }
+
+.recipe-time {
+  display: inline-flex; align-items: center; gap: 5px;
+  margin: 0; padding: 1px 8px;
+  border: 1px solid var(--border-input); border-radius: 999px;
+  background: var(--surface-1); color: var(--text-h);
+  font: inherit; font-size: 13px; font-weight: 600; line-height: 1.25; font-variant-numeric: tabular-nums;
+  white-space: nowrap; cursor: pointer;
+}
+.recipe-time::before {
+  content: ''; flex: none; width: 9px; height: 9px;
+  border: 2px solid currentColor; border-top-color: transparent; border-radius: 50%; opacity: 0.65;
+}
+.recipe-time:hover { border-color: var(--accent); }
+.recipe-time.is-running { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 24%, var(--surface-0)); }
+.recipe-time.is-done { border-color: var(--color-danger); background: var(--color-danger); color: var(--surface-0); }
+.recipe-temp { padding: 0 5px; border-radius: 4px; background: color-mix(in srgb, var(--color-danger) 14%, transparent); color: var(--text-h); font-weight: 600; white-space: nowrap; }
+.recipe-ing { border-bottom: 1.5px dotted var(--accent); cursor: pointer; }
+.recipe-ing-amount { font-weight: 600; color: var(--text-h); }
+.recipe-step-number:focus-visible, .recipe-time:focus-visible, .recipe-ing:focus-visible,
+.timer-dock button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.recipe-callout { --box: var(--color-primary); margin: 6px 0 12px; color: var(--text-h); font-size: 13.5px; line-height: 1.45; }
+.recipe-callout p { margin: 0; }
+/* Darker than the box colour: the small labels need 4.5:1 on the tint. */
+.recipe-callout-label { color: color-mix(in srgb, var(--box) 80%, var(--text-h)); font-weight: 700; }
+.recipe-callout-icon { flex: none; color: var(--box); }
+.recipe-callout.is-pre .recipe-callout-label, .recipe-callout.is-warn .recipe-callout-label { font-size: 11px; letter-spacing: 0.07em; text-transform: uppercase; }
+.recipe-callout.is-warn > div, .recipe-callout.is-warn p, .recipe-callout.is-tip > div, .recipe-callout.is-tip p { display: inline; }
+/* Weight by importance: Vorab is a banner above the steps, Achtung a red bar, Tipp a single line. */
+.recipe-callout.is-pre {
+  --box: var(--color-warning-hover);
+  display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 12px; align-items: center;
+  margin: 0 0 16px; padding: 12px 14px; border-radius: 12px;
+  background: color-mix(in srgb, var(--box) 14%, var(--surface-0)); font-size: 14px; font-weight: 500;
+}
+.recipe-callout.is-pre .recipe-callout-icon { grid-row: span 2; width: 26px; height: 26px; }
+.recipe-callout.is-warn {
+  --box: var(--color-danger);
+  padding: 7px 10px; border-left: 3px solid var(--box); border-radius: 0 8px 8px 0;
+  background: color-mix(in srgb, var(--box) 8%, var(--surface-0));
+}
+.recipe-callout.is-warn .recipe-callout-label { margin-right: 6px; }
+.recipe-callout.is-tip { --box: var(--score-text-green); color: var(--text); }
+.recipe-callout.is-warn .recipe-callout-icon, .recipe-callout.is-tip .recipe-callout-icon { width: 15px; height: 15px; margin-right: 4px; vertical-align: -2px; }
+.recipe-callout.is-tip .recipe-callout-label { margin-right: 4px; }
+
+/* Kitchen timers (TimerDock.tsx): above dialogs (1000/1001), below the update banner (3000) */
+.timer-dock {
+  position: fixed; right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(16px + env(safe-area-inset-bottom, 0px)); z-index: 2500;
+  display: flex; flex-direction: column; align-items: flex-end; gap: 8px;
+  max-width: calc(100vw - 32px);
+}
+.timer-dock-pill {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 8px 16px;
+  border: 1px solid var(--border); border-radius: 999px; background: var(--surface-0); color: var(--text-h);
+  box-shadow: var(--shadow-lg); font-size: 15px; cursor: pointer;
+}
+.timer-dock-next, .timer-dock-time { font-weight: 700; font-variant-numeric: tabular-nums; }
+.timer-dock-list {
+  width: 360px; max-width: 100%; max-height: 50vh; overflow-y: auto; margin: 0; padding: 4px 12px; list-style: none;
+  border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-0); box-shadow: var(--shadow-lg);
+}
+.timer-dock-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: 8px; padding: 8px 0; }
+.timer-dock-list li + li { border-top: 1px solid var(--border-light); }
+.timer-dock-text { display: flex; flex-direction: column; min-width: 0; text-align: left; font-size: 12.5px; line-height: 1.35; color: var(--text); }
+.timer-dock-text strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-h); font-size: 13.5px; }
+.timer-dock-time { color: var(--text-h); font-size: 16px; }
+.timer-dock-list button { min-height: 36px; padding: 4px 10px; border: 1px solid var(--border-input); border-radius: var(--radius-sm); background: var(--surface-1); color: var(--text-h); font-size: 13px; cursor: pointer; }
+.timer-dock-list .is-ringing .timer-dock-time { color: var(--color-danger); }
+.timer-dock-list .is-ringing .is-stop { border-color: var(--color-danger); background: var(--color-danger); color: var(--surface-0); font-weight: 700; }
+.timer-dock.is-ringing .timer-dock-pill { border-color: var(--color-danger); background: var(--color-danger); color: var(--surface-0); animation: timer-ring 1s ease-in-out infinite alternate; }
+@keyframes timer-ring { from { transform: scale(1); } to { transform: scale(1.06); } }
+@media (prefers-reduced-motion: reduce) { .timer-dock.is-ringing .timer-dock-pill { animation: none; } }
+@media (max-width: 768px) {
+  /* Clear of the bottom tabs of the plan view. */
+  .timer-dock { right: 12px; bottom: calc(56px + env(safe-area-inset-bottom, 0px) + 10px); max-width: calc(100vw - 24px); }
+  body:has(.modal-backdrop) .timer-dock { bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
+}
+
+/* „Vorab“ reminders of planned recipes (PrepHints.tsx), below the day they are due */
+.plan-prep-hints { margin: 0; padding: 6px 10px; list-style: none; border-radius: var(--radius-sm); background: color-mix(in srgb, var(--color-warning) 14%, transparent); font-size: 13px; line-height: 1.4; text-align: left; color: var(--text-h); }
+.plan-prep-hints li { display: flex; flex-wrap: wrap; gap: 2px 8px; padding: 2px 0; }
+.plan-prep-hints li > strong { flex: none; color: var(--color-warning-hover); }
+.plan-prep-hints li > span { flex: 1 1 220px; min-width: 0; }
+.plan-prep-hints b { font-weight: 600; }
+.visual-plan-grid-full { grid-column: 1 / -1; }
+.meal-table .plan-prep-row > td { padding: 4px 8px; text-align: left; }
+.mobile-day-page > .plan-prep-hints { margin: 0 0 8px; }
+.mobile-day-page .plan-prep-hints li { display: block; padding: 3px 0; }
+.mobile-day-page .plan-prep-hints li > strong { margin-right: 6px; }
+
+/* === SHOPPING LIST (ShoppingList.tsx) ===
+   A shopping slip: name, dotted leader, amount in tabular figures; 2–3 columns on wide screens.
+   The leader is the one decorative device — everything around it stays quiet. A line's details
+   open as a popover, so expanding never reflows the columns. The columns are a grid filled
+   column by column (rows = --shop-rows-N), not CSS multi-column: there the popover would be
+   split across two columns. */
+.shop, .shop-summary { margin-top: 20px; text-align: left; }
+.shop {
+  container-type: inline-size;
+  padding: 18px 20px 16px;
+  background: var(--surface-0);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-lg);
+}
+.shop-summary {
+  display: flex; align-items: center; gap: 12px; width: 100%;
+  padding: 14px 18px;
+  background: var(--surface-0); color: var(--text-h);
+  border: 1px solid var(--border-light); border-radius: var(--radius-lg);
+  font: inherit; cursor: pointer;
+  transition: border-color var(--transition-fast), background-color var(--transition-fast);
+}
+.shop-summary:hover { border-color: var(--color-primary); background: color-mix(in srgb, var(--color-primary) 5%, var(--surface-0)); }
+.shop-summary-text { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.shop-summary-text strong { font-size: 16px; }
+.shop-summary-open { display: inline-flex; align-items: center; gap: 4px; font-size: 14px; font-weight: 600; color: var(--color-primary); white-space: nowrap; }
+.shop-title-icon { flex: none; width: 26px; height: 26px; color: var(--color-primary); }
+
+.shop-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 16px; }
+.shop-title { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.shop-title h3 { margin: 0; font-size: 19px; line-height: 1.2; color: var(--text-h); }
+.shop-sub { margin: 2px 0 0; font-size: 13px; color: var(--text); }
+.shop-merging { display: inline-flex; align-items: center; gap: 4px; margin-left: 10px; }
+.shop-spin { animation: shop-spin 1s linear infinite; }
+@keyframes shop-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .shop-spin { animation: none; } }
+
+.shop-actions { display: flex; align-items: center; gap: 2px; }
+.shop-bring { margin-right: 6px; font-weight: 600; }
+.shop-icon-btn {
+  display: inline-grid; place-items: center; width: 36px; height: 36px; padding: 0;
+  border: none; border-radius: var(--radius-sm); background: transparent; color: var(--text); cursor: pointer;
+  transition: background-color var(--transition-fast), color var(--transition-fast);
+}
+.shop-icon-btn:hover:not(:disabled) { background: var(--surface-2); color: var(--text-h); }
+.shop-icon-btn:disabled { opacity: 0.4; cursor: default; }
+
+/* Period: a quiet strip, the chosen preset as a raised pill. */
+.shop-period {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px;
+  margin: 14px 0 4px; padding: 7px 10px;
+  background: var(--surface-1); border-radius: var(--radius-md);
+  font-size: 13px; color: var(--text);
+}
+.shop-period-icon { flex: none; }
+.shop-seg { display: inline-flex; padding: 2px; border-radius: 999px; background: var(--surface-2); }
+.shop-seg button {
+  padding: 4px 12px; border: none; border-radius: 999px; background: transparent;
+  font: inherit; font-size: 13px; font-weight: 600; color: var(--text); cursor: pointer;
+}
+.shop-seg button[aria-pressed="true"] { background: var(--surface-0); color: var(--text-h); box-shadow: var(--shadow-sm); }
+.shop-days { display: inline-flex; align-items: center; gap: 6px; }
+.shop-select {
+  padding: 4px 6px; font: inherit; font-size: 13px; color: var(--text-h);
+  background: var(--surface-0); border: 1px solid var(--border-input); border-radius: var(--radius-sm);
+}
+.shop-extras { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; cursor: pointer; }
+
+/* The slip */
+.shop-list { list-style: none; display: grid; grid-template-columns: minmax(0, 1fr); column-gap: 40px; margin: 8px 0 0; padding: 0; }
+@container (min-width: 36rem) {
+  .shop-list { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(var(--shop-rows-2), auto); grid-auto-flow: column; }
+}
+@container (min-width: 56rem) {
+  .shop-list { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(var(--shop-rows-3), auto); }
+}
+.shop-item { position: relative; border-bottom: 1px solid var(--border-light); }
+.shop-item.is-open { z-index: 30; }
+.shop-row { display: flex; align-items: center; gap: 10px; }
+.shop-check {
+  flex: none; display: grid; place-items: center; width: 20px; height: 20px; padding: 0;
+  border: 1.5px solid var(--border-input); border-radius: 50%;
+  background: var(--surface-0); color: #fff; cursor: pointer;
+  transition: border-color var(--transition-fast), background-color var(--transition-fast);
+}
+.shop-check:hover { border-color: var(--color-primary); }
+.shop-item.is-done .shop-check { background: var(--color-primary); border-color: var(--color-primary); }
+.shop-line {
+  flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 6px;
+  padding: 9px 0; border: none; background: none;
+  font: inherit; font-size: 15px; line-height: 1.3; color: var(--text-h); text-align: left; cursor: pointer;
+}
+.shop-name { min-width: 0; overflow-wrap: anywhere; }
+.shop-leader {
+  flex: 1 1 12px; min-width: 12px; align-self: baseline;
+  border-bottom: 2px dotted color-mix(in srgb, var(--text) 40%, transparent);
+  transform: translateY(-0.28em);
+}
+.shop-amount { flex: none; white-space: nowrap; font-weight: 600; font-variant-numeric: tabular-nums; }
+.shop-line:hover .shop-name, .shop-item.is-open .shop-name { color: var(--color-primary); }
+.shop-item.is-done .shop-name, .shop-item.is-done .shop-amount {
+  color: var(--text);
+  text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--text) 55%, transparent);
+}
+.shop-item.is-done .shop-leader { opacity: 0.35; }
+.shop-tag {
+  display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 999px;
+  font-size: 11px; font-weight: 600; line-height: 1.6; white-space: nowrap; vertical-align: 1px;
+  background: color-mix(in srgb, var(--color-warning) 16%, transparent);
+  color: color-mix(in srgb, var(--color-warning) 70%, var(--text-h));
+}
+
+/* Details of one line */
+.shop-details {
+  position: absolute; z-index: 30; top: calc(100% - 4px); left: 30px; right: 0;
+  padding: 12px 14px; font-size: 13.5px; color: var(--text-h);
+  background: var(--surface-0); border: 1px solid var(--border-light); border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
+}
+.shop-details-head { margin: 0 0 4px; font-size: 12px; font-weight: 600; color: var(--text); }
+.shop-sources { list-style: none; margin: 0 0 10px; padding: 0; }
+.shop-sources li { display: flex; justify-content: space-between; gap: 12px; padding: 2px 0; }
+.shop-source-amount { white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--text); }
+.shop-details-actions, .shop-rename { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 10px; border-top: 1px solid var(--border-light); }
+.shop-details-actions button {
+  display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px;
+  font: inherit; font-size: 13px; color: var(--text-h);
+  background: var(--surface-1); border: 1px solid var(--border-light); border-radius: 999px; cursor: pointer;
+}
+.shop-details-actions button:hover { border-color: var(--color-primary); }
+.shop-rename .input { flex: 1 1 160px; min-width: 0; padding: 6px 10px; }
+.shop-rename-cancel { font-size: 13px; }
+
+.shop-empty { margin: 16px 0 4px; font-size: 14px; color: var(--text); }
+
+/* Vorrat: same surface, a warm tint — what you already have at home. */
+.shop-stock {
+  margin-top: 16px; padding: 10px 12px; border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--color-warning) 9%, var(--surface-1));
+}
+.shop-stock-head {
+  display: flex; align-items: center; gap: 8px; width: 100%; padding: 2px 0;
+  border: none; background: none; font: inherit; font-size: 14px; font-weight: 600; color: var(--text-h);
+  text-align: left; cursor: pointer;
+}
+.shop-stock-head > span { flex: 1; }
+.shop-stock-chevron { transition: transform var(--transition-fast); }
+.shop-stock.is-open .shop-stock-chevron { transform: rotate(180deg); }
+.shop-stock-names { margin: 2px 0 0 24px; font-size: 13px; color: var(--text); }
+.shop-chips { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; padding: 0; }
+.shop-chip {
+  display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px 4px 8px;
+  font: inherit; font-size: 13px; color: var(--text-h);
+  background: var(--surface-0); border: 1px solid var(--border-light); border-radius: 999px; cursor: pointer;
+}
+.shop-chip:hover { border-color: var(--color-primary); color: var(--color-primary); }
+.shop-stock-hint { margin: 10px 0 0; font-size: 12px; color: var(--text); }
+
+.shop button:focus-visible, .shop-summary:focus-visible, .shop-select:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 2px;
+}
+
+@media (max-width: 640px) {
+  .shop { margin-top: 4px; padding: 14px 14px 12px; border-radius: var(--radius-md); }
+  .shop-head { align-items: flex-start; }
+  .shop-actions { width: 100%; }
+  .shop-bring { flex: 1; }
+  .shop-line { padding: 11px 0; font-size: 16px; }
+  .shop-check { width: 22px; height: 22px; }
+  .shop-extras { margin-left: 0; }
+}
+
+/* 🔍 Bildersuche im Rezeptformular (ImageSearchDialog) */
+.photo-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+.photo-note {
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: var(--text);
+  text-align: center;
+}
+.image-search-dialog {
+  width: 92%;
+  max-width: 880px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 20px 20px 0;
+}
+.image-search-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+}
+.image-search-head h3 {
+  margin: 0;
+}
+.image-search-close {
+  font-size: 24px;
+  line-height: 1;
+}
+.image-search-bar {
+  display: flex;
+  gap: 8px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border-light);
+}
+.image-search-bar .input {
+  flex: 1;
+  min-width: 0;
+}
+.image-search-results {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px 0 16px;
+}
+.image-search-hint,
+.image-search-message {
+  margin: 0 0 10px;
+  font-size: 13px;
+  color: var(--text);
+}
+.image-search-message {
+  padding: 12px;
+  border-radius: var(--radius-md);
+  background: var(--surface-1);
+}
+.image-search-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+  transition: opacity 150ms ease;
+}
+.image-search-grid.is-stale {
+  opacity: 0.45;
+}
+.image-search-placeholder {
+  aspect-ratio: 4 / 3;
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+  animation: image-search-pulse 1.2s ease-in-out infinite alternate;
+}
+@keyframes image-search-pulse {
+  from { opacity: 0.55; }
+  to { opacity: 1; }
+}
+.image-search-tile {
+  margin: 0;
+  min-width: 0;
+}
+.image-search-pick {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: var(--surface-2);
+  cursor: pointer;
+  transition: border-color 120ms ease, transform 120ms ease;
+}
+.image-search-pick:hover:not(:disabled),
+.image-search-pick:focus-visible {
+  border-color: var(--accent);
+  transform: translateY(-1px);
+}
+.image-search-pick:disabled {
+  cursor: progress;
+}
+.image-search-dialog .image-search-pick img {
+  display: block;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  object-fit: cover;
+}
+.image-search-status {
+  position: absolute;
+  inset: auto 0 0 0;
+  padding: 6px 8px;
+  font-size: 12px;
+  line-height: 1.3;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.62);
+}
+.image-search-status.is-error {
+  background: rgba(160, 30, 30, 0.85);
+}
+.image-search-tile figcaption {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--text);
+}
+.image-search-tile figcaption a,
+.image-search-tile figcaption > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: inherit;
+}
+.image-search-size {
+  flex-shrink: 0;
+  opacity: 0.75;
+}
+.image-search-more {
+  display: block;
+  margin: 14px auto 0;
+}
+.image-search-credit {
+  margin: 14px 0 0;
+  font-size: 11px;
+  color: var(--text);
+  opacity: 0.7;
+  text-align: center;
+}
+@media (max-width: 768px) {
+  .image-search-dialog {
+    padding: 16px 12px 0;
+  }
+  .image-search-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .image-search-size {
+    display: none;
   }
 }

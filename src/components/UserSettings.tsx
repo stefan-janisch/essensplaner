@@ -8,6 +8,7 @@ import { DEFAULT_NUTRITION_TARGETS } from '../types/index.js';
 import type { NutritionTargets, NutritionInfo } from '../types/index.js';
 import { NutritionCalculator } from './NutritionCalculator';
 import { CoffeeSettings } from './CoffeeChip';
+import { BrowserImportSetup } from './BrowserImportSetup';
 import { getDayEnergy, isHealthSource } from '../utils/nutritionCalculator';
 import { SORT_OPTIONS } from '../utils/mealFilters';
 import type { SortBy } from '../utils/mealFilters';
@@ -201,6 +202,8 @@ function ProfileTab({ onOpenCalculator }: { onOpenCalculator: () => void }) {
           Gilt für die Rezeptverwaltung und die Rezeptauswahl im Plan. Wird sofort gespeichert.
         </p>
       </div>
+
+      <BrowserImportSetup />
 
       <div style={{ display: 'flex', gap: '12px', alignItems: 'center', marginTop: '16px' }}>
         <button className="btn btn-primary" onClick={handleSave} disabled={saving}>

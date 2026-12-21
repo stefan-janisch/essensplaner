@@ -31,6 +31,11 @@ export const INGREDIENT_GROUPS: IngredientGroup[] = [
       'zwiebelpulver', 'oregano', 'thymian', 'rosmarin', 'majoran', 'lorbeer',
       'piment', 'anis', 'fenchelsamen', 'senf', 'safran', 'garam masala', 'sumach',
       'vanille', 'wacholder', 'bockshornklee', 'galgant', 'ingwerpulver',
+      // Whole-word forms for the shopping list's stricter match (utils/shoppingPantry.ts), which
+      // takes a member only as the same word or a compound tail — never „Zimt…“ as a prefix.
+      'muskatnuss', 'zimtstange', 'lorbeerblatt', 'pfefferkörner', 'pimentkörner', 'senfkörner',
+      'vanilleschote', 'wacholderbeeren', 'kardamomkapseln', 'sternanis', 'zimtpulver',
+      'kreuzkümmelsamen', 'senfsamen', 'cayennepfeffer', 'muskatblüte',
     ],
   },
   {

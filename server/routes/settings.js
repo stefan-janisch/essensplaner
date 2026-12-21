@@ -28,11 +28,34 @@ function sanitizeIngredientList(value) {
   return result;
 }
 
+// Calorie bank (cheat day compensation): only these option values are offered in the UI.
+const BANK_WINDOWS = new Set([14, 28]);
+const BANK_SPREADS = new Set([3, 5, 7, 14]);
+const BANK_CAPS = new Set([200, 300, 400]);
+const DEFAULT_BANK = { enabled: false, windowDays: 14, spreadDays: 7, maxPerDay: 300, resetAt: null };
+
+function sanitizeBank(value, current = DEFAULT_BANK) {
+  const v = value && typeof value === 'object' ? value : {};
+  return {
+    enabled: v.enabled !== undefined ? !!v.enabled : current.enabled,
+    windowDays: BANK_WINDOWS.has(v.windowDays) ? v.windowDays : current.windowDays,
+    spreadDays: BANK_SPREADS.has(v.spreadDays) ? v.spreadDays : current.spreadDays,
+    maxPerDay: BANK_CAPS.has(v.maxPerDay) ? v.maxPerDay : current.maxPerDay,
+    resetAt: v.resetAt === null ? null
+      : /^\d{4}-\d{2}-\d{2}$/.test(String(v.resetAt)) ? String(v.resetAt) : current.resetAt,
+  };
+}
+
+function readBank(raw) {
+  if (!raw) return { ...DEFAULT_BANK };
+  try { return sanitizeBank(JSON.parse(raw)); } catch { return { ...DEFAULT_BANK }; }
+}
+
 // Settings as the client sees them (camelCase), or null for an unknown user.
 function readSettings(userId) {
   const user = db.prepare(`SELECT default_servings, nutrition_targets, meals_per_day, nutrition_profile, use_optimal_portions,
     pantry_staples, fresh_ingredients, nutrition_log_enabled, default_recipe_sort,
-    health_enabled, health_active_factor, health_token_hash, flexible_sport_enabled FROM users WHERE id = ?`).get(userId);
+    health_enabled, health_active_factor, health_token_hash, flexible_sport_enabled, calorie_bank FROM users WHERE id = ?`).get(userId);
   if (!user) return null;
   return {
     defaultServings: user.default_servings,
@@ -49,6 +72,7 @@ function readSettings(userId) {
     healthTokenSet: !!user.health_token_hash,
     coffeeHabit: readHabit(userId),
     flexibleSportEnabled: !!user.flexible_sport_enabled,
+    calorieBank: readBank(user.calorie_bank),
   };
 }
 
@@ -61,7 +85,7 @@ router.get('/', (req, res) => {
 });
 
 router.put('/', (req, res) => {
-  const { defaultServings, nutritionTargets, mealsPerDay, nutritionProfile, useOptimalPortions, pantryStaples, freshIngredients, nutritionLogEnabled, defaultRecipeSort, healthEnabled, healthActiveFactor, coffeeHabit, today, flexibleSportEnabled } = req.body;
+  const { defaultServings, nutritionTargets, mealsPerDay, nutritionProfile, useOptimalPortions, pantryStaples, freshIngredients, nutritionLogEnabled, defaultRecipeSort, healthEnabled, healthActiveFactor, coffeeHabit, today, flexibleSportEnabled, calorieBank } = req.body;
 
   if (defaultServings != null) {
     if (defaultServings < 1) {
@@ -92,6 +116,12 @@ router.put('/', (req, res) => {
 
   if (healthEnabled !== undefined) {
     db.prepare('UPDATE users SET health_enabled = ? WHERE id = ?').run(healthEnabled ? 1 : 0, req.userId);
+  }
+
+  if (calorieBank !== undefined) {
+    const current = readBank(db.prepare('SELECT calorie_bank FROM users WHERE id = ?').get(req.userId)?.calorie_bank);
+    db.prepare('UPDATE users SET calorie_bank = ? WHERE id = ?')
+      .run(JSON.stringify(sanitizeBank(calorieBank, current)), req.userId);
   }
 
   if (flexibleSportEnabled !== undefined) {

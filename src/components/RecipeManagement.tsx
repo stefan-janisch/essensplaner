@@ -1,8 +1,12 @@
+import type { BrowserImport } from '../utils/browserImport';
+import { groupBySection } from '../utils/ingredientSections';
 import React, { useState, useMemo } from 'react';
-import ReactMarkdown from 'react-markdown';
+import { hasQuantityMarkers } from '../utils/recipeQuantities';
+import { FormattedRecipeText } from './RecipeText';
 import { api } from '../api/client.js';
 import { useMealPlan } from '../context/MealPlanContext';
 import { RecipeForm } from './RecipeForm';
+import { deleteRecipeQuestion } from '../utils/subRecipes';
 import { ModalPortal } from './Modal';
 import { RECIPE_CATEGORIES, getCategoryLabel } from '../constants/categories';
 import { TAG_GROUPS } from '../constants/tags';
@@ -20,6 +24,10 @@ import { computeNutritionScore, getScoreColor, computeProteinDensity, formatProt
 import { formatPortionWeight, portionWeightTitle } from '../utils/portionWeight';
 import { personsForDate } from '../utils/dayPersons';
 import { useIsMobile } from '../hooks/useIsMobile';
+import { useTicks } from '../hooks/useTicks';
+import { canConvertToGrams } from '../utils/ingredientGrams';
+import { IngredientGramsPopover } from './IngredientGramsPopover';
+import { engineUpgradeText, hasOlderEngine, RECIPE_ENGINE_VERSION } from '../constants/recipeEngine';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
 
@@ -165,103 +173,10 @@ export function RecipeCard({
   );
 }
 
-// Detect markdown markers that the legacy plain-text format does NOT use.
-// Numbered steps ("1.") are excluded on purpose — legacy recipes rely on them.
-function looksLikeMarkdown(text: string): boolean {
-  return /^#{1,6}\s/m.test(text)      // ATX headings (## Aufbewahrung)
-    || /\*\*[^*\n]+\*\*/.test(text)   // bold
-    || /^[-*]\s+/m.test(text);        // bullet lists
-}
-
-// Markdown rendering for recipeText, styled to match the app's look.
-function MarkdownRecipeText({ text }: { text: string }) {
-  const heading: React.CSSProperties = { fontWeight: 700, color: 'var(--text-h)', marginTop: '16px', marginBottom: '6px' };
-  return (
-    <div style={{ margin: '8px 0', fontSize: '14px', color: 'var(--text)', textAlign: 'left', lineHeight: 1.5 }}>
-      <ReactMarkdown
-        components={{
-          h1: ({ children }) => <div style={heading}>{children}</div>,
-          h2: ({ children }) => <div style={heading}>{children}</div>,
-          h3: ({ children }) => <div style={heading}>{children}</div>,
-          p: ({ children }) => <p style={{ margin: '0 0 12px' }}>{children}</p>,
-          ul: ({ children }) => <ul style={{ margin: '0 0 12px', paddingLeft: '20px' }}>{children}</ul>,
-          ol: ({ children }) => <ol style={{ margin: '0 0 12px', paddingLeft: '20px' }}>{children}</ol>,
-          li: ({ children }) => <li style={{ marginBottom: '4px' }}>{children}</li>,
-        }}
-      >
-        {text}
-      </ReactMarkdown>
-    </div>
-  );
-}
-
-// Renders recipeText: markdown when markers are present, otherwise the legacy
-// plain-text formatter (backward compatible with existing recipes).
-function FormattedRecipeText({ text }: { text: string }) {
-  return looksLikeMarkdown(text) ? <MarkdownRecipeText text={text} /> : <LegacyRecipeText text={text} />;
-}
-
-function LegacyRecipeText({ text }: { text: string }) {
-  const blocks = text.split(/\n\n+/);
-
-  // Pre-classify blocks: a short non-numbered block followed by a block with numbered lines is a heading
-  const isNumberedBlock = (b: string) => b.split('\n').some(l => /^\d+\./.test(l.trim()));
-  const blockTypes = blocks.map((block, i) => {
-    const lines = block.split('\n').filter(l => l.trim());
-    if (lines.length === 0) return 'empty' as const;
-    const isSingleShortLine = lines.length === 1 && lines[0].trim().length < 60 && !/^\d+\./.test(lines[0].trim());
-    if (isSingleShortLine && i + 1 < blocks.length && isNumberedBlock(blocks[i + 1])) return 'heading' as const;
-    return 'content' as const;
-  });
-
-  return (
-    <div style={{ margin: '8px 0', fontSize: '14px', color: 'var(--text)', textAlign: 'left' }}>
-      {blocks.map((block, bi) => {
-        const lines = block.split('\n').filter(l => l.trim());
-        if (lines.length === 0) return null;
-
-        if (blockTypes[bi] === 'heading') {
-          return (
-            <div key={bi} style={{ fontWeight: 700, color: 'var(--text-h)', marginBottom: '6px', marginTop: bi > 0 ? '16px' : 0 }}>
-              {lines[0].trim()}
-            </div>
-          );
-        }
-
-        // Check if first line within a multi-line block is a heading
-        const hasNumberedLines = lines.some(l => /^\d+\./.test(l.trim()));
-        const firstIsInlineHeading = lines.length > 1 && hasNumberedLines
-          && !(/^\d+\./.test(lines[0].trim())) && lines[0].trim().length < 60;
-
-        return (
-          <div key={bi} style={{ marginBottom: bi < blocks.length - 1 ? '12px' : 0 }}>
-            {firstIsInlineHeading && (
-              <div style={{ fontWeight: 700, color: 'var(--text-h)', marginBottom: '6px' }}>
-                {lines[0].trim()}
-              </div>
-            )}
-            {(firstIsInlineHeading ? lines.slice(1) : lines).map((line, li) => {
-              const numbered = line.trim().match(/^(\d+)\.\s+(.*)/);
-              if (numbered) {
-                return (
-                  <div key={li} style={{ display: 'flex', gap: '8px', marginBottom: '8px', lineHeight: 1.4 }}>
-                    <span style={{ minWidth: '24px', textAlign: 'right', color: 'var(--text-muted)', flexShrink: 0 }}>
-                      {numbered[1]}.
-                    </span>
-                    <span>{numbered[2]}</span>
-                  </div>
-                );
-              }
-              return <div key={li} style={{ marginBottom: '4px' }}>{line.trim()}</div>;
-            })}
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
 // Formats a (possibly fractional) servings count for display: ≤1 decimal, German comma.
+/** Above this per serving the recipe view asks whether the servings are right (whole cake saved as 1). */
+const SERVING_KCAL_CHECK = 1500;
+
 function formatServings(n: number): string {
   const rounded = Math.round(n * 10) / 10;
   return (Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1)).replace('.', ',');
@@ -299,13 +214,29 @@ function RecipeDetailContent({
   onSetRating?: (rating: number) => void;
   onImport?: () => Promise<void>;
 }) {
-  const { updateMeal, activePlan, defaultServings, updateEntryServings, state, setMealQuick } = useMealPlan();
+  const { updateMeal, activePlan, allMealsForActivePlan, defaultServings, updateEntryServings, ownRecipes, setMealQuick, setMealHidden, toggleMealStar } = useMealPlan();
   const readOnly = !!onImport;
+  // A variant saved from here (protein upgrade, AI chat) opens on top of this recipe; live from
+  // state so its nutrition appears once the background estimate is done. Lookups go through
+  // ownRecipes: a 🥢 wok hidden from the recipe views is still the user's own recipe.
+  const [openMealId, setOpenMealId] = useState<string | null>(null);
+  // 🧩 A linked recipe opens scaled to the portions this dish needs. It may be someone else's
+  // (shared plan) — then only to read.
+  const [openLinked, setOpenLinked] = useState<{ mealId: string; servings: number } | null>(null);
+  const linkedMeal = openLinked ? allMealsForActivePlan.find(m => m.id === openLinked.mealId) ?? null : null;
+  const [editMealId, setEditMealId] = useState<string | null>(null);
+  // „Auf vN umsteigen“: the edit form opens with the 🔄 re-parse already running.
+  const [editAutoReparse, setEditAutoReparse] = useState(false);
+  const openMeal = openMealId ? ownRecipes.find(m => m.id === openMealId) ?? null : null;
+  const editMeal = editMealId ? ownRecipes.find(m => m.id === editMealId) ?? null : null;
   const [makingQuick, setMakingQuick] = useState(false);
+  const [togglingHidden, setTogglingHidden] = useState(false);
   const [showMoreActions, setShowMoreActions] = useState(false);
   const isMobile = useIsMobile();
   const [showUpgrade, setShowUpgrade] = useState(false);
-  const isOwnRecipe = !readOnly && state.meals.some(m => m.id === meal.id);
+  const isOwnRecipe = !readOnly && ownRecipes.some(m => m.id === meal.id);
+  // 🥢 Read live: a recipe view may hold a stale copy of the meal once it is hidden.
+  const hiddenFromRecipes = !!(ownRecipes.find(m => m.id === meal.id) ?? meal).hiddenFromRecipes;
   const [duplicating, setDuplicating] = useState(false);
   const [editingComment, setEditingComment] = useState(false);
   const [commentText, setCommentText] = useState(meal.comment || '');
@@ -325,8 +256,16 @@ function RecipeDetailContent({
   const initialScale = baseServings / meal.defaultServings;
   const [scale, setScale] = useState(initialScale);
   const [dirty, setDirty] = useState(false);
+  // Open recipe chat with a conversation — closing the view would throw it away.
+  const [chatGuard, setChatGuard] = useState(false);
   const [editingIngredientIndex, setEditingIngredientIndex] = useState<number | null>(null);
+  const [showFloatingIngredients, setShowFloatingIngredients] = useState(false);
   const [ingredientDraft, setIngredientDraft] = useState('');
+  // ⚖️ Gram popup for a tapped amount: anchored to the tapped element; `interactive` = from the main
+  // list, which also offers „Menge ändern“ there.
+  const [gramsFor, setGramsFor] = useState<{ index: number; anchor: { current: HTMLElement }; interactive: boolean } | null>(null);
+  // Ticks go by position: other names or another order start afresh, new amounts keep them.
+  const ingredientTicks = useTicks(`ingredients|${meal.id}|${meal.ingredients.map(i => i.name).join('|')}`);
   const [servingsDraft, setServingsDraft] = useState('');
   const [editingServings, setEditingServings] = useState(false);
   const [showSavePrompt, setShowSavePrompt] = useState(false);
@@ -344,6 +283,7 @@ function RecipeDetailContent({
   };
 
   const handleClose = () => {
+    if (chatGuard && !window.confirm('Rezept schließen? Der Chat mit dem KI-Assistenten geht dabei verloren.')) return;
     if (dirty && entryId != null) setShowSavePrompt(true);
     else onClose();
   };
@@ -357,10 +297,143 @@ function RecipeDetailContent({
     }
     setEditingComment(false);
   };
+
+  // 🧩 Linked recipes on top of the ingredient list.
+  const renderLinkedRecipes = () => !!meal.subRecipes?.length && (
+    <ul className="recipe-linked-list">
+      {meal.subRecipes.map(link => {
+        const linked = allMealsForActivePlan.find(m => m.id === link.mealId);
+        const amount = link.servings * scale;
+        const label = `${formatServings(amount)} ${Math.abs(amount - 1) < 0.01 ? 'Portion' : 'Portionen'}`;
+        return (
+          <li key={link.mealId}>
+            {linked ? (
+              <button type="button" onClick={(e) => { e.stopPropagation(); setOpenLinked({ mealId: linked.id, servings: amount }); }}
+                title="Verlinktes Rezept öffnen – seine Zutaten zählen bei Einkaufsliste und Nährwerten mit">
+                🧩 <strong>{label}</strong> <span className="recipe-linked-name">{linked.name}</span> ›
+              </button>
+            ) : (
+              <span>🧩 <strong>{label}</strong> {link.name} <small>({readOnly ? 'eigenes Rezept, kommt beim Importieren mit' : 'Rezept nicht mehr vorhanden'})</small></span>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+
+  // Ingredient list, grouped by subheading („Für den Teig“); `i` stays the index in meal.ingredients.
+  // `interactive` = amounts are clickable to rescale; the floating mobile copy only shows them.
+  // Both copies tick the same ingredients off; a tap on a row must not close the floating panel.
+  const renderIngredientGroups = (interactive: boolean) => (
+    groupBySection(meal.ingredients).map((group, gi) => (
+      <div key={gi}>
+      {group.section && <div className="recipe-ingredient-section">{group.section}</div>}
+      <ul className="recipe-ingredient-list">
+        {group.items.map(({ ing, index: i }) => {
+          const scaled = ing.amount * scale;
+          const scaledMax = ing.amountMax != null ? ing.amountMax * scale : null;
+          const isTaste = ing.unit === 'NB' || ing.unit === 'Nach Belieben';
+          const editable = interactive && !isTaste && ing.amount > 0;
+          const amountLabel = `${Number(scaled.toFixed(1))}${scaledMax != null ? `-${Number(scaledMax.toFixed(1))}` : ''} ${ing.unit}`;
+          // ⚖️ Amounts not already in grams open the gram popup (in both lists); grams go straight to editing.
+          const convertible = !isTaste && ing.amount > 0 && canConvertToGrams(ing.unit);
+          const startEditing = () => { setIngredientDraft(String(Number(scaled.toFixed(1)))); setEditingIngredientIndex(i); };
+          const onAmountClick = convertible
+            ? (e: React.MouseEvent<HTMLElement>) => { e.preventDefault(); /* no tick */ setGramsFor({ index: i, anchor: { current: e.currentTarget }, interactive }); }
+            : editable
+              ? (e: React.MouseEvent<HTMLElement>) => { e.preventDefault(); /* no tick */ startEditing(); }
+              : undefined;
+          return (
+            <li key={i}>
+              <label className={`recipe-ingredient-row${ingredientTicks.ticked.has(i) ? ' is-done' : ''}`} onClick={(e) => e.stopPropagation()}>
+                <input type="checkbox" checked={ingredientTicks.ticked.has(i)} onChange={() => ingredientTicks.toggle(i)} />
+                <span>
+                  {isTaste
+                    ? <>{ing.name} <span style={{ color: 'var(--text-muted)' }}>(nach Belieben)</span></>
+                    : editable && editingIngredientIndex === i
+                      ? <>
+                          <input
+                            type="number"
+                            min="0"
+                            step="any"
+                            value={ingredientDraft}
+                            autoFocus
+                            onChange={(e) => setIngredientDraft(e.target.value)}
+                            onBlur={() => {
+                              const n = parseFloat(ingredientDraft.replace(',', '.'));
+                              if (isFinite(n) && n > 0) applyScale(n / ing.amount);
+                              setEditingIngredientIndex(null);
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+                              if (e.key === 'Escape') setEditingIngredientIndex(null);
+                            }}
+                            style={{ width: '80px', fontSize: '14px', padding: '2px 6px' }}
+                          />
+                          {' '}{ing.unit} {ing.name}
+                        </>
+                      : <>
+                          <strong
+                            onClick={onAmountClick}
+                            style={onAmountClick ? { cursor: 'pointer', borderBottom: '1px dashed var(--text-muted)' } : undefined}
+                            title={convertible
+                              ? `In Gramm umrechnen${editable ? ' · Menge ändern' : ''}`
+                              : editable ? 'Menge bearbeiten — passt alle anderen Zutaten an' : undefined}
+                          >
+                            {amountLabel}
+                          </strong> {ing.name}
+                        </>}
+                </span>
+              </label>
+            </li>
+          );
+        })}
+      </ul>
+      </div>
+      ))
+  );
+
+  // 🥢 Woks start out of the recipe views; a wok worth keeping can be listed there (and hidden again).
+  const wokVisibilityButton = isOwnRecipe && (meal.category === 'wok' || hiddenFromRecipes) ? (
+    <button
+      className="btn btn-muted"
+      disabled={togglingHidden}
+      onClick={async () => {
+        setTogglingHidden(true);
+        try { await setMealHidden(meal.id, !hiddenFromRecipes); } catch { /* stays as it was */ } finally { setTogglingHidden(false); }
+      }}
+      title={hiddenFromRecipes
+        ? 'In der Rezeptliste führen – im 🥢 Wok-Fenster bleibt er trotzdem'
+        : 'Nur noch im 🥢 Wok-Fenster und im Plan zeigen, nicht in der Rezeptliste'}
+      style={{ padding: '6px 12px', fontSize: '13px', lineHeight: '1.4' }}
+    >
+      {togglingHidden ? '…' : hiddenFromRecipes ? '📖 In Rezepte übernehmen' : '🙈 Aus Rezepten ausblenden'}
+    </button>
+  ) : null;
+
   return (
     <ModalPortal>
     <div className="modal-backdrop" onClick={handleClose}>
       <div className="modal-content" style={{ maxWidth: '700px', width: '90%' }} onClick={(e) => e.stopPropagation()}>
+        {gramsFor && meal.ingredients[gramsFor.index] && (() => {
+          const ing = meal.ingredients[gramsFor.index];
+          const lo = Number((ing.amount * scale).toFixed(1));
+          const hi = ing.amountMax != null ? Number((ing.amountMax * scale).toFixed(1)) : null;
+          return (
+            <IngredientGramsPopover
+              anchorRef={gramsFor.anchor}
+              ingredient={ing}
+              scale={scale}
+              amountLabel={`${lo}${hi != null ? `-${hi}` : ''} ${ing.unit}`}
+              onEdit={gramsFor.interactive ? () => {
+                setIngredientDraft(String(lo));
+                setEditingIngredientIndex(gramsFor.index);
+                setGramsFor(null);
+              } : undefined}
+              onClose={() => setGramsFor(null)}
+            />
+          );
+        })()}
         {showSavePrompt && (
           <div
             onClick={(e) => e.stopPropagation()}
@@ -449,7 +522,7 @@ function RecipeDetailContent({
                         💪 Protein-Upgrade
                       </button>
                     )}
-                    {isOwnRecipe && (
+                    {isOwnRecipe && meal.category !== 'wok' && (
                       <button
                         className="btn btn-muted"
                         disabled={makingQuick}
@@ -463,6 +536,7 @@ function RecipeDetailContent({
                         {makingQuick ? '…' : '→ QuickMeal'}
                       </button>
                     )}
+                    {wokVisibilityButton}
                     {onDuplicate && (
                       <button
                         className="btn btn-muted"
@@ -509,7 +583,7 @@ function RecipeDetailContent({
                   💪 Protein-Upgrade
                 </button>
               )}
-              {isOwnRecipe && (
+              {isOwnRecipe && meal.category !== 'wok' && (
                 <button
                   className="btn btn-muted"
                   disabled={makingQuick}
@@ -523,6 +597,7 @@ function RecipeDetailContent({
                   {makingQuick ? '…' : '→ QuickMeal'}
                 </button>
               )}
+              {wokVisibilityButton}
               {onDuplicate && (
                 <button
                   className="btn btn-muted"
@@ -535,7 +610,7 @@ function RecipeDetailContent({
               )}
             </>
           )}
-          {showUpgrade && <ProteinUpgradeModal meal={meal} onClose={() => setShowUpgrade(false)} />}
+          {showUpgrade && <ProteinUpgradeModal meal={meal} onClose={() => setShowUpgrade(false)} onOpenMeal={setOpenMealId} />}
           {onEdit && <button className="btn btn-accent" onClick={onEdit} style={{ padding: '6px 12px', fontSize: '13px', lineHeight: '1.4' }}>Bearbeiten</button>}
           <button className="btn-ghost" onClick={handleClose} style={{ fontSize: '24px' }}>×</button>
         </div>
@@ -711,70 +786,71 @@ function RecipeDetailContent({
           ) : null}
         </div>
 
-        <div className="recipe-detail-grid" style={{ display: meal.recipeText ? 'grid' : 'block', gridTemplateColumns: meal.recipeText ? '1fr 2fr' : '1fr', gap: '20px' }}>
-          <div style={{ textAlign: 'left' }}>
+        <div className={`recipe-detail-grid${meal.recipeText ? ' has-steps' : ''}`} style={{ display: meal.recipeText ? 'grid' : 'block', gridTemplateColumns: meal.recipeText ? '1fr 2fr' : '1fr', gap: '20px' }}>
+          <div className="recipe-detail-ingredients">
             <strong style={{ fontSize: '14px', color: 'var(--text-h)' }}>Zutaten</strong>
-            <ul style={{ margin: '8px 0', paddingLeft: '18px', fontSize: '14px', color: 'var(--text)', textAlign: 'left' }}>
-              {meal.ingredients.map((ing, i) => {
-                const scaled = ing.amount * scale;
-                const scaledMax = ing.amountMax != null ? ing.amountMax * scale : null;
-                const isTaste = ing.unit === 'NB' || ing.unit === 'Nach Belieben';
-                const editable = !isTaste && ing.amount > 0;
-                return (
-                  <li key={i}>
-                    {isTaste
-                      ? <>{ing.name} <span style={{ color: 'var(--text-muted)' }}>(nach Belieben)</span></>
-                      : editingIngredientIndex === i
-                        ? <>
-                            <input
-                              type="number"
-                              min="0"
-                              step="any"
-                              value={ingredientDraft}
-                              autoFocus
-                              onChange={(e) => setIngredientDraft(e.target.value)}
-                              onBlur={() => {
-                                const n = parseFloat(ingredientDraft.replace(',', '.'));
-                                if (isFinite(n) && n > 0) applyScale(n / ing.amount);
-                                setEditingIngredientIndex(null);
-                              }}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
-                                if (e.key === 'Escape') setEditingIngredientIndex(null);
-                              }}
-                              style={{ width: '80px', fontSize: '14px', padding: '2px 6px' }}
-                            />
-                            {' '}{ing.unit} {ing.name}
-                          </>
-                        : <>
-                            <strong
-                              onClick={editable ? () => { setIngredientDraft(String(Number(scaled.toFixed(1)))); setEditingIngredientIndex(i); } : undefined}
-                              style={editable ? { cursor: 'pointer', borderBottom: '1px dashed var(--text-muted)' } : undefined}
-                              title={editable ? 'Menge bearbeiten — passt alle anderen Zutaten an' : undefined}
-                            >
-                              {Number(scaled.toFixed(1))}{scaledMax != null ? `-${Number(scaledMax.toFixed(1))}` : ''} {ing.unit}
-                            </strong> {ing.name}
-                          </>}
-                  </li>
-                );
-              })}
-            </ul>
+            {renderLinkedRecipes()}
+            {renderIngredientGroups(true)}
           </div>
           {meal.recipeText && (
-            <div style={{ textAlign: 'left' }}>
+            <div className="recipe-detail-steps">
+              {/* Phone (one column): the list above scrolls away — this pill stays at the top while cooking. */}
+              <div className="recipe-floating-ingredients">
+                <button
+                  type="button"
+                  className="recipe-floating-ingredients-toggle"
+                  aria-expanded={showFloatingIngredients}
+                  onClick={() => setShowFloatingIngredients(v => !v)}
+                >
+                  🧾 Zutaten {showFloatingIngredients ? '▴' : '▾'}
+                </button>
+                {showFloatingIngredients && (
+                  <div className="recipe-floating-ingredients-panel" onClick={() => setShowFloatingIngredients(false)}>
+                    {renderLinkedRecipes()}
+                    {renderIngredientGroups(false)}
+                  </div>
+                )}
+              </div>
               <strong style={{ fontSize: '14px', color: 'var(--text-h)' }}>Zubereitung</strong>
-              <FormattedRecipeText text={meal.recipeText} />
+              {Math.abs(scale - 1) > 0.01 && (
+                <div className="recipe-scale-hint">
+                  {hasQuantityMarkers(meal.recipeText)
+                    ? `Mengen im Text sind auf ${formatServings(displayServings)} Portionen umgerechnet. Gefäße und Garzeiten gelten für ${formatServings(meal.defaultServings)}.`
+                    : `Mengen im Text gelten für ${formatServings(meal.defaultServings)} Portionen.`}
+                </div>
+              )}
+              <FormattedRecipeText text={meal.recipeText} scale={scale} ingredients={meal.ingredients} recipe={meal} />
             </div>
           )}
         </div>
 
+        {isOwnRecipe && hasOlderEngine(meal) && (
+          <div className="recipe-engine-upgrade">
+            <span title="Version der Rezept-Engine (Prompts, Regeln, Modell), mit der das Rezept erstellt wurde">
+              Verarbeitet mit Engine v{meal.engineVersion} – die aktuelle (v{RECIPE_ENGINE_VERSION}) {engineUpgradeText(meal.engineVersion ?? 1)}.
+            </span>
+            <button type="button" className="btn btn-muted btn-sm" onClick={() => { setEditAutoReparse(true); setEditMealId(meal.id); }}>
+              🔄 Auf v{RECIPE_ENGINE_VERSION} umsteigen
+            </button>
+          </div>
+        )}
+
+        {/* A cake, a jar of jam or a tray of Lebkuchen saved as „1 Portion“: per-serving values for the whole batch. */}
+        {isOwnRecipe && (meal.nutritionPerServing?.kcal ?? 0) > SERVING_KCAL_CHECK && (
+          <div className="recipe-engine-upgrade is-check">
+            <span>
+              Eine Portion hätte laut Schätzung rund {Math.round(meal.nutritionPerServing!.kcal / 10) * 10} kcal – stimmt die Portionenzahl ({formatServings(meal.defaultServings)})?
+              {' '}Bei Kuchen, Gebäck oder Marmelade besser Stücke oder übliche Portionen eintragen.
+            </span>
+            <button type="button" className="btn btn-muted btn-sm" onClick={() => { setEditAutoReparse(false); setEditMealId(meal.id); }}>
+              Portionen ändern
+            </button>
+          </div>
+        )}
+
         <NutritionTable
           meal={meal}
           date={entryDate}
-          onTagsUpdated={(tags) => {
-            const { id: _, ...rest } = meal;
-            updateMeal(meal.id, { ...rest, tags });
-          }}
           onApplyRecommendation={(M) => {
             const planPersons = entryDate
               ? personsForDate(activePlan, entryDate, defaultServings)
@@ -783,19 +859,49 @@ function RecipeDetailContent({
           }}
         />
 
-        <RecipeChat meal={meal} />
+        <RecipeChat meal={meal} canEdit={isOwnRecipe} onOpenMeal={setOpenMealId} onGuardChange={setChatGuard} />
       </div>
     </div>
+    {openMeal && (
+      <RecipeDetailModal
+        meal={openMeal}
+        onClose={() => setOpenMealId(null)}
+        onEdit={() => setEditMealId(openMeal.id)}
+        onToggleStar={() => toggleMealStar(openMeal.id)}
+        onSetRating={(r) => {
+          // eslint-disable-next-line @typescript-eslint/no-unused-vars
+          const { id: _, ...rest } = openMeal;
+          updateMeal(openMeal.id, { ...rest, rating: r || undefined });
+        }}
+      />
+    )}
+    {openLinked && linkedMeal && (
+      <RecipeDetailModal
+        key={linkedMeal.id}
+        meal={linkedMeal}
+        servings={openLinked.servings}
+        onClose={() => setOpenLinked(null)}
+        onEdit={ownRecipes.some(m => m.id === linkedMeal.id) ? () => setEditMealId(linkedMeal.id) : undefined}
+      />
+    )}
+    {editMeal && (
+      <EditRecipeModal
+        meal={editMeal}
+        autoReparse={editAutoReparse && editMeal.id === meal.id}
+        onClose={() => { setEditMealId(null); setEditAutoReparse(false); }}
+      />
+    )}
     </ModalPortal>
   );
 }
 
-export function EditRecipeModal({ meal, onClose }: { meal: Meal; onClose: () => void }) {
+/** `autoReparse`: start 🔄 „Mit aktueller Engine neu parsen“ right away (recipe view → „Auf vN umsteigen“). */
+export function EditRecipeModal({ meal, onClose, autoReparse = false }: { meal: Meal; onClose: () => void; autoReparse?: boolean }) {
   const { state, updateMeal, uploadMealPhoto, deleteMealPhoto, downloadMealPhotoFromUrl } = useMealPlan();
   const allUserTags = useMemo(() => state.meals.flatMap(m => m.tags || []), [state.meals]);
 
   const handleSave = async (data: RecipeFormData) => {
-    await updateMeal(meal.id, data.meal);
+    await updateMeal(meal.id, data.meal, data.revision);
     if (data.deletePhoto) {
       await deleteMealPhoto(meal.id);
     } else if (data.photoFile) {
@@ -826,6 +932,7 @@ export function EditRecipeModal({ meal, onClose }: { meal: Meal; onClose: () => 
             onCancel={onClose}
             submitLabel="Speichern"
             showUrlParsing={true}
+            autoReparse={autoReparse}
           />
         </div>
       </div>
@@ -834,13 +941,22 @@ export function EditRecipeModal({ meal, onClose }: { meal: Meal; onClose: () => 
   );
 }
 
-export function CreateRecipeModal({ onClose }: { onClose: () => void }) {
+export function CreateRecipeModal({ onClose, defaultCategory, onCreated, initialImport }: {
+  onClose: () => void;
+  /** Page data from the 🔖 browser import (opens in the 📝 Text import, see utils/browserImport). */
+  initialImport?: BrowserImport;
+  /** Preset category, e.g. 'wok_sauce' from the wok builder (imports then count wok portions). */
+  defaultCategory?: string;
+  /** Called with the saved recipe right after it was created (before the photo upload). */
+  onCreated?: (meal: Meal) => void;
+}) {
   const { state, addMeal, uploadMealPhoto, downloadMealPhotoFromUrl } = useMealPlan();
   const allUserTags = useMemo(() => state.meals.flatMap(m => m.tags || []), [state.meals]);
 
   const handleCreate = async (data: RecipeFormData) => {
-    const newMeal = await addMeal(data.meal);
+    const newMeal = await addMeal(data.meal, data.revision);
     if (newMeal) {
+      onCreated?.(newMeal);
       if (data.photoFile) {
         await uploadMealPhoto(newMeal.id, data.photoFile);
       } else if (data.remotePhotoUrl) {
@@ -855,15 +971,17 @@ export function CreateRecipeModal({ onClose }: { onClose: () => void }) {
     <div className="modal-backdrop">
       <div className="modal-content" style={{ maxWidth: '900px', width: '90%' }} onClick={(e) => e.stopPropagation()}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
-          <h3 style={{ margin: 0 }}>Neues Rezept</h3>
+          <h3 style={{ margin: 0 }}>{defaultCategory === 'wok_sauce' ? 'Neue Woksauce' : 'Neues Rezept'}</h3>
           <button type="button" className="btn-ghost" onClick={onClose} style={{ fontSize: '24px' }}>×</button>
         </div>
         <RecipeForm
+          defaultCategory={defaultCategory}
           allUserTags={allUserTags}
           onSubmit={handleCreate}
           onCancel={onClose}
           submitLabel="Erstellen"
           showUrlParsing={true}
+          initialImport={initialImport}
         />
       </div>
     </div>
@@ -871,7 +989,7 @@ export function CreateRecipeModal({ onClose }: { onClose: () => void }) {
   );
 }
 
-function buildExportData(meals: Meal[]): string {
+function buildExportData(meals: Meal[], allMeals: Meal[]): string {
   const exportObj = {
     version: 1,
     exportedAt: new Date().toISOString(),
@@ -890,6 +1008,8 @@ function buildExportData(meals: Meal[]): string {
       photoUrl: m.photoUrl ? `${API_URL}${m.photoUrl}` : undefined,
       shoppingIngredients: m.shoppingIngredients,
       nutritionPerServing: m.nutritionPerServing,
+      // By name: the import finds the linked recipe in the file or in the list.
+      subRecipes: m.subRecipes?.map(l => ({ name: allMeals.find(x => x.id === l.mealId)?.name ?? l.name, servings: l.servings })),
     })),
   };
   return JSON.stringify(exportObj, null, 2);
@@ -1077,7 +1197,7 @@ export function SlotPickerModal({ meal, onClose }: { meal: Meal; onClose: () => 
 }
 
 export const RecipeManagement: React.FC = () => {
-  const { state, toggleMealStar, deleteMeal, updateMeal, importMeals, duplicateMeal, defaultRecipeSort } = useMealPlan();
+  const { state, ownRecipes, toggleMealStar, deleteMeal, updateMeal, importMeals, duplicateMeal, defaultRecipeSort } = useMealPlan();
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
   const [tagFilter, setTagFilter] = useState<string[]>([]);
@@ -1109,7 +1229,7 @@ export const RecipeManagement: React.FC = () => {
 
   const filteredMeals = useMemo(() =>
     filterMeals(state.meals, { starFilter, categoryFilter, tagFilter, maxPrepTime, maxTotalTime, searchQuery, ratingFilter, ratingComparator, minProtein }),
-    [state.meals, starFilter, categoryFilter, tagFilter, searchQuery, maxPrepTime, maxTotalTime, ratingFilter, ratingComparator]
+    [state.meals, starFilter, categoryFilter, tagFilter, searchQuery, maxPrepTime, maxTotalTime, ratingFilter, ratingComparator, minProtein]
   );
 
   const sortedMeals = useMemo(() =>
@@ -1118,13 +1238,13 @@ export const RecipeManagement: React.FC = () => {
   );
 
   const handleDelete = (meal: Meal) => {
-    if (confirm(`Rezept "${meal.name}" wirklich löschen?`)) {
+    if (confirm(deleteRecipeQuestion(meal, ownRecipes))) {
       deleteMeal(meal.id);
     }
   };
 
   const handleSetRating = async (mealId: string, rating: number) => {
-    const meal = state.meals.find(m => m.id === mealId);
+    const meal = ownRecipes.find(m => m.id === mealId);
     if (!meal) return;
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     const { id: _, ...mealWithoutId } = meal;
@@ -1147,14 +1267,14 @@ export const RecipeManagement: React.FC = () => {
     const mealsToExport = state.meals.filter(m => selectedIds.has(m.id));
     if (mealsToExport.length === 0) return;
     const date = new Date().toISOString().slice(0, 10);
-    downloadFile(buildExportData(mealsToExport), `rezepte-export-${date}.essensplaner`);
+    downloadFile(buildExportData(mealsToExport, ownRecipes), `rezepte-export-${date}.essensplaner`);
     setSelectedIds(new Set());
   };
 
   const handleExportAll = () => {
     if (state.meals.length === 0) return;
     const date = new Date().toISOString().slice(0, 10);
-    downloadFile(buildExportData(state.meals), `rezepte-alle-${date}.essensplaner`);
+    downloadFile(buildExportData(state.meals, ownRecipes), `rezepte-alle-${date}.essensplaner`);
   };
 
   const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1186,7 +1306,7 @@ export const RecipeManagement: React.FC = () => {
   };
 
   // Keep viewingMeal in sync with state
-  const currentViewingMeal = viewingMeal ? state.meals.find(m => m.id === viewingMeal.id) || viewingMeal : null;
+  const currentViewingMeal = viewingMeal ? ownRecipes.find(m => m.id === viewingMeal.id) || viewingMeal : null;
 
   return (
     <div className="recipe-management-container" style={{ padding: '24px 32px', width: '85%', margin: '0 auto' }}>

@@ -88,7 +88,7 @@ export const DEFAULT_NUTRITION_PROFILE: NutritionProfile = {
 };
 
 /** Flexible sport mode: a training logged for one day in the plan. */
-export type TrainingType = 'cardio' | 'strength' | 'sport' | 'mobility';
+export type TrainingType = 'cardio' | 'strength' | 'walk' | 'sport' | 'mobility';
 export type Training = {
   id: number;
   date: string;
@@ -129,6 +129,12 @@ export type Ingredient = {
   amount: number;
   amountMax?: number;
   unit: string;
+  /**
+   * Subheading of the recipe view („Für den Teig“, „Espresso-Gel-Schicht“) — consecutive
+   * ingredients with the same section form one group. Recipe ingredients only; shopping
+   * ingredients are one flat list and never carry it.
+   */
+  section?: string;
 }
 
 export type Meal = {
@@ -158,6 +164,113 @@ export type Meal = {
   isQuick?: boolean;
   /** ☕ Drink template (a QuickMeal) for the per-day coffee counter — not in the QuickMeal picker. */
   isDrink?: boolean;
+  /**
+   * 🥢 Not listed in the recipe views (woks start hidden; „In Rezepte übernehmen“ lists them).
+   * Everything else stays: plan entries, shopping list, scores, the 🥢 Wok window.
+   */
+  hiddenFromRecipes?: boolean;
+  /** 🥢 What a wok was built from (sauce, base, ingredients) — for the history and „Abwandeln“. */
+  wokCombo?: WokCombo;
+  /**
+   * Recipe engine (prompts + rules + model, server/recipeStyle.js) that built the recipe or last
+   * re-parsed it. Older ones get „Auf vN umsteigen“ in the recipe view. Undefined: no engine
+   * (QuickMeals, woks) or unknown.
+   */
+  engineVersion?: number;
+  /** 🧩 Other recipes this one contains (utils/subRecipes.ts); shopping list and nutrition include them. */
+  subRecipes?: SubRecipe[];
+  createdAt?: string;
+}
+
+/** Link to a recipe that goes into another one: `servings` of it per `defaultServings` of the dish. */
+export type SubRecipe = {
+  mealId: string;
+  /** Snapshot of the name, shown when the linked recipe no longer exists. */
+  name: string;
+  servings: number;
+};
+
+/** Where a saved recipe version came from (server/mealRevisions.js REVISION_SOURCES). */
+export type RevisionSource =
+  | 'baseline' | 'manual' | 'edit' | 'import-url' | 'import-text' | 'import-photo' | 'ai-generate'
+  | 'reparse' | 'chat' | 'protein-upgrade' | 'variant' | 'wok' | 'restyle' | 'markers' | 'reorder' | 'normalize' | 'upgrade' | 'other';
+
+/** What an import or re-parse put into the recipe form, before the user changed it further. */
+export type EngineSnapshot = {
+  source: RevisionSource;
+  name: string;
+  ingredients: Ingredient[];
+  defaultServings: number;
+  recipeText: string;
+};
+
+/** Sent with a save so the history knows the origin (`copyOf`: a variant inherits that history). */
+export type MealRevisionInput = { source?: RevisionSource; engine?: EngineSnapshot; copyOf?: string };
+
+/** One entry of GET /api/meals/:id/revisions. */
+export type MealRevisionInfo = {
+  id: number;
+  source: RevisionSource;
+  byUser: boolean;
+  createdAt: string;
+  engineVersion: number | null;
+  engineLabel: string | null;
+  summary: string[];
+};
+
+/** 🥢 Rice/noodle bases of the wok builder; labels and default grams in constants/wok.ts. */
+export type WokBaseKey = 'basmati' | 'jasmin' | 'vollkornreis' | 'udon' | 'reisnudeln' | 'glasnudeln' | 'mie' | 'soba';
+
+/** 🥢 The selection a wok was built from, stored with the wok (a normal recipe, category 'wok'). */
+export type WokCombo = {
+  /** Recipe id of the wok sauce at build time (may be deleted later). */
+  sauceId: string | null;
+  /** Snapshot of the sauce name. */
+  sauceName: string | null;
+  /** Sauce portions per wok portion (0.25–3; the builder offers 0.75 / 1 / 1.25). */
+  sauceFactor: number;
+  /** null = ohne Beilage. Grams per portion — raw/dry unless the label says vorgegart. */
+  base: { key: WokBaseKey; label: string; grams: number } | null;
+  /** Ingredient chips as entered, e.g. "Hähnchenbrust 150 g", "Brokkoli". */
+  ingredients: string[];
+  /** Optional free text, e.g. "scharf, mit Ei". */
+  wish: string | null;
+};
+
+/** 🥢 A computed wok for ONE portion (POST /api/wok/generate). */
+export type WokResult = {
+  name: string;
+  /** Recipe ingredients: the scaled sauce, the base and the AI's items. */
+  ingredients: Ingredient[];
+  /** Same for the shopping list (the sauce's shopping ingredients, garlic cloves as bulbs …). */
+  shoppingIngredients: Ingredient[];
+  /** The AI's own items without sauce and base — sent back as `previous` with corrections. */
+  items: Ingredient[];
+  /** Markdown steps: order and frying times. */
+  recipeText: string;
+  /** One line per component: "- Bestandteil (Menge): ca. X kcal, Y g Protein". */
+  breakdown: string;
+  prepTime: number | null;
+  totalTime: number | null;
+  nutritionPerServing: NutritionInfo & Partial<MicroNutrients>;
+  tags: string[];
+  /** Normalized echo of the request (sauce name and base label filled in). */
+  combo: WokCombo;
+};
+
+/** 🥢 Payload of POST /api/meals/wok: a computed wok saved as a (hidden) recipe for one portion. */
+export type WokSaveData = {
+  name: string;
+  ingredients: Ingredient[];
+  shoppingIngredients: Ingredient[];
+  recipeText: string;
+  /** Appended to the recipe text as „Nährwerte pro Portion“. */
+  breakdown?: string;
+  prepTime?: number;
+  totalTime?: number;
+  nutritionPerServing: NutritionInfo & Partial<MicroNutrients>;
+  tags?: string[];
+  wokCombo: WokCombo;
 }
 
 /** Payload for creating/updating a quick meal. */
@@ -252,6 +365,8 @@ export type MealPlan = {
   slotNotes?: SlotNote[];
   dayPersons?: DayPersons[];
   excludedIngredients?: string[];
+  /** 🥫 Lines the Vorratskammer covers that are bought this time anyway (lowercased names). */
+  pantryBuys?: string[];
   courses?: MenuCourse[];
   createdAt?: string;
   isOwner?: boolean;

@@ -3,7 +3,7 @@ import { format, parseISO } from 'date-fns';
 import { de } from 'date-fns/locale';
 import { useMealPlan } from '../context/MealPlanContext';
 import { getDayEnergy } from '../utils/nutritionCalculator';
-import { TRAINING_INTENSITIES, TRAINING_TYPES, trainingIcon, trainingKcal, trainingLabel, trainingsForDate } from '../utils/sportModel';
+import { TRAINING_INTENSITIES, TRAINING_TYPES, intensityLabel, trainingIcon, trainingKcal, trainingLabel, trainingsForDate } from '../utils/sportModel';
 import type { TrainingIntensity, TrainingType } from '../types/index.js';
 import { DayPopover } from './DayPopover';
 
@@ -79,7 +79,7 @@ export function TrainingChip({ date }: { date: string }) {
               {dayTrainings.map(t => (
                 <li key={t.id} className="coffee-row">
                   <span className="coffee-row-text">
-                    <span className="coffee-row-name">{trainingIcon(t.type)} {trainingLabel(t)}</span>
+                    <span className="coffee-row-name training-row-name">{trainingIcon(t.type)} {trainingLabel(t)}</span>
                     <span className="coffee-row-meta">≈ {trainingKcal(t, weight)} kcal</span>
                   </span>
                   <button type="button" className="btn-ghost training-delete" onClick={() => deleteTraining(t.id)}
@@ -105,7 +105,7 @@ export function TrainingChip({ date }: { date: string }) {
               {TRAINING_INTENSITIES.map(i => (
                 <button key={i.key} type="button" role="radio" aria-checked={intensity === i.key}
                   className={intensity === i.key ? 'is-active' : ''} onClick={() => setIntensity(i.key)}>
-                  {i.label}
+                  {intensityLabel(type, i.key)}
                 </button>
               ))}
             </div>

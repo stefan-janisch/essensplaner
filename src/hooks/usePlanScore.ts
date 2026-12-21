@@ -8,13 +8,14 @@ import type { MealPlan } from '../types/index.js';
 
 /** Everything the day/plan score needs from the user's settings, shared by all score displays. */
 export function useScoringInputs(plan: MealPlan | null | undefined) {
-  const { state, quickMeals, nutritionProfile, defaultServings, targetsForDate: targetsFor } = useMealPlan();
+  const { ownRecipes, quickMeals, nutritionProfile, defaultServings, targetsForDate: targetsFor } = useMealPlan();
 
   const microRefs = useMemo(() => getScoredMicroReference(nutritionProfile), [nutritionProfile]);
-  // Own meals win over shared copies of the same id.
+  // Own meals win over shared copies of the same id. ownRecipes, not state.meals: woks hidden
+  // from the recipe views still count in the plan.
   const mealsById = useMemo(
-    () => mealsMap([...(plan?.sharedMeals ?? []), ...state.meals, ...quickMeals]),
-    [plan?.sharedMeals, state.meals, quickMeals],
+    () => mealsMap([...(plan?.sharedMeals ?? []), ...ownRecipes, ...quickMeals]),
+    [plan?.sharedMeals, ownRecipes, quickMeals],
   );
   const persons = plan?.defaultServings ?? defaultServings;
   // Per-day person count (guests, eating alone); falls back to the plan's, then the user's.
