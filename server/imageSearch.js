@@ -4,9 +4,14 @@
  * the thumbnails (Bing's image CDN, allowed by the CSP like every https image); the picked image is
  * downloaded here through safeFetch, normalised with sharp and handed back to the form, which then
  * uploads it like a photo from the user's device when the recipe is saved.
+ *
+ * DuckDuckGo throttles i.js per IP after a burst of searches (HTTP 403 for a while). Then the
+ * fallback runs: its plain HTML web search for "<Gericht> Rezept" and the recipe photo of each
+ * result page (JSON-LD, else og:image — the same readers as the recipe import).
  */
 import sharp from 'sharp';
 import { safeFetch, imageExtensionFromBytes } from './utils/security.js';
+import { decodeHtmlBody, decodeHtmlEntities, extractJsonLdRecipe, metaImageUrl, pickJsonLdImage } from './recipeImport.js';
 
 const DDG = 'https://duckduckgo.com';
 const BROWSER_UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36';
@@ -68,30 +73,108 @@ export function parseDdgImages(data, limit = 100) {
   return results;
 }
 
+const SEARCH_HEADERS = { 'User-Agent': BROWSER_UA, 'Accept-Language': 'de-AT,de;q=0.9,en;q=0.6' };
+
+/** DuckDuckGo image search (token page + i.js). Throws when it does not answer as expected. */
+export async function ddgImageSearch(query, { fetchImpl = fetch, timeoutMs = 8000 } = {}) {
+  const signal = AbortSignal.timeout(timeoutMs);
+  const q = encodeURIComponent(query);
+  const page = await fetchImpl(`${DDG}/?q=${q}&iax=images&ia=images`, { headers: SEARCH_HEADERS, signal });
+  const vqd = page.ok ? extractVqd(await page.text()) : null;
+  if (!vqd) throw new Error(`DuckDuckGo: kein Such-Token (HTTP ${page.status})`);
+
+  const res = await fetchImpl(`${DDG}/i.js?l=de-de&o=json&q=${q}&vqd=${encodeURIComponent(vqd)}&f=,,,,,&p=1`, {
+    headers: { ...SEARCH_HEADERS, Accept: 'application/json', Referer: `${DDG}/` },
+    signal,
+  });
+  if (!res.ok) throw new Error(`DuckDuckGo-Bildersuche: HTTP ${res.status}`);
+  return parseDdgImages(await res.json());
+}
+
+/**
+ * Result pages of DuckDuckGo's HTML web search → [{ url, title }]: the target behind each
+ * "//duckduckgo.com/l/?uddg=…" link, ads (y.js) and non-pages (PDF) left out, no duplicates.
+ */
+export function parseDdgWebResults(html, limit = 15) {
+  const seen = new Set();
+  const results = [];
+  for (const [, href, inner] of String(html || '').matchAll(/<a\b[^>]*class="result__a"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g)) {
+    let target = decodeHtmlEntities(href);
+    try {
+      const link = new URL(target, 'https://duckduckgo.com');
+      if (link.hostname.endsWith('duckduckgo.com')) target = link.searchParams.get('uddg') || '';
+    } catch {
+      continue;
+    }
+    const url = webUrl(target);
+    if (!url || seen.has(url) || /\.pdf(?:$|[?#])/i.test(url)) continue;
+    seen.add(url);
+    results.push({ url, title: decodeHtmlEntities(inner.replace(/<[^>]+>/g, '')).replace(/\s+/g, ' ').trim().slice(0, 200) });
+    if (results.length >= limit) break;
+  }
+  return results;
+}
+
+/** The recipe photo of a page: JSON-LD Recipe image, else og:image/twitter:image (https only), or null. */
+export async function pagePhoto(pageUrl) {
+  const res = await safeFetch(pageUrl, {
+    timeoutMs: 6000,
+    maxBytes: 3 * 1024 * 1024,
+    headers: { ...SEARCH_HEADERS, Accept: 'text/html,application/xhtml+xml' },
+  });
+  if (!res.ok) return null;
+  const html = decodeHtmlBody(res.body, res.headers['content-type']);
+  const jsonLd = extractJsonLdRecipe(html);
+  const image = (jsonLd && pickJsonLdImage(jsonLd.recipe.image, jsonLd.nodes, res.url)) || metaImageUrl(html, res.url);
+  return httpsUrl(image);
+}
+
+/** Fallback: web search for the dish's recipe pages, then their photos (pages fetched in parallel). */
+export async function recipePagePhotos(query, { fetchImpl = fetch, photoOf = pagePhoto, timeoutMs = 8000 } = {}) {
+  const term = /\brezept/i.test(query) ? query : `${query} Rezept`;
+  const res = await fetchImpl(`https://html.duckduckgo.com/html/?q=${encodeURIComponent(term)}&kl=at-de`, {
+    headers: { ...SEARCH_HEADERS, Accept: 'text/html' },
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  if (!res.ok) throw new Error(`DuckDuckGo-Websuche: HTTP ${res.status}`);
+  const pages = parseDdgWebResults(await res.text());
+  if (pages.length === 0) throw new Error('DuckDuckGo-Websuche: keine Treffer lesbar');
+  const photos = await Promise.allSettled(pages.map(page => photoOf(page.url)));
+  const seen = new Set();
+  const results = [];
+  pages.forEach((page, i) => {
+    const image = photos[i].status === 'fulfilled' ? photos[i].value : null;
+    if (!image || seen.has(image)) return;
+    seen.add(image);
+    results.push({
+      image, thumbnail: image, width: null, height: null, title: page.title, pageUrl: page.url,
+      site: new URL(page.url).hostname.replace(/^www\./, ''),
+    });
+  });
+  return results;
+}
+
 // Same query again within 10 min (dialog reopened, "Suchen" pressed twice) → no new request.
 const CACHE_MS = 10 * 60 * 1000;
 const CACHE_MAX = 200;
 const cache = new Map();
 
-/** Image results for a query (cached 10 min). Throws when DuckDuckGo does not answer as expected. */
-export async function searchImages(query, { fetchImpl = fetch, timeoutMs = 8000 } = {}) {
+/**
+ * Image results for a query (cached 10 min): DuckDuckGo images, or — when they are throttled or
+ * empty — the photos of recipe pages from its web search. Throws only when both fail.
+ */
+export async function searchImages(query, { fetchImpl = fetch, photoOf = pagePhoto } = {}) {
   const key = query.toLowerCase();
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < CACHE_MS) return hit.results;
 
-  const signal = AbortSignal.timeout(timeoutMs);
-  const headers = { 'User-Agent': BROWSER_UA, 'Accept-Language': 'de-AT,de;q=0.9,en;q=0.6' };
-  const q = encodeURIComponent(query);
-  const page = await fetchImpl(`${DDG}/?q=${q}&iax=images&ia=images`, { headers, signal });
-  const vqd = page.ok ? extractVqd(await page.text()) : null;
-  if (!vqd) throw new Error(`DuckDuckGo: kein Such-Token (HTTP ${page.status})`);
-
-  const res = await fetchImpl(`${DDG}/i.js?l=de-de&o=json&q=${q}&vqd=${encodeURIComponent(vqd)}&f=,,,,,&p=1`, {
-    headers: { ...headers, Accept: 'application/json', Referer: `${DDG}/` },
-    signal,
-  });
-  if (!res.ok) throw new Error(`DuckDuckGo: HTTP ${res.status}`);
-  const results = parseDdgImages(await res.json());
+  let results;
+  try {
+    results = await ddgImageSearch(query, { fetchImpl });
+  } catch (err) {
+    console.warn(`Image search: ${err.message} → recipe page photos`);
+  }
+  if (!results?.length) results = await recipePagePhotos(query, { fetchImpl, photoOf });
 
   if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value);
   cache.set(key, { at: Date.now(), results });
@@ -115,7 +198,9 @@ export function toRecipeJpeg(buffer) {
  */
 export async function fetchPickedImage({ image, thumbnail, pageUrl }) {
   const referer = webUrl(pageUrl);
-  const candidates = [[webUrl(image), 'original'], [httpsUrl(thumbnail), 'thumbnail']].filter(([url]) => url);
+  const original = webUrl(image);
+  const preview = httpsUrl(thumbnail);
+  const candidates = [[original, 'original'], [preview !== original ? preview : null, 'thumbnail']].filter(([url]) => url);
   for (const [url, source] of candidates) {
     try {
       const res = await safeFetch(url, {

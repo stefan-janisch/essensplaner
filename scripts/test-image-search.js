@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 /**
  * Offline checks for the 🔍 Bildersuche: query cleanup (server + the form's start term), the
- * DuckDuckGo token and result parsing, the search flow with a fake fetch (incl. cache), the JPEG
- * normalisation with sharp and that the picked-image download refuses internal addresses.
+ * DuckDuckGo token and result parsing, the search flow with a fake fetch (incl. cache and the
+ * fallback to recipe page photos when the image search is throttled), the JPEG normalisation with
+ * sharp and that the picked-image download refuses internal addresses.
  * Usage: node scripts/test-image-search.js
  */
 import { execFileSync } from 'child_process';
@@ -12,7 +13,8 @@ import { fileURLToPath, pathToFileURL } from 'url';
 import assert from 'assert/strict';
 import sharp from 'sharp';
 import {
-  normalizeImageQuery, extractVqd, parseDdgImages, searchImages, toRecipeJpeg, fetchPickedImage, httpsUrl, webUrl,
+  normalizeImageQuery, extractVqd, parseDdgImages, parseDdgWebResults, recipePagePhotos, searchImages, toRecipeJpeg,
+  fetchPickedImage, httpsUrl, webUrl,
 } from '../server/imageSearch.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -88,9 +90,53 @@ await check('searchImages: token page, then i.js; second call from the cache', a
   assert.equal(calls.length, 2, 'served from the cache');
 });
 
-await check('searchImages: no token → error', async () => {
+const ddgWebHtml = `
+  <div class="result results_links web-result"><a rel="nofollow" class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fwww.gutekueche.at%2Feintropf%2Drezept%2D1&amp;rut=abc">Eintropf &amp; Suppe - <b>GuteKueche</b>.at</a></div>
+  <div class="result result--ad"><a rel="nofollow" class="result__a" href="https://duckduckgo.com/y.js?ad_domain=shop.example&amp;u3=x">Anzeige</a></div>
+  <div class="result"><a rel="nofollow" class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fwww.gutekueche.at%2Feintropf%2Drezept%2D1&amp;rut=dup">Doppelt</a></div>
+  <div class="result"><a rel="nofollow" class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.org%2Fkochbuch.pdf&amp;rut=x">PDF</a></div>
+  <div class="result"><a rel="nofollow" class="result__a" href="https://www.ichkoche.at/eintropf">Eintropf – ichkoche</a></div>`;
+
+await check('parseDdgWebResults: target pages, no ads/duplicates/PDFs', () => {
+  assert.deepEqual(parseDdgWebResults(ddgWebHtml), [
+    { url: 'https://www.gutekueche.at/eintropf-rezept-1', title: 'Eintropf & Suppe - GuteKueche.at' },
+    { url: 'https://www.ichkoche.at/eintropf', title: 'Eintropf – ichkoche' },
+  ]);
+  assert.deepEqual(parseDdgWebResults('<html>captcha</html>'), []);
+});
+
+await check('recipePagePhotos: "Rezept" appended once, one photo per page, failures skipped', async () => {
+  const urls = [];
+  const fakeFetch = async (url) => { urls.push(url); return new Response(ddgWebHtml); };
+  const photoOf = async (page) => {
+    if (page.includes('ichkoche')) throw new Error('timeout');
+    return 'https://img.example/eintropf.jpg';
+  };
+  const results = await recipePagePhotos('Eintropf', { fetchImpl: fakeFetch, photoOf });
+  assert.match(urls[0], /^https:\/\/html\.duckduckgo\.com\/html\/\?q=Eintropf%20Rezept&/);
+  assert.deepEqual(results, [{
+    image: 'https://img.example/eintropf.jpg', thumbnail: 'https://img.example/eintropf.jpg', width: null, height: null,
+    title: 'Eintropf & Suppe - GuteKueche.at', pageUrl: 'https://www.gutekueche.at/eintropf-rezept-1', site: 'gutekueche.at',
+  }]);
+  await recipePagePhotos('Eintropf Rezept', { fetchImpl: fakeFetch, photoOf });
+  assert.match(urls[1], /q=Eintropf%20Rezept&/);
+});
+
+await check('searchImages: image search throttled → recipe page photos', async () => {
+  const fakeFetch = async (url) => {
+    if (url.startsWith('https://duckduckgo.com/?')) return new Response('vqd="4-111222333444"');
+    if (url.startsWith('https://duckduckgo.com/i.js?')) return new Response('blocked', { status: 403 });
+    if (url.startsWith('https://html.duckduckgo.com/')) return new Response(ddgWebHtml);
+    throw new Error(`unexpected ${url}`);
+  };
+  const results = await searchImages('Gedrosseltes Gericht', { fetchImpl: fakeFetch, photoOf: async () => 'https://img.example/x.jpg' });
+  assert.equal(results.length, 1);
+  assert.equal(results[0].site, 'gutekueche.at');
+});
+
+await check('searchImages: both searches fail → error', async () => {
   const fakeFetch = async () => new Response('blocked', { status: 403 });
-  await assert.rejects(searchImages('Kein Token Gericht', { fetchImpl: fakeFetch }), /Such-Token/);
+  await assert.rejects(searchImages('Gesperrtes Gericht', { fetchImpl: fakeFetch }), /Websuche: HTTP 403/);
 });
 
 await check('toRecipeJpeg: PNG with alpha → JPEG ≤ 1600 px', async () => {

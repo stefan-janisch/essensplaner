@@ -161,7 +161,7 @@ export function ImageSearchDialog({ initialQuery, onPick, onClose }: ImageSearch
                 )}
               </>
             )}
-            <p className="image-search-credit">Über die DuckDuckGo-Bildersuche · Bildrechte bei den jeweiligen Seiten</p>
+            <p className="image-search-credit">Gefunden über DuckDuckGo · Bildrechte bei den jeweiligen Seiten</p>
           </div>
         </div>
       </div>
