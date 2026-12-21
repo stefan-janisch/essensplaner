@@ -27,6 +27,7 @@ import { useIsMobile } from '../hooks/useIsMobile';
 import { useTicks } from '../hooks/useTicks';
 import type { Ticks } from '../hooks/useTicks';
 import { RotateCcw } from 'lucide-react';
+import { useWakeLock } from '../hooks/useWakeLock';
 import { formatMinutes, formatRecipeTime } from '../utils/displayFormat';
 import { canConvertToGrams } from '../utils/ingredientGrams';
 import { IngredientGramsPopover } from './IngredientGramsPopover';
@@ -237,6 +238,7 @@ function RecipeDetailContent({
 }) {
   const { updateMeal, activePlan, allMealsForActivePlan, defaultServings, updateEntryServings, ownRecipes, setMealQuick, setMealHidden, toggleMealStar } = useMealPlan();
   const readOnly = !!onImport;
+  useWakeLock(); // the screen stays on while cooking
   // A variant saved from here (protein upgrade, AI chat) opens on top of this recipe; live from
   // state so its nutrition appears once the background estimate is done. Lookups go through
   // ownRecipes: a 🥢 wok hidden from the recipe views is still the user's own recipe.
