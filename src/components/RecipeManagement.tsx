@@ -25,6 +25,8 @@ import { formatPortionWeight, portionWeightTitle } from '../utils/portionWeight'
 import { personsForDate } from '../utils/dayPersons';
 import { useIsMobile } from '../hooks/useIsMobile';
 import { useTicks } from '../hooks/useTicks';
+import type { Ticks } from '../hooks/useTicks';
+import { RotateCcw } from 'lucide-react';
 import { canConvertToGrams } from '../utils/ingredientGrams';
 import { IngredientGramsPopover } from './IngredientGramsPopover';
 import { engineUpgradeText, hasOlderEngine, RECIPE_ENGINE_VERSION } from '../constants/recipeEngine';
@@ -182,6 +184,24 @@ function formatServings(n: number): string {
   return (Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1)).replace('.', ',');
 }
 
+/** Next to a list heading once something is ticked off — ticks now stay for the whole plan. */
+function TicksReset({ ticks, what }: { ticks: Ticks; what: string }) {
+  const count = ticks.ticked.size;
+  if (!count) return null;
+  return (
+    <button
+      type="button"
+      className="recipe-ticks-reset"
+      title={`Alle abgehakten ${what} wieder freigeben`}
+      onClick={() => {
+        if (window.confirm(`${count === 1 ? 'Das Häkchen' : `Alle ${count} Häkchen`} bei den ${what} entfernen?`)) ticks.clear();
+      }}
+    >
+      <RotateCcw size={12} aria-hidden="true" /> Zurücksetzen
+    </button>
+  );
+}
+
 type RecipeDetailModalProps = React.ComponentProps<typeof RecipeDetailContent>;
 
 /** Recipe detail view; QuickMeals (eaten without recipe) open their own dialog instead. */
@@ -264,8 +284,12 @@ function RecipeDetailContent({
   // ⚖️ Gram popup for a tapped amount: anchored to the tapped element; `interactive` = from the main
   // list, which also offers „Menge ändern“ there.
   const [gramsFor, setGramsFor] = useState<{ index: number; anchor: { current: HTMLElement }; interactive: boolean } | null>(null);
-  // Ticks go by position: other names or another order start afresh, new amounts keep them.
-  const ingredientTicks = useTicks(`ingredients|${meal.id}|${meal.ingredients.map(i => i.name).join('|')}`);
+  // Ticks belong to the active plan (per user, kept on the server); a shared recipe page keeps
+  // them per session. They go by position: other names or another order start afresh, new amounts
+  // keep them; for the steps any change of the text does.
+  const tickPlanId = readOnly ? null : activePlan?.id ?? null;
+  const ingredientTicks = useTicks('ingredients', meal.id, meal.ingredients.map(i => i.name).join('|'), tickPlanId);
+  const stepTicks = useTicks('steps', meal.id, meal.recipeText ?? '', tickPlanId);
   const [servingsDraft, setServingsDraft] = useState('');
   const [editingServings, setEditingServings] = useState(false);
   const [showSavePrompt, setShowSavePrompt] = useState(false);
@@ -788,7 +812,10 @@ function RecipeDetailContent({
 
         <div className={`recipe-detail-grid${meal.recipeText ? ' has-steps' : ''}`} style={{ display: meal.recipeText ? 'grid' : 'block', gridTemplateColumns: meal.recipeText ? '1fr 2fr' : '1fr', gap: '20px' }}>
           <div className="recipe-detail-ingredients">
-            <strong style={{ fontSize: '14px', color: 'var(--text-h)' }}>Zutaten</strong>
+            <div className="recipe-list-head">
+              <strong style={{ fontSize: '14px', color: 'var(--text-h)' }}>Zutaten</strong>
+              <TicksReset ticks={ingredientTicks} what="Zutaten" />
+            </div>
             {renderLinkedRecipes()}
             {renderIngredientGroups(true)}
           </div>
@@ -811,7 +838,10 @@ function RecipeDetailContent({
                   </div>
                 )}
               </div>
-              <strong style={{ fontSize: '14px', color: 'var(--text-h)' }}>Zubereitung</strong>
+              <div className="recipe-list-head">
+                <strong style={{ fontSize: '14px', color: 'var(--text-h)' }}>Zubereitung</strong>
+                <TicksReset ticks={stepTicks} what="Schritte" />
+              </div>
               {Math.abs(scale - 1) > 0.01 && (
                 <div className="recipe-scale-hint">
                   {hasQuantityMarkers(meal.recipeText)
@@ -819,7 +849,7 @@ function RecipeDetailContent({
                     : `Mengen im Text gelten für ${formatServings(meal.defaultServings)} Portionen.`}
                 </div>
               )}
-              <FormattedRecipeText text={meal.recipeText} scale={scale} ingredients={meal.ingredients} recipe={meal} />
+              <FormattedRecipeText text={meal.recipeText} scale={scale} ingredients={meal.ingredients} recipe={meal} ticks={stepTicks} />
             </div>
           )}
         </div>

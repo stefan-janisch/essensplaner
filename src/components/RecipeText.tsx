@@ -9,6 +9,7 @@ import { createIngredientFinder, ingredientAmount, splitInline } from '../utils/
 import type { IngredientFinder, InlinePart } from '../utils/recipeInline';
 import { normalizeCallouts } from '../utils/recipeCallouts';
 import { useTicks } from '../hooks/useTicks';
+import type { Ticks } from '../hooks/useTicks';
 import { formatCountdown, setDockOpen, startTimer, stopTimer, useTimerSeconds } from '../utils/kitchenTimers';
 
 /**
@@ -25,6 +26,8 @@ interface RecipeTextProps {
   ingredients?: Ingredient[];
   /** Names the timers and keeps the ticked steps while the dialog is closed. */
   recipe?: { id: string; name: string };
+  /** Ticked steps from the caller (the recipe view keeps them per plan); else per session. */
+  ticks?: Ticks;
 }
 
 interface TextContext {
@@ -291,11 +294,12 @@ function LegacyText({ text, scale, finder }: { text: string; scale: number; find
 
 const NO_INGREDIENTS: Ingredient[] = [];
 
-export function FormattedRecipeText({ text, scale = 1, ingredients = NO_INGREDIENTS, recipe }: RecipeTextProps) {
+export function FormattedRecipeText({ text, scale = 1, ingredients = NO_INGREDIENTS, recipe, ticks }: RecipeTextProps) {
   const finder = useMemo(() => createIngredientFinder(ingredients), [ingredients]);
   const recipeId = recipe?.id ?? '';
   const recipeName = recipe?.name ?? 'Rezept';
-  const { ticked: done, toggle } = useTicks(`steps|${recipeId}|${text.length}`);
+  const sessionTicks = useTicks('steps', recipeId, text);
+  const { ticked: done, toggle } = ticks ?? sessionTicks;
   const Text = looksLikeMarkdown(text) ? MarkdownText : LegacyText;
   return (
     <RecipeTextContext.Provider value={{ ingredients, scale, recipeId, recipeName, done, toggleDone: toggle }}>

@@ -226,6 +226,21 @@ CREATE TABLE IF NOT EXISTS shopping_pantry_buys (
 );
 CREATE INDEX IF NOT EXISTS idx_pantry_buys_plan ON shopping_pantry_buys(plan_id);
 
+-- Ticked-off ingredients/steps of a recipe in the recipe view, per user within a plan. `items` =
+-- JSON array of positions; `signature` = the client's hash of the list's content (other names or
+-- another text start without ticks). Gone with the plan, the meal or the user.
+CREATE TABLE IF NOT EXISTS recipe_ticks (
+  plan_id INTEGER NOT NULL REFERENCES meal_plans(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  meal_id TEXT NOT NULL REFERENCES meals(id) ON DELETE CASCADE,
+  list TEXT NOT NULL CHECK(list IN ('ingredients', 'steps')),
+  signature TEXT NOT NULL,
+  items TEXT NOT NULL DEFAULT '[]',
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (plan_id, user_id, meal_id, list)
+);
+CREATE INDEX IF NOT EXISTS idx_recipe_ticks_meal ON recipe_ticks(meal_id);
+
 CREATE TABLE IF NOT EXISTS ingredient_conversions (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   ingredient_name TEXT NOT NULL,

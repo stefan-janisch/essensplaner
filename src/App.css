@@ -3195,6 +3195,15 @@ label {
   overflow-y: auto;
 }
 .recipe-detail-steps { text-align: left; }
+/* List heading (Zutaten, Zubereitung) with „Zurücksetzen“ for the ticks on the right. */
+.recipe-list-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 24px; }
+.recipe-ticks-reset {
+  display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 6px;
+  border: 0; border-radius: var(--radius-sm); background: none;
+  font: inherit; font-size: 12px; color: var(--text); cursor: pointer;
+}
+.recipe-ticks-reset:hover { color: var(--text-h); background: var(--surface-2); }
+.recipe-ticks-reset:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 1px; }
 .recipe-scale-hint { margin: 6px 0 0; font-size: 13px; color: var(--text); }
 /* {…} quantities of the recipe text, scaled with the servings (src/utils/recipeQuantities.ts) */
 .recipe-qty { background: color-mix(in srgb, var(--accent) 16%, transparent); color: inherit; font-weight: 600; border-radius: 4px; padding: 0 2px; }
@@ -3203,6 +3212,8 @@ label {
   /* One column: a sticky list would cover the steps — a pill at the top of the steps opens it instead. */
   .recipe-detail-grid.has-steps .recipe-detail-ingredients { position: static; max-height: none; overflow: visible; }
   .recipe-floating-ingredients { display: block; position: sticky; top: 0; height: 0; z-index: 5; }
+  /* The pill sits on the right of this heading: „Zurücksetzen“ goes next to the title instead. */
+  .recipe-detail-steps .recipe-list-head { justify-content: flex-start; }
   .recipe-floating-ingredients-toggle {
     position: absolute; right: 0; top: 4px;
     padding: 6px 12px; font-size: 13px; line-height: 1.3;

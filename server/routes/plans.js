@@ -540,6 +540,59 @@ for (const { path, table, field } of PLAN_NAME_LISTS) {
   });
 }
 
+// --- Recipe view: ticked-off ingredients and steps (per user within the plan) ---
+
+const TICK_LISTS = ['ingredients', 'steps'];
+const MAX_TICK_ITEMS = 500;
+
+router.get('/:planId/ticks/:mealId', (req, res) => {
+  const plan = getPlanForUser(req.params.planId, req.userId);
+  if (!plan) return res.status(404).json({ error: 'Plan nicht gefunden' });
+  if (!isPlanMemberMeal(plan, req.params.mealId)) return res.status(404).json({ error: 'Rezept nicht gefunden' });
+
+  const rows = db.prepare(
+    'SELECT list, signature, items FROM recipe_ticks WHERE plan_id = ? AND user_id = ? AND meal_id = ?'
+  ).all(plan.id, req.userId, req.params.mealId);
+  const ticks = {};
+  for (const row of rows) {
+    try {
+      ticks[row.list] = { signature: row.signature, items: JSON.parse(row.items) };
+    } catch { /* broken row: no ticks */ }
+  }
+  res.json({ ticks });
+});
+
+router.put('/:planId/ticks/:mealId', (req, res) => {
+  const plan = getPlanForUser(req.params.planId, req.userId);
+  if (!plan) return res.status(404).json({ error: 'Plan nicht gefunden' });
+  if (!isPlanMemberMeal(plan, req.params.mealId)) return res.status(404).json({ error: 'Rezept nicht gefunden' });
+
+  const { list, signature, items } = req.body ?? {};
+  const valid = TICK_LISTS.includes(list)
+    && typeof signature === 'string' && signature.length > 0 && signature.length <= 64
+    && Array.isArray(items) && items.length <= MAX_TICK_ITEMS
+    && items.every(i => Number.isInteger(i) && i >= 0 && i < 10_000);
+  if (!valid) return res.status(400).json({ error: 'Ungültige Häkchen' });
+
+  try {
+    if (!items.length) {
+      db.prepare('DELETE FROM recipe_ticks WHERE plan_id = ? AND user_id = ? AND meal_id = ? AND list = ?')
+        .run(plan.id, req.userId, req.params.mealId, list);
+    } else {
+      db.prepare(`
+        INSERT INTO recipe_ticks (plan_id, user_id, meal_id, list, signature, items, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, datetime('now'))
+        ON CONFLICT(plan_id, user_id, meal_id, list)
+        DO UPDATE SET signature = excluded.signature, items = excluded.items, updated_at = excluded.updated_at
+      `).run(plan.id, req.userId, req.params.mealId, list, signature, JSON.stringify([...new Set(items)].sort((a, b) => a - b)));
+    }
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('Save ticks error:', err);
+    res.status(500).json({ error: 'Häkchen konnten nicht gespeichert werden' });
+  }
+});
+
 // --- Extras (free-form items) ---
 
 // Add extra item
