@@ -28,6 +28,19 @@
   --color-muted: #6b7445;
   --color-muted-hover: #5a623a;
 
+  /* Button fills: white text on them reaches ≥ 4.5:1 in light and dark. The colours above are for
+     text, borders and marks — too light to carry white text. */
+  --fill-primary: #4e7d39;
+  --fill-primary-hover: #3f6b2d;
+  --fill-accent: #66760a;
+  --fill-accent-hover: #5a6704;
+  --fill-muted: #6b7445;
+  --fill-muted-hover: #5a623a;
+  --fill-danger: #a63d40;
+  --fill-danger-hover: #8c3133;
+  --fill-warning: #8a6608;
+  --fill-warning-hover: #745506;
+
   /* Surfaces */
   --surface-0: #ffffff;
   --surface-1: #f7f6f2;
@@ -108,6 +121,9 @@
     --score-text-red: #ff8787;
     --color-muted: #8f9870;
     --color-muted-hover: #a5ad88;
+
+    --fill-danger: #b04a4d;
+    --fill-danger-hover: #963c3f;
 
     --placeholder-from: #446535;
     --placeholder-via: #36502c;

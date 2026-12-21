@@ -51,7 +51,7 @@ export function SharedMealView({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh', background: 'var(--bg)' }}>
-      <div style={{ background: 'var(--accent)', padding: '10px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+      <div style={{ background: 'var(--fill-accent)', padding: '10px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <span style={{ color: 'white', fontWeight: 700, fontSize: '16px' }}>Essensplaner</span>
         <a href="/" style={{ color: 'rgba(255,255,255,.85)', fontSize: '13px', textDecoration: 'none' }}>
           {isAuthenticated ? 'Zur App →' : 'Anmelden →'}

@@ -96,44 +96,44 @@ label {
 }
 
 .btn-primary {
-  background-color: var(--color-primary);
+  background-color: var(--fill-primary);
   color: white;
 }
 .btn-primary:hover:not(:disabled) {
-  background-color: var(--color-primary-hover);
+  background-color: var(--fill-primary-hover);
   box-shadow: var(--shadow-sm);
 }
 
 .btn-danger {
-  background-color: var(--color-danger);
+  background-color: var(--fill-danger);
   color: white;
 }
 .btn-danger:hover:not(:disabled) {
-  background-color: var(--color-danger-hover);
+  background-color: var(--fill-danger-hover);
 }
 
 .btn-warning {
-  background-color: var(--color-warning);
+  background-color: var(--fill-warning);
   color: white;
 }
 .btn-warning:hover:not(:disabled) {
-  background-color: var(--color-warning-hover);
+  background-color: var(--fill-warning-hover);
 }
 
 .btn-muted {
-  background-color: var(--color-muted);
+  background-color: var(--fill-muted);
   color: white;
 }
 .btn-muted:hover:not(:disabled) {
-  background-color: var(--color-muted-hover);
+  background-color: var(--fill-muted-hover);
 }
 
 .btn-accent {
-  background-color: var(--accent);
+  background-color: var(--fill-accent);
   color: white;
 }
 .btn-accent:hover:not(:disabled) {
-  opacity: 0.85;
+  background-color: var(--fill-accent-hover);
 }
 
 .btn-ghost {
@@ -306,13 +306,13 @@ label {
   background: var(--accent-bg);
 }
 .pill-active {
-  background: var(--accent);
+  background: var(--fill-accent);
   color: white;
-  border-color: var(--accent);
+  border-color: var(--fill-accent);
 }
 .pill-active:hover {
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--fill-accent);
+  border-color: var(--fill-accent);
 }
 
 /* === APP HEADER === */
@@ -788,7 +788,7 @@ label {
   position: absolute;
   top: 4px;
   right: 4px;
-  background: var(--accent);
+  background: var(--fill-accent);
   color: #fff;
   border: none;
   border-radius: 10px;
@@ -1021,7 +1021,7 @@ label {
 }
 .recipe-chat-bubble-user {
   align-self: flex-end;
-  background: var(--accent);
+  background: var(--fill-accent);
   color: #fff;
   border-bottom-right-radius: 4px;
 }
@@ -2993,7 +2993,7 @@ label {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--color-primary);
+  background: var(--fill-primary);
   color: #fff;
   font-size: 14px;
   font-weight: 700;
@@ -3473,7 +3473,7 @@ label {
   padding: 10px 16px;
   border: none;
   border-radius: 999px;
-  background: var(--accent, #2b8a3e);
+  background: var(--fill-accent);
   color: #fff;
   font-size: 14px;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
@@ -4066,7 +4066,7 @@ label {
   height: 22px;
   margin-right: 8px;
   border-radius: 50%;
-  background: var(--color-primary);
+  background: var(--fill-primary);
   color: #fff;
   font-size: 12px;
   font-weight: 700;
@@ -4679,7 +4679,7 @@ label {
   transition: border-color var(--transition-fast), background-color var(--transition-fast);
 }
 .shop-check:hover { border-color: var(--color-primary); }
-.shop-item.is-done .shop-check { background: var(--color-primary); border-color: var(--color-primary); }
+.shop-item.is-done .shop-check { background: var(--fill-primary); border-color: var(--fill-primary); }
 .shop-line {
   flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 6px;
   padding: 9px 0; border: none; background: none;

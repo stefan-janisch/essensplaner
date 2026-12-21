@@ -398,7 +398,7 @@ function AuthenticatedAppInner() {
         </div>
       )}
       {importResult === 'done' && (
-        <div style={{ padding: '12px 32px', background: 'var(--accent)', color: '#fff', textAlign: 'center', fontSize: '14px' }}>
+        <div style={{ padding: '12px 32px', background: 'var(--fill-accent)', color: '#fff', textAlign: 'center', fontSize: '14px' }}>
           Rezept wurde importiert und ist jetzt in deinen Rezepten verfügbar.
         </div>
       )}
@@ -492,12 +492,12 @@ function AppGate() {
     return (
       <>
         {hasPendingImport && (
-          <div style={{ background: 'var(--accent)', color: '#fff', textAlign: 'center', padding: '12px', fontSize: '14px' }}>
+          <div style={{ background: 'var(--fill-accent)', color: '#fff', textAlign: 'center', padding: '12px', fontSize: '14px' }}>
             Melde dich an oder registriere dich, um das geteilte Rezept in deinen Essensplaner zu importieren.
           </div>
         )}
         {hasPendingBrowserImport && (
-          <div style={{ background: 'var(--accent)', color: '#fff', textAlign: 'center', padding: '12px', fontSize: '14px' }}>
+          <div style={{ background: 'var(--fill-accent)', color: '#fff', textAlign: 'center', padding: '12px', fontSize: '14px' }}>
             Melde dich an, um das Rezept aus dem Browser zu übernehmen.
           </div>
         )}
