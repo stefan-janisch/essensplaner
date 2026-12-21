@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { format, parseISO } from 'date-fns';
 import { de } from 'date-fns/locale';
+import { Coffee } from 'lucide-react';
 import { useMealPlan } from '../context/MealPlanContext';
 import type { CoffeeHabitItem, Meal, MealPlanEntry } from '../types/index.js';
 import { ModalPortal } from './Modal';
@@ -80,10 +81,11 @@ export function CoffeeChip({ date }: { date: string }) {
         className={`day-persons-badge day-coffee-badge${total > 0 ? ' is-set' : ''}`}
         onClick={e => { e.stopPropagation(); setOpen(o => !o); }}
         title={total > 0 ? `${total} ${total === 1 ? 'Kaffee' : 'Kaffees'} · ${kcal} kcal – klicken zum Ändern` : 'Kaffee eintragen'}
+        aria-label={total > 0 ? `${total} Kaffee an diesem Tag` : 'Kaffee eintragen'}
         aria-haspopup="dialog"
         aria-expanded={open}
       >
-        ☕{total > 0 ? ` ${total}` : ''}
+        <Coffee size={13} aria-hidden />{total > 0 ? ` ${total}` : ''}
       </button>
 
       {open && (

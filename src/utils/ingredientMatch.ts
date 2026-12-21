@@ -87,3 +87,18 @@ export function computeMissingIngredients(
   }
   return result;
 }
+
+/**
+ * „Passt zum Plan“: which shopping ingredients of each meal are not on the plan's shopping list
+ * yet. `have` = the recipes already planned.
+ */
+export function computeAdditionalIngredients(meals: Meal[], have: Meal[], allMeals: Meal[]): Map<string, MissingInfo> {
+  const byId = mealLookup(allMeals);
+  const key = (name: string) => name.toLowerCase().trim();
+  const planned = new Set(have.flatMap(m => shoppingIngredientsWithLinked(m, byId)).map(i => key(i.name)));
+  return new Map(meals.map(meal => {
+    const meaningful = shoppingIngredientsWithLinked(meal, byId).filter(i => i.unit !== 'NB' && i.unit !== 'Nach Belieben');
+    const missing = meaningful.filter(i => !planned.has(key(i.name))).map(i => i.name);
+    return [meal.id, { missing, missingCount: missing.length, total: meaningful.length }];
+  }));
+}

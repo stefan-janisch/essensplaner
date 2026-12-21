@@ -6,6 +6,7 @@ import { NUTRITION_KEYS, NUTRITION_LABELS } from '../utils/nutritionColors';
 import type { CanteenKey } from '../utils/canteens';
 import type { Ingredient, Meal, MicroNutrients, NutritionInfo } from '../types/index.js';
 import { CanteenMenus } from './CanteenMenus';
+import { HeartButton } from './HeartButton';
 import { ModalPortal } from './Modal';
 
 type Nutrition = NutritionInfo & Partial<MicroNutrients>;
@@ -319,14 +320,7 @@ export function QuickMealDialog({ meal, onClose }: { meal: Meal; onClose: () => 
           <div className="quick-meal-header">
             <h3>{meal.name}</h3>
             <div className="quick-meal-header-actions">
-              {current && (
-                <button className={`btn-ghost quick-meal-star ${current.starred ? 'is-starred' : ''}`}
-                  onClick={() => toggleMealStar(current.id)}
-                  aria-pressed={!!current.starred}
-                  title={current.starred ? 'Aus den Favoriten entfernen' : 'Zu den QuickMeal-Favoriten'}>
-                  {current.starred ? '★' : '☆'}
-                </button>
-              )}
+              {current && <HeartButton active={!!current.starred} name={current.name} onToggle={() => toggleMealStar(current.id)} />}
               <button className="btn-ghost" onClick={onClose} style={{ fontSize: '16px' }} aria-label="Schließen">{'✗'}</button>
             </div>
           </div>

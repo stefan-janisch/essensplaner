@@ -6,6 +6,9 @@ import { calculateOptimalMultiplier, getPerMealTargets } from '../utils/nutritio
 import { recipesUsing } from '../utils/subRecipes';
 import { shoppingNameKey } from '../utils/shoppingListAggregator';
 import { personsForDate } from '../utils/dayPersons';
+import { currentPlan } from '../utils/planDates';
+import { deferWithUndo } from '../utils/deferredDelete';
+import { showToast } from '../utils/toasts';
 import { DEFAULT_SORT_BY } from '../utils/mealFilters';
 import type { SortBy } from '../utils/mealFilters';
 import { buildActivityModel } from '../utils/activityModel';
@@ -127,6 +130,8 @@ interface MealPlanContextType {
   /** Fields left out stay as they are. Sending `ingredients` drops the nutrition and re-estimates it. */
   updateMeal: (mealId: string, updatedMeal: Partial<Omit<Meal, 'id'>>, revision?: MealRevisionInput) => Promise<void>;
   deleteMeal: (mealId: string) => Promise<void>;
+  /** Without a question first: the recipe disappears at once, a toast offers „Rückgängig“. */
+  deleteMealWithUndo: (mealId: string) => void;
   toggleMealStar: (mealId: string) => void;
   /** (Re-)estimate nutrition + portion weight of a recipe; updates state. Throws on failure. */
   estimateNutrition: (mealId: string, force?: boolean) => Promise<void>;
@@ -239,11 +244,11 @@ export const MealPlanProvider: React.FC<{ children: ReactNode }> = ({ children }
         if (settings.calorieBank) setCalorieBankSettingsLocal(settings.calorieBank);
 
         // Check URL hash for a specific plan ID
-        const hashMatch = window.location.hash.match(/^#(?:planer|menuplan)\/(\d+)/);
+        const hashMatch = window.location.hash.match(/^#(?:planer|menuplan|einkauf)\/(\d+)/);
         const hashPlanId = hashMatch ? parseInt(hashMatch[1]) : null;
         const initialPlanId = (hashPlanId && plans.some(p => p.id === hashPlanId))
           ? hashPlanId
-          : (plans.length > 0 ? plans[0].id : null);
+          : (currentPlan(plans, format(new Date(), 'yyyy-MM-dd')) ?? plans[0])?.id ?? null;
 
         setQuickMeals(meals.filter(m => m.isQuick).sort((a, b) => (b.id > a.id ? 1 : -1)));
         setState({
@@ -853,8 +858,8 @@ export const MealPlanProvider: React.FC<{ children: ReactNode }> = ({ children }
       // Re-estimate nutrition if ingredients changed
       if (hadIngredientChange && updatedMeal.ingredients && updatedMeal.ingredients.length > 0) {
         estimateNutritionInBackground(mealId, true);
-        // 🧩 Recipes this one is linked in count its ingredients too (ratings and comments also
-        // come with the ingredient list, hence the comparison).
+        // 🧩 Recipes this one is linked in count its ingredients too (the form always
+        // sends the ingredient list, hence the comparison).
         const before = prev.find(m => m.id === mealId);
         if (before && (JSON.stringify(before.ingredients) !== JSON.stringify(updatedMeal.ingredients)
           || (updatedMeal.defaultServings ?? before.defaultServings) !== before.defaultServings)) {
@@ -866,19 +871,59 @@ export const MealPlanProvider: React.FC<{ children: ReactNode }> = ({ children }
     }
   }, [state.meals, estimateNutritionInBackground]);
 
-  const deleteMeal = useCallback(async (mealId: string) => {
-    await api.delete(`/api/meals/${mealId}`);
+  // The DB cascades deletes, so the plan entries of the meal go with it.
+  const dropMealFromState = useCallback((mealId: string) => {
     setQuickMeals(prev => prev.filter(m => m.id !== mealId));
     setState(prev => ({
       ...prev,
       meals: prev.meals.filter(m => m.id !== mealId),
-      // DB cascades deletes, so remove entries referencing this meal
       plans: prev.plans.map(p => ({
         ...p,
         entries: (p.entries || []).filter(e => e.mealId !== mealId),
       })),
     }));
   }, []);
+
+  const deleteMeal = useCallback(async (mealId: string) => {
+    await api.delete(`/api/meals/${mealId}`);
+    dropMealFromState(mealId);
+  }, [dropMealFromState]);
+
+  const deleteMealWithUndo = useCallback((mealId: string) => {
+    const meal = state.meals.find(m => m.id === mealId);
+    if (!meal) return;
+    const entries = new Map(state.plans.map(p => [p.id, (p.entries || []).filter(e => e.mealId === mealId)]));
+    const planned = [...entries.values()].some(list => list.length > 0);
+    const users = recipesUsing(mealId, state.meals).map(m => `„${m.name}“`);
+
+    const restore = () => setState(prev => ({
+      ...prev,
+      meals: prev.meals.some(m => m.id === mealId) ? prev.meals : [...prev.meals, meal],
+      plans: prev.plans.map(p => {
+        const known = new Set((p.entries || []).map(e => e.id));
+        const back = (entries.get(p.id) ?? []).filter(e => !known.has(e.id));
+        return back.length > 0 ? { ...p, entries: [...(p.entries || []), ...back] } : p;
+      }),
+    }));
+
+    dropMealFromState(mealId);
+    deferWithUndo({
+      text: `„${meal.name}“ gelöscht`,
+      detail: users.length > 0
+        ? `War in ${users.join(', ')} verlinkt – dort fehlen jetzt seine Zutaten.`
+        : planned ? 'Auch aus deinen Plänen genommen.' : undefined,
+      commit: () => {
+        api.delete(`/api/meals/${mealId}`, { keepalive: true })
+          // A plan loaded in the meantime still brought the entries along.
+          .then(() => dropMealFromState(mealId))
+          .catch(() => {
+            restore();
+            showToast({ text: `„${meal.name}“ konnte nicht gelöscht werden.` });
+          });
+      },
+      undo: restore,
+    });
+  }, [state.meals, state.plans, dropMealFromState]);
 
   const toggleMealStar = useCallback((mealId: string) => {
     const flip = (meals: Meal[]) => meals.map(m => m.id === mealId ? { ...m, starred: !m.starred } : m);
@@ -1412,6 +1457,7 @@ export const MealPlanProvider: React.FC<{ children: ReactNode }> = ({ children }
         duplicateMeal,
         updateMeal,
         deleteMeal,
+        deleteMealWithUndo,
         toggleMealStar,
         estimateNutrition,
         estimatingMealIds,

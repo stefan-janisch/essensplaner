@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { api } from '../api/client.js';
 import type { Meal } from '../types/index.js';
-import { RecipeDetailModal } from './RecipeManagement.js';
+import { RecipeDetailModal } from './RecipeDetail.js';
 
 export function SharedMealView({
   token,

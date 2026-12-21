@@ -8,7 +8,7 @@ import { calculateOptimalMultiplier, getPerMealTargets, NUTRITION_LABELS } from 
 import { formatMinutes } from '../utils/displayFormat';
 import type { Ingredient, Meal, NutritionInfo, WokBaseKey, WokResult } from '../types/index.js';
 import { IngredientChipInput } from './IngredientChipInput';
-import { CreateRecipeModal } from './RecipeManagement';
+import { CreateRecipeModal } from './RecipeFormModals';
 import { FormattedRecipeText } from './RecipeText';
 
 /** Base grams per portion — the server clamps to the same range. */

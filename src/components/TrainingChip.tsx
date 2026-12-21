@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { format, parseISO } from 'date-fns';
 import { de } from 'date-fns/locale';
+import { Dumbbell } from 'lucide-react';
 import { useMealPlan } from '../context/MealPlanContext';
 import { getDayEnergy } from '../utils/nutritionCalculator';
 import { TRAINING_INTENSITIES, TRAINING_TYPES, intensityLabel, trainingIcon, trainingKcal, trainingLabel, trainingsForDate } from '../utils/sportModel';
@@ -61,10 +62,11 @@ export function TrainingChip({ date }: { date: string }) {
         title={dayTrainings.length > 0
           ? `${dayTrainings.map(trainingLabel).join(', ')} · ≈ ${totalKcal} kcal – klicken zum Ändern`
           : 'Training eintragen'}
+        aria-label={dayTrainings.length > 0 ? `${totalMinutes} Minuten Training an diesem Tag` : 'Training eintragen'}
         aria-haspopup="dialog"
         aria-expanded={open}
       >
-        {dayTrainings.length > 0 ? `${trainingIcon(dayTrainings[0].type)} ${totalMinutes}′` : '🏃'}
+        <Dumbbell size={13} aria-hidden />{dayTrainings.length > 0 ? ` ${totalMinutes}′` : ''}
       </button>
 
       {open && (

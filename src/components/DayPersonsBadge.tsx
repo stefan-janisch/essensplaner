@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Users } from 'lucide-react';
 import { useMealPlan } from '../context/MealPlanContext';
 import { personsForDate, hasDayPersonsOverride } from '../utils/dayPersons';
 
@@ -56,11 +57,12 @@ export function DayPersonsBadge({ date }: { date: string }) {
       type="button"
       className={`day-persons-badge${isOverride ? ' day-persons-badge-override' : ''}`}
       onClick={e => { e.stopPropagation(); setDraft(String(persons)); setEditing(true); }}
+      aria-label={`${persons} Personen an diesem Tag`}
       title={isOverride
         ? `${persons} Personen essen an diesem Tag mit (Plan: ${planPersons}). Klicken zum Ändern, leeren setzt auf den Plan zurück.`
         : `${persons} Personen laut Plan. Klicken, um nur für diesen Tag eine andere Zahl zu setzen.`}
     >
-      👥 {persons}
+      <Users size={13} aria-hidden /> {persons}
     </button>
   );
 }

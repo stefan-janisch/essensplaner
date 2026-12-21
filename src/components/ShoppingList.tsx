@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { format, parseISO } from 'date-fns';
 import { de } from 'date-fns/locale';
 import {
-  Archive, CalendarDays, Check, ChevronDown, ChevronUp, Copy, LoaderCircle, Pencil, Plus, Printer, Send, ShoppingBasket,
+  Archive, CalendarDays, Check, ChevronDown, ChevronUp, Copy, EllipsisVertical, LoaderCircle, Pencil, Plus, Printer, Send, ShoppingBasket,
 } from 'lucide-react';
 import { useMealPlan } from '../context/MealPlanContext';
 import { api, API_URL } from '../api/client';
@@ -12,6 +12,8 @@ import {
 } from '../utils/shoppingListAggregator';
 import type { AggregatedIngredient, ShoppingRange, UnitConversionResult } from '../utils/shoppingListAggregator';
 import { pantryMatcher } from '../utils/shoppingPantry';
+import { formatDateRange } from '../utils/planDates';
+import { ActionMenu } from './ActionMenu';
 
 /**
  * 🛒 The plan's shopping list (look: App.css „SHOPPING LIST“). A line reads like a shopping slip —
@@ -50,13 +52,19 @@ const esc = (value: unknown) => String(value)
   .replace(/"/g, '&quot;')
   .replace(/'/g, '&#39;');
 
-/** `defaultExpanded`: the phone's „Einkauf“ tab shows the list right away (no collapse). */
-export const ShoppingList: React.FC<{ defaultExpanded?: boolean }> = ({ defaultExpanded = false }) => {
+/**
+ * `page`: the phone's „Einkauf“ page — always open, with its own title and menu. In the plan
+ * (desktop) the list is collapsed below the table; the parent holds that state.
+ */
+export const ShoppingList: React.FC<{ page?: boolean; expanded?: boolean; onExpandedChange?: (open: boolean) => void }> = ({ page = false, expanded = false, onExpandedChange }) => {
   const {
     allMealsForActivePlan, activePlan, renameIngredientInAllMeals, toggleIngredientExcluded, togglePantryBuy,
     pantryStaples, setPantryStaples,
   } = useMealPlan();
-  const [isExpanded, setIsExpanded] = useState(defaultExpanded);
+  const isExpanded = page || expanded;
+  const setIsExpanded = (open: boolean) => onExpandedChange?.(open);
+  // Phone: the period is one line; the choices open on tap.
+  const [periodOpen, setPeriodOpen] = useState(false);
   // The line whose details are open, and its rename field (null = not renaming).
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [editingName, setEditingName] = useState<string | null>(null);
@@ -287,7 +295,12 @@ export const ShoppingList: React.FC<{ defaultExpanded?: boolean }> = ({ defaultE
   // Nothing to buy in the whole plan: no panel. In a chosen period only: the panel stays, so the
   // period can be changed.
   if (shoppingList.length === 0 && (range === null || generateShoppingList(entries || [], allMealsForActivePlan, extras || []).length === 0)) {
-    return null;
+    return page ? (
+      <section className="shop is-page" aria-label="Einkaufsliste">
+        <h2 className="page-title">Einkauf</h2>
+        <p className="empty-hint">{activePlan ? `In „${activePlan.name}“ ist noch nichts geplant, das du einkaufen musst.` : 'Leg zuerst einen Plan an.'}</p>
+      </section>
+    ) : null;
   }
 
   if (!isExpanded) {
@@ -310,15 +323,16 @@ export const ShoppingList: React.FC<{ defaultExpanded?: boolean }> = ({ defaultE
   const to = range?.to ?? lastDay;
 
   return (
-    <section className="shop" aria-label="Einkaufsliste">
+    <section className={`shop${page ? ' is-page' : ''}`} aria-label="Einkaufsliste">
       <header className="shop-head">
         <div className="shop-title">
-          <ShoppingBasket className="shop-title-icon" aria-hidden />
+          {!page && <ShoppingBasket className="shop-title-icon" aria-hidden />}
           <div>
-            <h3>Einkaufsliste</h3>
+            {page ? <h2 className="page-title">Einkauf</h2> : <h3>Einkaufsliste</h3>}
             <p className="shop-sub" aria-live="polite">
               {exportList.length} {exportList.length === 1 ? 'Zutat' : 'Zutaten'}
               {doneCount > 0 && `, ${doneCount} abgehakt`}
+              {page && activePlan && `, ${activePlan.name}`}
               {isMerging && (
                 <span className="shop-merging">
                   <LoaderCircle size={13} className="shop-spin" aria-hidden /> Einheiten werden zusammengerechnet
@@ -331,22 +345,40 @@ export const ShoppingList: React.FC<{ defaultExpanded?: boolean }> = ({ defaultE
           <button type="button" className="btn btn-primary shop-bring" onClick={handleExportToBring} disabled={exportList.length === 0}>
             <Send size={15} aria-hidden /> An Bring! senden
           </button>
-          <button type="button" className="shop-icon-btn" onClick={handlePrint} title="Drucken" aria-label="Drucken" disabled={exportList.length === 0}>
-            <Printer size={18} aria-hidden />
-          </button>
-          <button type="button" className="shop-icon-btn" onClick={handleCopyToClipboard} title="Als Text kopieren" aria-label="Als Text kopieren" disabled={exportList.length === 0}>
-            {copied ? <Check size={18} aria-hidden /> : <Copy size={18} aria-hidden />}
-          </button>
-          {copied && <span className="visually-hidden" role="status">Kopiert</span>}
-          {!defaultExpanded && (
-            <button type="button" className="shop-icon-btn" onClick={() => setIsExpanded(false)} title="Einklappen" aria-label="Einklappen">
-              <ChevronUp size={18} aria-hidden />
-            </button>
+          {page ? (
+            <ActionMenu
+              label="Weitere Aktionen"
+              icon={copied ? Check : EllipsisVertical}
+              items={[
+                { label: 'Als Text kopieren', icon: Copy, disabled: exportList.length === 0, onSelect: handleCopyToClipboard },
+                { label: 'Drucken', icon: Printer, disabled: exportList.length === 0, onSelect: handlePrint },
+              ]}
+            />
+          ) : (
+            <>
+              <button type="button" className="shop-icon-btn" onClick={handlePrint} title="Drucken" aria-label="Drucken" disabled={exportList.length === 0}>
+                <Printer size={18} aria-hidden />
+              </button>
+              <button type="button" className="shop-icon-btn" onClick={handleCopyToClipboard} title="Als Text kopieren" aria-label="Als Text kopieren" disabled={exportList.length === 0}>
+                {copied ? <Check size={18} aria-hidden /> : <Copy size={18} aria-hidden />}
+              </button>
+              <button type="button" className="shop-icon-btn" onClick={() => setIsExpanded(false)} title="Einklappen" aria-label="Einklappen">
+                <ChevronUp size={18} aria-hidden />
+              </button>
+            </>
           )}
+          {copied && <span className="visually-hidden" role="status">Kopiert</span>}
         </div>
       </header>
 
-      {days.length > 0 && (
+      {page && days.length > 0 && (
+        <button type="button" className="shop-period-toggle" aria-expanded={periodOpen} onClick={() => setPeriodOpen(o => !o)}>
+          <CalendarDays size={19} aria-hidden />
+          <span>{range === null ? 'Ganzer Plan' : range.from === today && range.to === lastDay ? 'Ab heute' : 'Zeitraum'}, {formatDateRange(from, to, today)}</span>
+          <ChevronDown size={18} className="shop-stock-chevron" aria-hidden />
+        </button>
+      )}
+      {days.length > 0 && (!page || periodOpen) && (
         <div className="shop-period" role="group" aria-label="Für welche Tage einkaufen">
           <CalendarDays size={17} className="shop-period-icon" aria-hidden />
           <div className="shop-seg">

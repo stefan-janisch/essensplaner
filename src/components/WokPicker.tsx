@@ -5,6 +5,7 @@ import { useIsMobile } from '../hooks/useIsMobile';
 import { WOK_BASES } from '../constants/wok';
 import type { Meal } from '../types/index.js';
 import { createdDate, relativeDay, type MealUsage as Usage } from '../utils/mealUsage';
+import { HeartButton } from './HeartButton';
 import { ModalPortal } from './Modal';
 import { WokComposer } from './WokComposer';
 
@@ -25,7 +26,7 @@ function comboLine(meal: Meal): string | null {
 }
 
 /**
- * 🥢 Wok window for a plan slot — a sibling of the QuickMeal window: ⭐ favourites and
+ * 🥢 Wok window for a plan slot — a sibling of the QuickMeal window: favourites and
  * „Zuletzt gekocht“ as a list (tap = enter it into the slot), „＋ Neuer Wok“ and ✎ (Abwandeln)
  * switch the same window to the wok builder; saving there enters the wok right away.
  */
@@ -153,11 +154,11 @@ export function WokPicker({ date, subtitle, persons, onClose, onSelect }: {
             <div className="quick-meal-tabs" role="tablist">
               <button role="tab" aria-selected={tab === 'favorites'}
                 className={tab === 'favorites' ? 'is-active' : ''} onClick={() => setTab('favorites')}>
-                ⭐ Favoriten{favorites.length > 0 && <small>{favorites.length}</small>}
+                Favoriten{favorites.length > 0 && <small>{favorites.length}</small>}
               </button>
               <button role="tab" aria-selected={tab === 'recent'}
                 className={tab === 'recent' ? 'is-active' : ''} onClick={() => setTab('recent')}>
-                🕒 Zuletzt gekocht
+                Zuletzt gekocht
               </button>
             </div>
           )}
@@ -171,7 +172,7 @@ export function WokPicker({ date, subtitle, persons, onClose, onSelect }: {
                   ? 'Nichts gefunden. Mit „＋ Neuer Wok“ stellst du einen neuen zusammen.'
                   : woks.length === 0
                     ? 'Noch keine Woks. Stell dir mit „＋ Neuer Wok“ deinen ersten zusammen.'
-                    : 'Noch keine Favoriten. Tippe bei „Zuletzt gekocht“ auf ☆, um einen Wok hier abzulegen.'}
+                    : 'Noch keine Favoriten. Tippe bei „Zuletzt gekocht“ auf das Herz, um einen Wok hier abzulegen.'}
               </div>
             ) : (
               <ul className="quick-meal-list">
@@ -195,11 +196,7 @@ export function WokPicker({ date, subtitle, persons, onClose, onSelect }: {
                           {combo && <span className="wok-row-combo">{combo}</span>}
                         </span>
                       </button>
-                      <button className={`btn-ghost quick-meal-star ${m.starred ? 'is-starred' : ''}`}
-                        onClick={() => toggleMealStar(m.id)} aria-pressed={!!m.starred}
-                        aria-label={m.starred ? `${m.name} aus den Favoriten entfernen` : `${m.name} zu den Favoriten`}>
-                        {m.starred ? '★' : '☆'}
-                      </button>
+                      <HeartButton active={!!m.starred} name={m.name} onToggle={() => toggleMealStar(m.id)} />
                       <button className="btn-ghost quick-meal-edit" onClick={() => setView({ kind: 'compose', wok: m })}
                         aria-label={`${m.name} abwandeln`} title="Abwandeln">
                         ✎

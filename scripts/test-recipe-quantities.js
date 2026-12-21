@@ -74,9 +74,10 @@ try {
   for (const [min, expected] of [[30, '30 Min.'], [90, '90 Min.'], [120, '2 Std.'], [570, '9 Std. 30 Min.'], [1440, '24 Std.']]) {
     eq(display.formatMinutes(min), expected, `minutes ${min}`);
   }
-  for (const [prep, total, expected] of [[15, 30, '15+15 Min.'], [5, 725, '5 Min. + 12 Std.'], [20, null, '20 Min.'], [null, 180, '3 Std.'], [30, 30, '30 Min.']]) {
-    eq(display.formatRecipeTime(prep, total), expected, `card time ${prep}/${total}`);
+  for (const [prepTime, totalTime, kcal, expected] of [[15, 30, 545.4, '545 kcal · 30 Min.'], [20, null, null, '20 Min.'], [null, 180, null, '3 Std.'], [null, null, 300, '300 kcal'], [null, null, null, '']]) {
+    eq(display.recipeFacts({ prepTime, totalTime, nutritionPerServing: kcal ? { kcal } : undefined }), expected, `card facts ${prepTime}/${totalTime}/${kcal}`);
   }
+  eq(display.wrappableName('Paprikahendl/Paprikas Csirke'), 'Paprikahendl/\u200BPaprikas Csirke', 'name may wrap after a slash');
   for (const [n, expected] of [[843.7, '844'], [1230.5, '1.231'], [85.6, '85,6'], [2, '2']]) eq(display.formatValue(n), expected, `value ${n}`);
   const parts = q.splitQuantities('A {1 TL} B', 2);
   eq(parts.length, 3, 'split: parts');

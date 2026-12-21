@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { User } from 'lucide-react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { MealPlanProvider, useMealPlan } from './context/MealPlanContext';
 import { AuthForm } from './components/AuthForm';
@@ -7,7 +8,8 @@ import { MigrationPrompt } from './components/MigrationPrompt';
 import { MealPlanTable } from './components/MealPlanTable';
 import { MenuPlanTable } from './components/MenuPlanTable';
 import { MealPlanOverview } from './components/MealPlanOverview';
-import { RecipeManagement, CreateRecipeModal } from './components/RecipeManagement';
+import { RecipeManagement } from './components/RecipeManagement';
+import { CreateRecipeModal } from './components/RecipeFormModals';
 import { CookFromPantry } from './components/CookFromPantry';
 import { PlanViewLayout } from './components/PlanViewLayout';
 import { AdminPanel } from './components/AdminPanel';
@@ -19,122 +21,44 @@ import { takeBrowserImportPayload, decodeBrowserImport, hasBrowserImportInUrl } 
 import type { BrowserImport } from './utils/browserImport';
 import type { PlanType } from './types/index.js';
 import './App.css';
+import './styles/controls.css';
+import './styles/plan.css';
+import './styles/recipes.css';
 import { UpdateBanner } from './components/UpdateBanner';
 import { TimerDock } from './components/TimerDock';
+import { ToastHost } from './components/ToastHost';
+import { MobileNav } from './components/MobileNav';
+import { MorePage } from './components/MorePage';
+import { ShoppingList } from './components/ShoppingList';
+import { currentPlan } from './utils/planDates';
 
-type AppView = 'overview' | 'planner' | 'recipes' | 'cook' | 'menuplan' | 'admin' | 'settings' | 'bericht';
+/** `shopping` and `more` are pages of the phone; on the desktop the list belongs to the plan. */
+export type AppView = 'overview' | 'planner' | 'recipes' | 'cook' | 'menuplan' | 'admin' | 'settings' | 'bericht' | 'shopping' | 'more';
+const PLAN_VIEWS: AppView[] = ['overview', 'planner', 'menuplan', 'shopping'];
 
-interface NavItem {
-  view: AppView;
-  label: string;
-  isActive: (v: AppView) => boolean;
-  show: boolean;
-}
-
+/** Desktop navigation. The phone has the bar at the bottom instead (MobileNav). */
 function AppHeader({ currentView, onNavigate }: { currentView: AppView; onNavigate: (view: AppView) => void }) {
-  const { user, logout } = useAuth();
-  const isMobile = useIsMobile();
-  const [menuOpen, setMenuOpen] = useState(false);
-
-  const navItems: NavItem[] = [
-    { view: 'overview', label: 'Pläne', isActive: v => v === 'overview' || v === 'planner' || v === 'menuplan', show: true },
-    { view: 'recipes', label: 'Rezepte', isActive: v => v === 'recipes', show: true },
-    { view: 'cook', label: 'Was kann ich kochen?', isActive: v => v === 'cook', show: true },
-    { view: 'bericht', label: 'Bericht', isActive: v => v === 'bericht', show: true },
-    { view: 'admin', label: 'Admin', isActive: v => v === 'admin', show: !!user?.isAdmin },
+  const { user } = useAuth();
+  const navItems: { view: AppView; label: string; active: boolean; show: boolean }[] = [
+    { view: 'overview', label: 'Pläne', active: PLAN_VIEWS.includes(currentView), show: true },
+    { view: 'recipes', label: 'Rezepte', active: currentView === 'recipes', show: true },
+    { view: 'cook', label: 'Was kann ich kochen?', active: currentView === 'cook', show: true },
+    { view: 'bericht', label: 'Bericht', active: currentView === 'bericht', show: true },
+    { view: 'admin', label: 'Admin', active: currentView === 'admin', show: !!user?.isAdmin },
   ];
-
-  if (isMobile) {
-    const selectView = (view: AppView) => {
-      onNavigate(view);
-      setMenuOpen(false);
-    };
-
-    return (
-      <header className="app-header">
-        <h1
-          className="app-header-title"
-          style={{ cursor: 'pointer' }}
-          onClick={() => onNavigate('overview')}
-        >
-          Essensplaner
-        </h1>
-        <button
-          className="app-header-hamburger"
-          onClick={() => setMenuOpen(true)}
-          aria-label="Menü öffnen"
-        >
-          ☰
-        </button>
-
-        {menuOpen && (
-          <>
-            <div className="app-drawer-overlay" onClick={() => setMenuOpen(false)} />
-            <nav className="app-drawer">
-              <button
-                className="app-drawer-close"
-                onClick={() => setMenuOpen(false)}
-                aria-label="Menü schließen"
-              >
-                ✕
-              </button>
-              {navItems.filter(item => item.show).map(item => (
-                <button
-                  key={item.view}
-                  className={item.isActive(currentView) ? 'app-drawer-item active' : 'app-drawer-item'}
-                  onClick={() => selectView(item.view)}
-                >
-                  {item.label}
-                </button>
-              ))}
-              <button
-                className={currentView === 'settings' ? 'app-drawer-item active' : 'app-drawer-item'}
-                onClick={() => selectView('settings')}
-              >
-                Einstellungen
-              </button>
-              <div className="app-drawer-divider" />
-              <div className="app-drawer-email">{user?.email}</div>
-              <button className="app-drawer-item" onClick={() => { setMenuOpen(false); logout(); }}>
-                Abmelden
-              </button>
-            </nav>
-          </>
-        )}
-      </header>
-    );
-  }
-
   return (
     <header className="app-header">
-      <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-        <h1
-          className="app-header-title"
-          style={{ cursor: 'pointer' }}
-          onClick={() => onNavigate('overview')}
-        >
-          Essensplaner
-        </h1>
+      <h1 className="app-header-title"><button type="button" onClick={() => onNavigate('overview')}>Essensplaner</button></h1>
+      <nav className="app-nav">
         {navItems.filter(item => item.show).map(item => (
-          <button
-            key={item.view}
-            className={`btn btn-ghost btn-sm ${item.isActive(currentView) ? 'btn-nav-active' : ''}`}
-            onClick={() => onNavigate(item.view)}
-          >
-            {item.label}
-          </button>
+          <button key={item.view} type="button" aria-current={item.active ? 'page' : undefined} onClick={() => onNavigate(item.view)}>{item.label}</button>
         ))}
-      </div>
-      <div className="app-header-user">
-        <span>{user?.email}</span>
-        <button
-          className={`btn btn-ghost btn-sm ${currentView === 'settings' ? 'btn-nav-active' : ''}`}
-          onClick={() => onNavigate('settings')}
-          title="Einstellungen"
-        >
-          👤
+      </nav>
+      <nav className="app-nav">
+        <button type="button" aria-current={currentView === 'settings' ? 'page' : undefined} title={user?.email} onClick={() => onNavigate('settings')}>
+          <User size={18} aria-hidden /> Einstellungen
         </button>
-      </div>
+      </nav>
     </header>
   );
 }
@@ -283,6 +207,8 @@ function parseHash(hash: string): { view: AppView; planId?: number; reportMonth?
   if (hash === '#kochen') return { view: 'cook' };
   if (hash === '#admin') return { view: 'admin' };
   if (hash === '#einstellungen') return { view: 'settings' };
+  if (hash === '#mehr') return { view: 'more' };
+  if (hash.startsWith('#einkauf')) return { view: 'shopping', planId: parseInt(hash.split('/')[1]) || undefined };
   if (hash.startsWith('#bericht')) {
     const m = hash.split('/')[1];
     return { view: 'bericht', reportMonth: /^\d{4}-\d{2}$/.test(m || '') ? m : undefined };
@@ -299,7 +225,8 @@ function parseHash(hash: string): { view: AppView; planId?: number; reportMonth?
 }
 
 function AuthenticatedAppInner() {
-  const { selectPlan, state } = useMealPlan();
+  const { selectPlan, state, activePlan, today, isLoading } = useMealPlan();
+  const isMobile = useIsMobile();
   // Before the view state: it clears its #rezept-import= hash, which then reads #rezepte.
   const { browserImport, browserImportError, closeBrowserImport, dismissBrowserImportError } = useBrowserImport();
   const [view, setViewState] = useState<AppView>(() => parseHash(window.location.hash).view);
@@ -312,6 +239,8 @@ function AuthenticatedAppInner() {
     else if (v === 'bericht') window.location.hash = '#bericht';
     else if (v === 'settings') window.location.hash = '#einstellungen';
     else if (v === 'admin') window.location.hash = '#admin';
+    else if (v === 'more') window.location.hash = '#mehr';
+    else if (v === 'shopping') window.location.hash = planId ? `#einkauf/${planId}` : '#einkauf';
     else if (v === 'menuplan' && planId) window.location.hash = `#menuplan/${planId}`;
     else if (v === 'menuplan') window.location.hash = '#menuplan';
     else if (v === 'planner' && planId) window.location.hash = `#planer/${planId}`;
@@ -336,6 +265,27 @@ function AuthenticatedAppInner() {
     return () => window.removeEventListener('hashchange', onHashChange);
   }, [selectPlan]);
 
+  // Phone: opening the app (no address yet) goes straight to the running or next plan.
+  const [starting, setStarting] = useState(() => !window.location.hash && !window.location.search);
+  useEffect(() => {
+    if (!starting || isLoading) return;
+    const plan = isMobile ? currentPlan(state.plans, today) : null;
+    // replace: „back“ must leave the app, not return to an empty start page.
+    if (plan) window.location.replace(`#planer/${plan.id}`);
+    setStarting(false);
+  }, [starting, isLoading, isMobile, state.plans, today]);
+
+  const navigate = useCallback((v: AppView) => {
+    // The tabs of the phone lead to the plan that is open anywhere in the app.
+    const plan = activePlan && !activePlan.archived ? activePlan : currentPlan(state.plans, today);
+    if (v === 'planner') {
+      if (plan) openPlan(plan.id, plan.planType); else setView('overview');
+    } else if (v === 'shopping') {
+      if (plan && plan.id !== activePlan?.id) selectPlan(plan.id);
+      setView('shopping', plan?.id);
+    } else setView(v);
+  }, [activePlan, state.plans, today, openPlan, selectPlan, setView]);
+
   const plansRef = useRef(state.plans);
   plansRef.current = state.plans;
 
@@ -346,10 +296,14 @@ function AuthenticatedAppInner() {
 
   const { importResult, pendingMealName, confirmImport, cancelImport } = useImportMeal();
 
+  const nav = isMobile
+    ? <MobileNav currentView={view} onNavigate={navigate} />
+    : <AppHeader currentView={view} onNavigate={navigate} />;
+
   if (status === 'joining') {
     return (
       <>
-        <AppHeader currentView={view} onNavigate={setView} />
+        {nav}
         <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '200px' }}>
           <div>Plan wird beigetreten...</div>
         </div>
@@ -360,7 +314,7 @@ function AuthenticatedAppInner() {
   if (status === 'confirm' && invite) {
     return (
       <>
-        <AppHeader currentView={view} onNavigate={setView} />
+        {nav}
         <div style={{ display: 'flex', justifyContent: 'center', padding: '48px 16px' }}>
           <div style={{ maxWidth: '440px', width: '100%', background: 'var(--surface, #fff)', border: '1px solid var(--border, #e5e7eb)', borderRadius: '12px', padding: '24px', textAlign: 'center' }}>
             <h2 style={{ margin: '0 0 12px', fontSize: '18px' }}>Einladung zu einem geteilten Plan</h2>
@@ -384,7 +338,7 @@ function AuthenticatedAppInner() {
 
   return (
     <>
-      <AppHeader currentView={view} onNavigate={setView} />
+      {nav}
       {status === 'error' && (
         <div style={{ padding: '24px 32px', textAlign: 'center' }}>
           <div className="auth-error" style={{ display: 'inline-block' }}>{errorMsg}</div>
@@ -416,7 +370,13 @@ function AuthenticatedAppInner() {
         </div>
       )}
       {browserImport && <CreateRecipeModal initialImport={browserImport} onClose={closeBrowserImport} />}
-      {view === 'overview' ? (
+      {starting && isMobile ? (
+        <p className="empty-hint">Laden …</p>
+      ) : isMobile && view === 'more' ? (
+        <MorePage onNavigate={navigate} />
+      ) : isMobile && view === 'shopping' ? (
+        <div className="plan-view-mobile"><ShoppingList key={activePlan?.id} page /></div>
+      ) : view === 'overview' || view === 'more' ? (
         <MealPlanOverview onOpenPlan={openPlan} />
       ) : view === 'settings' ? (
         <UserSettings />
@@ -429,9 +389,9 @@ function AuthenticatedAppInner() {
       ) : view === 'bericht' ? (
         <MonthlyNutritionReport month={reportMonth} />
       ) : view === 'menuplan' ? (
-        <PlanViewLayout onBack={() => setView('overview')} planType="menu"><MenuPlanTable /></PlanViewLayout>
+        <PlanViewLayout onBack={() => setView('overview')} onOpenPlan={p => openPlan(p.id, p.planType)} planType="menu"><MenuPlanTable /></PlanViewLayout>
       ) : (
-        <PlanViewLayout onBack={() => setView('overview')}><MealPlanTable /></PlanViewLayout>
+        <PlanViewLayout onBack={() => setView('overview')} onOpenPlan={p => openPlan(p.id, p.planType)} showShopping={view === 'shopping'}><MealPlanTable /></PlanViewLayout>
       )}
     </>
   );
@@ -514,6 +474,7 @@ function App() {
     <AuthProvider>
       <AppGate />
       <TimerDock />
+      <ToastHost />
       <UpdateBanner />
     </AuthProvider>
   );

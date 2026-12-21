@@ -22,8 +22,8 @@
   --color-warning-hover: #9a7209;
   --color-health: #c2255c;
   --color-health-bg: rgba(214, 51, 108, 0.08);
-  --score-text-green: #2b8a3e;
-  --score-text-yellow: #d9480f;
+  --score-text-green: #2f7a35;
+  --score-text-yellow: #8a4b08;
   --score-text-red: #c92a2a;
   --color-muted: #6b7445;
   --color-muted-hover: #5a623a;
@@ -40,6 +40,19 @@
   --fill-danger-hover: #8c3133;
   --fill-warning: #8a6608;
   --fill-warning-hover: #745506;
+
+  /* Text in the brand colours (≥ 4.5:1 on the surfaces) */
+  --text-primary: #44702f;
+  --text-link: #5b690a;
+  --text-star: #7d5b00;
+  --text-step: #3d3845;
+  /* Bars and dots: grey while a day is open, then good or off target */
+  --mark-open: #8b8499;
+  --mark-good: #5c9143;
+  --mark-mid: #d98324;
+  --mark-bad: #c0484b;
+  --tint-mid: #fdf1df;
+  --nav-h: 60px;
 
   /* Surfaces */
   --surface-0: #ffffff;
@@ -121,6 +134,16 @@
     --score-text-red: #ff8787;
     --color-muted: #8f9870;
     --color-muted-hover: #a5ad88;
+
+    --text-primary: #9ccd80;
+    --text-link: #c0cf3f;
+    --text-star: #e0be6e;
+    --text-step: #cfd3da;
+    --mark-open: #7d8290;
+    --mark-good: #7db45f;
+    --mark-mid: #e0953f;
+    --mark-bad: #d8666a;
+    --tint-mid: rgba(224, 149, 63, 0.16);
 
     --fill-danger: #b04a4d;
     --fill-danger-hover: #963c3f;

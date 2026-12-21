@@ -1,17 +1,14 @@
 import { useState, useMemo } from 'react';
+import { ChevronDown, ChevronUp } from 'lucide-react';
 import { useMealPlan } from '../context/MealPlanContext';
 import type { Meal, NutritionInfo, MicroNutrients } from '../types/index.js';
-import { getNutrientColor, COLOR_HEX, NUTRITION_LABELS, calculateOptimalMultiplier, getPerMealTargets } from '../utils/nutritionColors';
+import { getNutrientColor, COLOR_HEX, calculateOptimalMultiplier, getPerMealTargets } from '../utils/nutritionColors';
 import { MICRO_REFERENCES, getMicroReference } from '../utils/microReference';
-import { computeNutritionScore, getScoreColor } from '../utils/nutritionScore';
+import { formatValue } from '../utils/displayFormat';
 import { formatPortionWeight, PORTION_WEIGHT_TITLE } from '../utils/portionWeight';
+import { ScoreInfo } from './ScoreInfo';
 
 type FullNutrition = NutritionInfo & Partial<MicroNutrients>;
-
-// Round a (scaled) micronutrient value to at most one decimal for display.
-function fmtMicro(value: number): string {
-  return value.toLocaleString('de-DE', { maximumFractionDigits: 1 });
-}
 
 interface NutritionTableProps {
   meal: Meal;
@@ -20,13 +17,13 @@ interface NutritionTableProps {
   onApplyRecommendation?: (multiplier: number) => void;
 }
 
-const DISPLAY_KEYS: { key: keyof NutritionInfo; unit: string }[] = [
-  { key: 'kcal', unit: 'kcal' },
-  { key: 'protein', unit: 'g' },
-  { key: 'carbs', unit: 'g' },
-  { key: 'fat', unit: 'g' },
-  { key: 'fiber', unit: 'g' },
-  { key: 'sugar', unit: 'g' },
+const DISPLAY_KEYS: { key: keyof NutritionInfo; label: string; unit: string }[] = [
+  { key: 'kcal', label: 'Kalorien', unit: 'kcal' },
+  { key: 'protein', label: 'Protein', unit: 'g' },
+  { key: 'carbs', label: 'Kohlenhydrate', unit: 'g' },
+  { key: 'fat', label: 'Fett', unit: 'g' },
+  { key: 'fiber', label: 'Ballaststoffe', unit: 'g' },
+  { key: 'sugar', label: 'Zugesetzter Zucker', unit: 'g' },
 ];
 
 export function NutritionTable({ meal, date, onApplyRecommendation }: NutritionTableProps) {
@@ -68,161 +65,95 @@ export function NutritionTable({ meal, date, onApplyRecommendation }: NutritionT
     }
   };
 
-  if (!nutrition && !loading && !error) {
-    return (
-      <div className="nutrition-section">
-        <button className="btn btn-muted" onClick={handleEstimate} style={{ width: '100%' }}>
-          Nährwerte schätzen
-        </button>
-      </div>
-    );
-  }
-
   if (loading) {
     return (
-      <div className="nutrition-section" style={{ textAlign: 'center', padding: '20px' }}>
-        <div style={{ color: 'var(--text-muted)' }}>Nährwerte und Portionsgewicht werden geschätzt…</div>
-      </div>
+      <section className="nutrition-section">
+        <h3>Nährwerte</h3>
+        <p className="nutrition-hint" role="status">Nährwerte und Portionsgewicht werden geschätzt …</p>
+      </section>
     );
   }
-
-  if (error) {
+  if (error || !nutrition || !scaled) {
     return (
-      <div className="nutrition-section">
-        <div style={{ color: 'var(--color-danger)', marginBottom: '8px', fontSize: '13px' }}>{error}</div>
-        <button className="btn btn-muted btn-sm" onClick={handleEstimate}>Erneut versuchen</button>
-      </div>
+      <section className="nutrition-section">
+        <h3>Nährwerte</h3>
+        {error && <p className="nutrition-hint is-error" role="alert">{error}</p>}
+        <button type="button" className="btn btn-outline" onClick={handleEstimate}>{error ? 'Erneut versuchen' : 'Nährwerte schätzen'}</button>
+      </section>
     );
   }
 
-  if (!nutrition || !scaled) return null;
-
-  // Weight of one serving as shown in the header, and of the slider's scaled serving.
-  const portionWeightLabel = formatPortionWeight({ portionWeight });
-  const scaledWeightLabel = formatPortionWeight({ portionWeight }, portionScale / 100);
+  const factor = portionScale / 100;
+  const weight = formatPortionWeight({ portionWeight }, factor);
+  const best = calculateOptimalMultiplier(nutrition, perMealTargets);
+  const micros = MICRO_REFERENCES.filter(m => nutrition[m.key] != null);
 
   return (
-    <div className="nutrition-section">
-      <div className="nutrition-header">
-        Geschätzte Nährwerte pro Portion
-        {portionWeightLabel && (
-          <span className="portion-weight" title={PORTION_WEIGHT_TITLE}>&nbsp;({portionWeightLabel})</span>
-        )}
-        {(() => {
-          const score = computeNutritionScore(nutrition);
-          if (score === null) return null;
-          return (
-            <span className="nutrition-score-badge" style={{ backgroundColor: COLOR_HEX[getScoreColor(score)] }}
-              title="Nährwert-Score 0–100 (Dichte pro kcal): Mikronährstoffe, Protein, Ballaststoffe, wenig Zucker, moderate Portionsgröße">
-              Score {score}
-            </span>
-          );
-        })()}
+    <section className="nutrition-section">
+      <div className="recipe-list-head">
+        <h3>Nährwerte</h3>
+        <ScoreInfo meal={meal} />
       </div>
 
-      {/* Portion size slider */}
-      <div className="nutrition-portion-slider">
-        <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>0.5×</span>
-        <input type="range" min="50" max="200" step="5" value={portionScale}
-          onChange={e => setPortionScale(parseInt(e.target.value))}
-          style={{ flex: 1 }} />
-        <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>2×</span>
-        <span className="nutrition-portion-badge">
-          {(portionScale / 100).toFixed(portionScale % 100 === 0 ? 0 : 1)}× Portion
-          {scaledWeightLabel && <span className="portion-weight" title={PORTION_WEIGHT_TITLE}>&nbsp;· {scaledWeightLabel}</span>}
-        </span>
+      <div className="nutrition-portion">
+        <strong>{factor === 1 ? 'Eine Portion' : `${formatValue(factor)} Portionen`}{weight && <span title={PORTION_WEIGHT_TITLE}>, {weight}</span>}</strong>
+        <input type="range" min="50" max="200" step="5" value={portionScale} aria-label="Portionsgröße"
+          aria-valuetext={`${formatValue(factor)} Portionen`} onChange={e => setPortionScale(parseInt(e.target.value))} />
       </div>
+      {Math.abs(best - 1) > 0.05 && (
+        <p className="nutrition-hint">
+          Für dich passen {formatValue(best)} Portionen ({formatValue(nutrition.kcal * best)} kcal).{' '}
+          <button type="button" className="link-btn" onClick={() => {
+            setPortionScale(Math.max(50, Math.min(200, Math.round(best * 20) * 5)));
+            onApplyRecommendation?.(best);
+          }}>Übernehmen</button>
+        </p>
+      )}
 
-      {/* Number grid */}
-      <div className="nutrition-grid">
-        {DISPLAY_KEYS.map(({ key, unit }) => (
-          <div key={key} className="nutrition-item">
-            <div className="nutrition-value">
-              {scaled[key]}{key !== 'kcal' && <span className="nutrition-unit">{unit}</span>}
-            </div>
-            <div className="nutrition-label">{key === 'kcal' ? 'kcal' : NUTRITION_LABELS[key]}</div>
-          </div>
-        ))}
-      </div>
-
-      {/* Bar chart — actual vs target per meal */}
-      <div className="nutrition-bar-chart">
-        {DISPLAY_KEYS.map(({ key }) => {
-          const target = perMealTargets[key];
-          const actual = scaled[key];
-          const percent = target > 0 ? Math.round((actual / target) * 100) : 0;
-          const barWidth = Math.min(percent, 200);
-
-          return (
-            <div key={key} className="nutrition-bar-row">
-              <div className="nutrition-bar-label">{NUTRITION_LABELS[key]}</div>
-              <div className="nutrition-bar-track">
-                <div
-                  className="nutrition-bar-fill"
-                  style={{ width: `${barWidth / 2}%`, backgroundColor: COLOR_HEX[getNutrientColor(percent, key)] }}
-                />
-                <div className="nutrition-bar-target" />
-              </div>
-              <div className="nutrition-bar-percent">{percent}%</div>
-            </div>
-          );
-        })}
-      </div>
-
-      {/* Expandable micronutrient detail (vitamins + trace elements) */}
-      <div className="nutrition-micros">
-        <button className="nutrition-micros-toggle" onClick={() => setShowMicros(v => !v)}>
-          <span className="nutrition-micros-chevron">{showMicros ? '▾' : '▸'}</span>
-          Vitamine &amp; Spurenelemente
-        </button>
-        {showMicros && (() => {
-          const s = portionScale / 100;
-          const present = MICRO_REFERENCES.filter(m => nutrition[m.key] != null);
-          if (present.length === 0) {
+      <table className="nutrition-table">
+        <thead><tr><th scope="col">Nährwert</th><th scope="col">Menge</th><th scope="col" colSpan={2}>Anteil am Ziel einer Mahlzeit</th></tr></thead>
+        <tbody>
+          {DISPLAY_KEYS.map(({ key, label, unit }) => {
+            const target = perMealTargets[key];
+            const percent = target > 0 ? Math.round((scaled[key] / target) * 100) : 0;
             return (
-              <div className="nutrition-micro-empty">
-                Für dieses Rezept liegen noch keine Mikronährstoff-Daten vor. Sie werden bei der nächsten Nährwert-Schätzung ergänzt.
-              </div>
+              <tr key={key}>
+                <th scope="row">{label}</th>
+                <td>{formatValue(scaled[key])} {unit}</td>
+                <td className="nutrition-bar">
+                  <span className="nutrition-bar-track" aria-hidden>
+                    <span className="nutrition-bar-fill" style={{ width: `${Math.min(percent, 200) / 2}%`, backgroundColor: COLOR_HEX[getNutrientColor(percent, key)] }} />
+                  </span>
+                </td>
+                <td>{percent} %</td>
+              </tr>
             );
-          }
-          return (
-            <div className="nutrition-micro-grid">
-              {present.map(m => {
-                const val = nutrition[m.key]! * s;
-                const perMealRef = microRefs[m.key] / mpd;
-                const percent = perMealRef > 0 ? Math.round((val / perMealRef) * 100) : 0;
-                const color = getNutrientColor(percent, 'protein'); // all micros: "more is better"
-                return (
-                  <div key={m.key} className="nutrition-micro-row"
-                    title={`${percent}% der empfohlenen Menge pro Mahlzeit (Tagesbedarf ~${microRefs[m.key]} ${m.unit})`}>
-                    <span className="nutrition-micro-label">{m.label}</span>
-                    <span className="nutrition-micro-value" style={{ color: COLOR_HEX[color] }}>
-                      {fmtMicro(val)}<span className="nutrition-micro-unit">{m.unit}</span>
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-          );
-        })()}
-      </div>
+          })}
+        </tbody>
+      </table>
+      <p className="nutrition-hint">Geschätzt. Der Strich in der Mitte ist dein Ziel für eine von {mpd} Mahlzeiten am Tag.</p>
 
-      {/* Optimal serving recommendation */}
-      {(() => {
-        const M = calculateOptimalMultiplier(nutrition, perMealTargets);
-        if (Math.abs(M - 1) <= 0.05) return null;
-        const scaledKcal = Math.round(nutrition.kcal * M);
-        const mPct = Math.round(M * 100 / 5) * 5;
-        return (
-          <div className="nutrition-recommendation" onClick={() => { setPortionScale(Math.max(50, Math.min(200, mPct))); onApplyRecommendation?.(M); }} style={{ cursor: 'pointer' }}>
-            Empfohlene Portionsgröße: <strong>{M.toFixed(1).replace('.', ',')}×</strong> ({scaledKcal} kcal) <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>— klicken zum Anwenden</span>
-          </div>
-        );
-      })()}
-
-      <div className="nutrition-disclaimer">
-        Schätzwerte — können von tatsächlichen Nährwerten abweichen. Balken zeigen Anteil an der empfohlenen Menge pro Mahlzeit (1/{mpd} Tagesbedarf).
-      </div>
-    </div>
+      <button type="button" className="link-btn" aria-expanded={showMicros} onClick={() => setShowMicros(v => !v)}>
+        Vitamine und Spurenelemente {showMicros ? <ChevronUp size={16} aria-hidden /> : <ChevronDown size={16} aria-hidden />}
+      </button>
+      {showMicros && (micros.length === 0 ? (
+        <p className="nutrition-hint">Für dieses Rezept gibt es noch keine Werte. Sie kommen bei der nächsten Schätzung dazu.</p>
+      ) : (
+        <ul className="nutrition-micro-grid">
+          {micros.map(m => {
+            const value = nutrition[m.key]! * factor;
+            const perMealRef = microRefs[m.key] / mpd;
+            const percent = perMealRef > 0 ? Math.round((value / perMealRef) * 100) : 0;
+            return (
+              <li key={m.key} title={`Tagesbedarf etwa ${formatValue(microRefs[m.key])} ${m.unit}`}>
+                <span className={`score-dot is-${getNutrientColor(percent, 'protein') /* all micros: more is better */}`} aria-hidden />
+                <span>{m.label}</span>
+                <span>{formatValue(value)} {m.unit}<small>{percent} %</small></span>
+              </li>
+            );
+          })}
+        </ul>
+      ))}
+    </section>
   );
 }

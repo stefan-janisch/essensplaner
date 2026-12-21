@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useDraggable } from '@dnd-kit/core';
 import { useMealPlan } from '../context/MealPlanContext';
+import { showToast } from '../utils/toasts';
 import type { Meal, MealPlanEntry } from '../types/index.js';
 
 export interface UseMealCellItemActionsProps {
@@ -9,13 +10,12 @@ export interface UseMealCellItemActionsProps {
 }
 
 export function useMealCellItemActions({ entry, meal }: UseMealCellItemActionsProps) {
-  const { removeEntry, toggleEntryEnabled, updateEntryServings, toggleMealStar, updateMeal } = useMealPlan();
+  const { removeEntry, addMealToSlot, toggleEntryEnabled, updateEntryServings } = useMealPlan();
   const [isEditing, setIsEditing] = useState(false);
   const [editServings, setEditServings] = useState(entry.servings);
   const [showRecipeCard, setShowRecipeCard] = useState(false);
-  const [showEdit, setShowEdit] = useState(false);
 
-  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, isDragging } = useDraggable({
     id: `entry:${entry.id}`,
     data: { entryId: entry.id, meal, sourceDate: entry.date, sourceMealType: entry.mealType },
     disabled: !entry.enabled,
@@ -25,18 +25,18 @@ export function useMealCellItemActions({ entry, meal }: UseMealCellItemActionsPr
     ? { transform: `translate3d(${transform.x}px, ${transform.y}px, 0)` }
     : undefined;
 
-  const handleRemove = (e: React.MouseEvent) => {
-    e.stopPropagation();
+  const handleRemove = () => {
     removeEntry(entry.id);
+    showToast({
+      text: `„${meal.name}“ aus dem Plan genommen`,
+      action: { label: 'Rückgängig', onClick: () => addMealToSlot(entry.date, entry.mealType, entry.mealId, entry.servings) },
+    }, 6000);
   };
 
-  const handleToggleEnabled = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    toggleEntryEnabled(entry.id);
-  };
+  const handleToggleEnabled = () => toggleEntryEnabled(entry.id);
 
-  const handleEditServings = (e: React.MouseEvent) => {
-    e.stopPropagation();
+  const handleEditServings = (e?: React.MouseEvent) => {
+    e?.stopPropagation();
     setEditServings(entry.servings);
     setIsEditing(true);
   };
@@ -50,6 +50,7 @@ export function useMealCellItemActions({ entry, meal }: UseMealCellItemActionsPr
     attributes,
     listeners,
     setNodeRef,
+    setActivatorNodeRef,
     dragStyle,
     isDragging,
     isEditing,
@@ -58,13 +59,9 @@ export function useMealCellItemActions({ entry, meal }: UseMealCellItemActionsPr
     setEditServings,
     showRecipeCard,
     setShowRecipeCard,
-    showEdit,
-    setShowEdit,
     handleRemove,
     handleToggleEnabled,
     handleEditServings,
     handleSaveServings,
-    toggleMealStar,
-    updateMeal,
   };
 }

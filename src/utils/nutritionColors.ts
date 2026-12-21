@@ -1,4 +1,4 @@
-import type { NutritionInfo, NutritionTargets, Meal } from '../types/index.js';
+import type { NutritionInfo, NutritionTargets } from '../types/index.js';
 
 export type NutrientColor = 'green' | 'yellow' | 'red';
 
@@ -74,19 +74,6 @@ export function getNutrientStatuses(actual: NutritionInfo, targets: NutritionTar
   });
 }
 
-const COLOR_PRIORITY: Record<NutrientColor, number> = { red: 0, yellow: 1, green: 2 };
-
-export function getOverallColor(statuses: NutrientStatus[]): NutrientColor {
-  return statuses.reduce<NutrientColor>((worst, s) => {
-    return COLOR_PRIORITY[s.color] < COLOR_PRIORITY[worst] ? s.color : worst;
-  }, 'green');
-}
-
-export type MealNutritionColors = {
-  overall: NutrientColor;
-  dots: { key: keyof NutritionInfo; color: NutrientColor }[];
-};
-
 export function getPerMealTargets(targets: NutritionTargets, mealsPerDay: number): NutritionInfo {
   const mpd = mealsPerDay || 3;
   return {
@@ -112,16 +99,4 @@ export function calculateOptimalMultiplier(nutrition: NutritionInfo, perMealTarg
   const sumR = ratios.reduce((a, r) => a + r, 0);
   const sumR2 = ratios.reduce((a, r) => a + r * r, 0);
   return sumR2 > 0 ? sumR / sumR2 : 1;
-}
-
-export function getMealNutritionColors(meal: Meal, perMealTargets: NutritionInfo, scale?: number): MealNutritionColors | null {
-  if (!meal.nutritionPerServing) return null;
-  const n = scale && scale !== 1 ? Object.fromEntries(
-    NUTRITION_KEYS.map(k => [k, Math.round(meal.nutritionPerServing![k] * scale)])
-  ) as NutritionInfo : meal.nutritionPerServing;
-  const statuses = getNutrientStatuses(n, perMealTargets);
-  return {
-    overall: getOverallColor(statuses),
-    dots: statuses.map(s => ({ key: s.key, color: s.color })),
-  };
 }

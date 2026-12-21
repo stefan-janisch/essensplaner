@@ -8,6 +8,7 @@ import type { Meal } from '../types/index.js';
 import { canteensLabel, type CanteenKey } from '../utils/canteens';
 import { createdDate, relativeDay, type MealUsage as Usage } from '../utils/mealUsage';
 import { computeProteinDensity, formatProteinDensity } from '../utils/nutritionScore';
+import { HeartButton } from './HeartButton';
 import { ModalPortal } from './Modal';
 import { QuickMealForm } from './QuickMealDialog';
 
@@ -27,7 +28,7 @@ const TAB_KEY = 'quickMealTab';
 const normalize = (s: string) => s.toLocaleLowerCase('de').trim();
 
 /**
- * QuickMeal window for a plan slot: search, ⭐ favourites and "Zuletzt gegessen" as a list — tap
+ * QuickMeal window for a plan slot: search, favourites and "Zuletzt gegessen" as a list — tap
  * an entry to put it into the slot. "Neues QuickMeal" and editing switch the same window to the
  * estimate form; saving a new one enters it right away.
  */
@@ -187,11 +188,11 @@ export function QuickMealPicker({ date, subtitle, onClose, onSelect, requiredPro
             <div className="quick-meal-tabs" role="tablist">
               <button role="tab" aria-selected={tab === 'favorites'}
                 className={tab === 'favorites' ? 'is-active' : ''} onClick={() => setTab('favorites')}>
-                ⭐ Favoriten{favorites.length > 0 && <small>{favorites.length}</small>}
+                Favoriten{favorites.length > 0 && <small>{favorites.length}</small>}
               </button>
               <button role="tab" aria-selected={tab === 'recent'}
                 className={tab === 'recent' ? 'is-active' : ''} onClick={() => setTab('recent')}>
-                🕒 Zuletzt gegessen
+                Zuletzt gegessen
               </button>
             </div>
           )}
@@ -218,7 +219,7 @@ export function QuickMealPicker({ date, subtitle, onClose, onSelect, requiredPro
                   : searchResults
                   ? 'Nichts gefunden. Mit dem Button oben erfasst du es neu.'
                   : tab === 'favorites'
-                    ? 'Noch keine Favoriten. Tippe bei „Zuletzt gegessen“ auf ☆, um ein QuickMeal hier abzulegen.'
+                    ? 'Noch keine Favoriten. Tippe bei „Zuletzt gegessen“ auf das Herz, um ein QuickMeal hier abzulegen.'
                     : 'Noch keine QuickMeals. Erfasse dein erstes mit „＋ Neues QuickMeal“.'}
               </div>
             ) : (
@@ -251,11 +252,7 @@ export function QuickMealPicker({ date, subtitle, onClose, onSelect, requiredPro
                           </span>
                         </span>
                       </button>
-                      <button className={`btn-ghost quick-meal-star ${m.starred ? 'is-starred' : ''}`}
-                        onClick={() => toggleMealStar(m.id)} aria-pressed={!!m.starred}
-                        aria-label={m.starred ? `${m.name} aus den Favoriten entfernen` : `${m.name} zu den Favoriten`}>
-                        {m.starred ? '★' : '☆'}
-                      </button>
+                      <HeartButton active={!!m.starred} name={m.name} onToggle={() => toggleMealStar(m.id)} />
                       <button className="btn-ghost quick-meal-edit" onClick={() => setView({ kind: 'edit', meal: m })}
                         aria-label={`${m.name} bearbeiten`} title="Bearbeiten">
                         ✎

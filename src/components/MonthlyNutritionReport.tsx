@@ -7,6 +7,7 @@ import type { NutrientStatus } from '../utils/nutritionColors';
 import { COLOR_HEX } from '../utils/nutritionColors';
 import { formatProteinDensity, getScoreColor } from '../utils/nutritionScore';
 import { formatValue } from '../utils/displayFormat';
+import { TODAY_COUNTS_FROM_HOUR } from '../utils/dayStatus';
 import { KCAL_PER_KG, DAYS_PER_MONTH } from '../utils/weightProjection';
 
 const WEEKDAY_LABELS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
@@ -102,9 +103,6 @@ function MacroRing({ actual, target }: { actual: MacroGrams; target: MacroGrams 
   );
 }
 
-/** Local hour from which today's meals count in the report (the day is mostly eaten by then). */
-const TODAY_COUNTS_FROM_HOUR = 20;
-
 /** Bars run to 150 % with a marker at the target, so an overshoot is visible instead of capped. */
 const BAR_SCALE = 150;
 
@@ -184,7 +182,7 @@ export function MonthlyNutritionReport({ month: initialMonth }: { month?: string
   return (
     <div className="report-view">
       <div className="report-header">
-        <h2>Nährstoff-Bericht</h2>
+        <h2 className="page-title">Nährstoff-Bericht</h2>
         <div className="report-month-nav">
           <button className="btn btn-ghost btn-sm" onClick={() => setMonth(shiftMonth(month, -1))} title="Vorheriger Monat">◀</button>
           <select className="input report-month-select" value={month} onChange={e => setMonth(e.target.value)}>

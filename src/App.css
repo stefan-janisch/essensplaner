@@ -314,113 +314,13 @@ label {
   background: var(--fill-accent);
   border-color: var(--fill-accent);
 }
-
-/* === APP HEADER === */
-.app-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 12px 32px;
-  background: var(--surface-0);
-  border-bottom: 1px solid var(--border-light);
-  box-shadow: var(--shadow-sm);
-}
-.app-header-title {
-  font-size: 20px;
-  font-weight: 700;
-  color: var(--color-primary);
-  margin: 0;
-}
-.app-header-user {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  color: var(--text);
-  font-size: 14px;
-}
-
-/* === MOBILE HAMBURGER + DRAWER === */
-.app-header-hamburger {
-  border: none;
-  background: none;
-  color: var(--text);
-  font-size: 24px;
-  line-height: 1;
-  padding: 4px 8px;
-  cursor: pointer;
-  font-family: inherit;
-}
-.app-drawer-overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.4);
-  z-index: 1000;
-  animation: app-drawer-fade 0.2s ease;
-}
 @keyframes app-drawer-fade {
   from { opacity: 0; }
   to { opacity: 1; }
 }
-.app-drawer {
-  position: fixed;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  width: 240px;
-  max-width: 80vw;
-  background: var(--surface-0);
-  box-shadow: -2px 0 12px rgba(0, 0, 0, 0.15);
-  z-index: 1001;
-  display: flex;
-  flex-direction: column;
-  padding: 8px 0 calc(8px + env(safe-area-inset-bottom, 0px));
-  overflow-y: auto;
-  animation: app-drawer-slide-in 0.22s ease;
-}
 @keyframes app-drawer-slide-in {
   from { transform: translateX(100%); }
   to { transform: translateX(0); }
-}
-.app-drawer-close {
-  align-self: flex-end;
-  border: none;
-  background: none;
-  color: var(--text);
-  font-size: 18px;
-  line-height: 1;
-  padding: 8px 16px;
-  cursor: pointer;
-  font-family: inherit;
-}
-.app-drawer-item {
-  display: block;
-  width: 100%;
-  text-align: left;
-  border: none;
-  background: none;
-  color: var(--text);
-  font-size: 16px;
-  font-family: inherit;
-  padding: 12px 20px;
-  cursor: pointer;
-}
-.app-drawer-item:active {
-  background: var(--surface-1, rgba(0, 0, 0, 0.05));
-}
-.app-drawer-item.active {
-  color: var(--color-primary);
-  font-weight: 600;
-}
-.app-drawer-divider {
-  height: 1px;
-  background: var(--border-light);
-  margin: 8px 0;
-}
-.app-drawer-email {
-  padding: 4px 20px 8px;
-  font-size: 13px;
-  color: var(--color-muted, var(--text));
-  word-break: break-all;
 }
 
 /* === AUTH === */
@@ -491,13 +391,6 @@ label {
   font-weight: 600;
 }
 
-/* Rezeptliste in der Plan-Seitenspalte */
-.meal-history-list {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
 /* === RECIPE GRID === */
 .recipe-grid {
   display: grid;
@@ -505,98 +398,10 @@ label {
   gap: 16px;
 }
 
-.recipe-card {
-  background: var(--surface-0);
-  border: 1px solid var(--border-light);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-card);
-  overflow: hidden;
-  cursor: pointer;
-  transition: box-shadow var(--transition-normal), transform var(--transition-normal);
-  display: flex;
-  flex-direction: column;
-}
-.recipe-card:hover {
-  transform: translateY(-2px);
-  box-shadow: var(--shadow-md);
-}
-
-.recipe-card-photo {
-  width: 100%;
-  aspect-ratio: 16 / 10;
-  overflow: hidden;
-  background: var(--surface-2);
-}
-.recipe-card-photo img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-.recipe-card-photo-compact {
-  aspect-ratio: 16 / 5;
-}
-
-.recipe-card-photo-placeholder {
-  width: 100%;
-  height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 40px;
-  opacity: 0.3;
-}
-
-.recipe-card-body {
-  padding: 12px;
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-}
-
-.recipe-card-title {
-  margin: 0 0 4px 0;
-  font-size: 15px;
-  color: var(--text-h);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.recipe-card-actions {
-  display: flex;
-  gap: 2px;
-  padding-top: 8px;
-  border-top: 1px solid var(--border-light);
-  justify-content: center;
-}
-
-.recipe-nutrition-dots {
-  position: absolute;
-  right: 5px;
-  top: 50%;
-  transform: translateY(-50%);
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.recipe-nutrition-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  box-shadow: 0 0 2px rgba(0,0,0,0.3);
-}
-
 /* === VISUAL MEAL PLAN GRID === */
 :root {
   /* Höhe der Beschriftung unter jeder Kachel; das Overlay endet exakt darüber. */
   --visual-card-title-h: 36px;
-}
-
-.visual-plan-grid {
-  display: grid;
-  grid-template-columns: 96px repeat(4, minmax(0, 1fr));
-  gap: 8px;
 }
 
 .visual-plan-grid-header-cell {
@@ -608,20 +413,6 @@ label {
   letter-spacing: 0.5px;
   color: var(--text);
   border-bottom: 2px solid var(--border-light);
-}
-
-.visual-day-label {
-  height: 220px;
-  min-height: 220px;
-  max-height: 220px;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  text-align: center;
-  font-size: 12px;
-  line-height: 1.4;
-  gap: 2px;
 }
 
 .visual-meal-slot {
@@ -840,22 +631,6 @@ label {
 }
 
 /* People eating on one day — sits under each day's date in the plan. */
-.day-persons-badge {
-  background: none;
-  border: none;
-  padding: 1px 4px;
-  font-family: inherit;
-  font-size: 11px;
-  line-height: 1.3;
-  color: var(--text-muted);
-  cursor: pointer;
-  border-radius: var(--radius-sm);
-  white-space: nowrap;
-}
-.day-persons-badge:hover {
-  background: var(--surface-2);
-  color: var(--text-h);
-}
 .day-persons-badge-override {
   color: var(--accent);
   font-weight: 600;
@@ -865,47 +640,6 @@ label {
   padding: 1px 4px;
   font-size: 11px;
   text-align: center;
-}
-
-/* === RATING === */
-.rating-stars {
-  color: var(--color-warning);
-  letter-spacing: 1px;
-  display: inline-block;
-  margin-top: 2px;
-}
-.rating-stars-interactive span:hover {
-  transform: scale(1.2);
-}
-
-/* === TAGS & CATEGORIES === */
-.tag-pill {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 8px;
-  font-size: 12px;
-  border-radius: 12px;
-  background: var(--accent-bg);
-  color: var(--accent);
-  border: 1px solid var(--accent-border);
-  font-weight: 500;
-  line-height: 1.4;
-}
-.tag-pill-sm {
-  padding: 1px 6px;
-  font-size: 11px;
-}
-
-.category-badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 8px;
-  font-size: 12px;
-  line-height: 1.4;
-  border-radius: 12px;
-  background: var(--surface-2);
-  color: var(--text);
-  font-weight: 500;
 }
 
 /* === SCROLLBAR === */
@@ -1189,50 +923,9 @@ label {
   color: var(--text);
 }
 
-/* === MOBILE BOTTOM TABS === */
-.mobile-bottom-tabs {
-  position: fixed;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  /* 56px for the tabs PLUS the home-indicator inset (border-box: the padding would
-     otherwise eat into the 56px and push icons above the bar). */
-  height: calc(56px + env(safe-area-inset-bottom, 0px));
-  padding-bottom: env(safe-area-inset-bottom, 0px);
-  display: flex;
-  background: var(--surface-0);
-  border-top: 1px solid var(--border-light);
-  box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.08);
-  z-index: 900;
-}
-.mobile-bottom-tabs button {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  border: none;
-  background: none;
-  color: var(--text);
-  font-size: 11px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: color var(--transition-fast);
-  padding: 4px 0;
-  font-family: inherit;
-}
-.mobile-bottom-tabs button.active {
-  color: var(--color-primary);
-  font-weight: 600;
-}
-.mobile-bottom-tabs .tab-icon {
-  font-size: 20px;
-  line-height: 1;
-}
-
 /* === MOBILE DAY VIEW === */
 .mobile-day-carousel {
+  position: relative; /* clips the visually hidden texts too */
   display: flex;
   overflow-x: auto;
   scroll-snap-type: x mandatory;
@@ -1247,155 +940,9 @@ label {
   scroll-snap-align: start;
   padding: 0 4px;
 }
-.mobile-day-header {
-  text-align: center;
-  padding: 12px 0 8px;
-  font-size: 18px;
-  font-weight: 700;
-  color: var(--text-h);
-}
-.mobile-day-date {
-  font-size: 13px;
-  font-weight: 400;
-  color: var(--text);
-}
-.mobile-meal-section {
-  background: var(--surface-0);
-  border: 1px solid var(--border-light);
-  border-radius: var(--radius-md);
-  margin-bottom: 10px;
-  overflow: hidden;
-}
-.mobile-meal-section-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 10px 14px;
-  background: var(--surface-2);
-  font-weight: 600;
-  font-size: 13px;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  color: var(--text);
-}
-.mobile-meal-section-body {
-  padding: 8px 12px;
-  min-height: 48px;
-}
-.mobile-meal-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 0;
-  border-bottom: 1px solid var(--border-light);
-}
-.mobile-meal-item:last-child {
-  border-bottom: none;
-}
-.mobile-meal-item-name {
-  flex: 1;
-  font-weight: 600;
-  font-size: 14px;
-  color: var(--accent);
-  cursor: pointer;
-}
-.mobile-meal-item-meta {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  color: var(--text);
-}
-.mobile-add-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border: 1.5px dashed var(--border-input);
-  border-radius: var(--radius-sm);
-  background: none;
-  color: var(--color-primary);
-  font-size: 18px;
-  cursor: pointer;
-  transition: all var(--transition-fast);
-  flex-shrink: 0;
-}
-.mobile-add-btn:active {
-  background: var(--accent-bg);
-  border-color: var(--accent);
-}
-.mobile-day-dots {
-  display: flex;
-  justify-content: center;
-  gap: 6px;
-  padding: 8px 0;
-}
-.mobile-day-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--border-light);
-  border: none;
-  padding: 0;
-  cursor: pointer;
-  transition: background var(--transition-fast);
-}
-.mobile-day-dot.active {
-  background: var(--color-primary);
-}
-.mobile-empty-slot {
-  color: var(--text);
-  opacity: 0.3;
-  font-size: 13px;
-  padding: 8px 0;
-  text-align: center;
-}
-
-/* === TAP MODE BANNER === */
-.tap-mode-banner {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 10px 14px;
-  margin-bottom: 10px;
-  background: var(--accent-bg);
-  border: 1px solid var(--accent-border);
-  border-radius: var(--radius-md);
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--accent);
-}
-
-/* === MOBILE PLAN VIEW === */
-.plan-view-mobile {
-  padding: 8px 12px;
-  padding-bottom: calc(56px + env(safe-area-inset-bottom, 0px) + 12px);
-}
-
-/* === MOBILE RECIPE OVERLAY (opens when "+" is tapped) === */
-.mobile-recipe-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 800;
-  background: var(--surface-1);
-  padding: 12px;
-  padding-bottom: calc(56px + env(safe-area-inset-bottom, 0px) + 12px);
-  overflow-y: auto;
-  animation: fadeIn 150ms ease;
-}
 
 /* === MOBILE RESPONSIVE === */
 @media (max-width: 768px) {
-  .app-header {
-    padding: 8px 12px;
-  }
-  .app-header-title {
-    font-size: 16px;
-  }
-  .app-header-user span:not(.btn-ghost) {
-    display: none;
-  }
 
   /* Modals: fullscreen window on mobile */
   .modal-backdrop {
@@ -1426,19 +973,6 @@ label {
   .recipe-grid {
     grid-template-columns: 1fr;
   }
-  .recipe-detail-grid {
-    grid-template-columns: 1fr !important;
-  }
-
-  /* Date range bar: stack on mobile, hide servings */
-  .date-range-bar {
-    flex-direction: column;
-    gap: 4px;
-    text-align: center;
-  }
-  .date-range-bar .servings-section {
-    display: none;
-  }
 
   .plan-overview-container {
     width: 100% !important;
@@ -1446,25 +980,6 @@ label {
   }
   .plan-cards-grid {
     grid-template-columns: 1fr !important;
-  }
-
-  /* Rezepte-Seite: responsive header + buttons */
-  .recipe-management-container {
-    width: 100% !important;
-    padding: 12px !important;
-  }
-  .recipe-management-header {
-    flex-direction: column;
-    align-items: stretch !important;
-    gap: 8px;
-  }
-  .recipe-management-actions {
-    flex-wrap: wrap;
-    justify-content: stretch;
-  }
-  .recipe-management-actions .btn {
-    flex: 1;
-    min-width: 0;
   }
 
   /* Prevent horizontal overflow in modals/forms */
@@ -1479,11 +994,6 @@ label {
     min-width: 0 !important;
   }
 
-  .day-persons-badge {
-    padding: 4px 8px;
-    font-size: 12px;
-  }
-
   /* Touch-friendly minimum sizes */
   .btn-sm {
     min-height: 32px;
@@ -1494,11 +1004,6 @@ label {
   }
   .pill {
     min-height: 32px;
-  }
-
-  /* Prevent horizontal scroll leaking into body */
-  .plan-view-mobile {
-    overflow-x: hidden;
   }
 }
 
@@ -1709,233 +1214,6 @@ label {
 }
 .btn-deny:hover { background: #c82333; }
 
-/* ======================== Nutrition Table ======================== */
-
-.nutrition-section {
-  margin-top: 20px;
-  padding: 16px;
-  border: 1px solid var(--border-light);
-  border-radius: var(--radius-md);
-  background: var(--surface-0);
-}
-
-.nutrition-header {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--text-h);
-  margin-bottom: 12px;
-}
-
-.nutrition-grid {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 16px;
-}
-
-.nutrition-item {
-  text-align: center;
-  flex: 1;
-}
-
-.nutrition-value {
-  font-size: 22px;
-  font-weight: 700;
-  color: var(--text-h);
-  line-height: 1.2;
-}
-
-.nutrition-unit {
-  font-size: 13px;
-  font-weight: 400;
-  color: var(--text-muted);
-}
-
-.nutrition-label {
-  font-size: 11px;
-  color: var(--text-muted);
-  margin-top: 2px;
-}
-
-.nutrition-bar-chart {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-bottom: 12px;
-}
-
-.nutrition-bar-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.nutrition-bar-label {
-  width: 70px;
-  font-size: 12px;
-  color: var(--text);
-  flex-shrink: 0;
-}
-
-.nutrition-bar-track {
-  flex: 1;
-  height: 12px;
-  background: #e9ecef;
-  border-radius: 6px;
-  position: relative;
-  overflow: visible;
-}
-
-.nutrition-bar-fill {
-  height: 100%;
-  border-radius: 6px;
-  transition: width 0.4s ease;
-  min-width: 2px;
-}
-
-.nutrition-bar-target {
-  position: absolute;
-  left: 50%;
-  top: -2px;
-  bottom: -2px;
-  width: 2px;
-  background: #495057;
-  border-radius: 1px;
-}
-
-.nutrition-bar-percent {
-  width: 40px;
-  text-align: right;
-  font-size: 11px;
-  color: var(--text-muted);
-  flex-shrink: 0;
-}
-
-.nutrition-portion-slider {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 12px;
-}
-
-.nutrition-portion-badge {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-h);
-  min-width: 75px;
-  text-align: right;
-}
-
-.nutrition-recommendation {
-  font-size: 13px;
-  color: var(--text-h);
-  background: var(--surface-1, rgba(59, 91, 219, 0.08));
-  border: 1px solid var(--border-light);
-  padding: 8px 12px;
-  border-radius: var(--radius-sm);
-  margin-bottom: 10px;
-  text-align: center;
-}
-
-.nutrition-disclaimer {
-  font-size: 11px;
-  color: var(--text-muted);
-  font-style: italic;
-}
-
-/* Nutritional score badge (recipe detail header) */
-.nutrition-score-badge {
-  display: inline-block;
-  margin-left: 8px;
-  padding: 1px 8px;
-  border-radius: 10px;
-  color: #fff;
-  font-size: 12px;
-  font-weight: 700;
-  vertical-align: middle;
-}
-
-/* Nutritional score badge (recipe card, overlaid on photo) */
-.recipe-score-badge {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  min-width: 26px;
-  height: 26px;
-  padding: 0 6px;
-  border-radius: 13px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: #fff;
-  font-size: 13px;
-  font-weight: 700;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
-}
-
-/* Protein density badge (g protein / 100 kcal), top-left of the recipe card photo */
-.recipe-protein-badge {
-  position: absolute;
-  top: 8px;
-  left: 8px;
-  height: 26px;
-  padding: 0 7px;
-  border-radius: 13px;
-  display: flex;
-  align-items: center;
-  background: #1c7ed6;
-  color: #fff;
-  font-size: 12px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
-}
-.recipe-protein-badge-shifted { left: 34px; }
-
-/* Expandable micronutrient detail */
-.nutrition-micros {
-  margin-top: 12px;
-  border-top: 1px solid var(--border-light);
-  padding-top: 8px;
-}
-.nutrition-micros-toggle {
-  background: none;
-  border: none;
-  cursor: pointer;
-  font-size: 13px;
-  font-weight: 600;
-  color: inherit;
-  padding: 4px 0;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  width: 100%;
-  text-align: left;
-}
-.nutrition-micros-chevron { font-size: 10px; color: var(--text-muted); }
-.nutrition-micro-grid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 0 20px;
-  margin-top: 6px;
-}
-.nutrition-micro-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  font-size: 12px;
-  padding: 4px 0;
-  border-bottom: 1px dotted var(--border-light);
-}
-.nutrition-micro-label { color: var(--text-muted); }
-.nutrition-micro-value { font-variant-numeric: tabular-nums; font-weight: 600; }
-.nutrition-micro-unit { font-weight: 400; color: var(--text-muted); margin-left: 2px; font-size: 11px; }
-.nutrition-micro-empty { font-size: 12px; color: var(--text-muted); padding: 8px 0; }
-
-@media (max-width: 640px) {
-  .nutrition-micro-grid { grid-template-columns: 1fr; }
-}
-
 /* ======================== User Settings ======================== */
 
 .user-settings {
@@ -2131,19 +1409,6 @@ label {
 @media (max-width: 768px) {
   .user-settings {
     padding: 16px;
-  }
-
-  .nutrition-grid {
-    gap: 4px;
-  }
-
-  .nutrition-value {
-    font-size: 18px;
-  }
-
-  .nutrition-bar-label {
-    width: 55px;
-    font-size: 11px;
   }
 
   .settings-field {
@@ -2549,17 +1814,6 @@ label {
 
 /* ======================== Day label (score, kcal/protein coverage) ======================== */
 
-.day-nutrition-portal-tooltip {
-  background: #fff;
-  border: 1px solid #ddd;
-  border-radius: 8px;
-  padding: 10px 14px;
-  box-shadow: 0 4px 12px rgba(0,0,0,0.12);
-  width: 340px;
-  max-width: calc(100vw - 16px);
-  box-sizing: border-box;
-}
-
 .day-nutrition-rows {
   display: flex;
   flex-direction: column;
@@ -2574,25 +1828,6 @@ label {
   white-space: nowrap;
 }
 
-.day-nutrition-dot-mini {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  flex-shrink: 0;
-}
-
-.day-nutrition-label {
-  width: 72px;
-  color: #555;
-}
-
-.day-nutrition-values {
-  flex: 1;
-  text-align: right;
-  color: #333;
-  font-variant-numeric: tabular-nums;
-}
-
 .day-nutrition-pct {
   width: 38px;
   text-align: right;
@@ -2600,52 +1835,10 @@ label {
   font-variant-numeric: tabular-nums;
 }
 
-.day-nutrition-popup {
-  background: #fff;
-  border-radius: 12px;
-  padding: 16px 20px;
-  margin: auto;
-  max-width: 380px;
-  width: 92%;
-  max-height: 85vh;
-  overflow-y: auto;
-  box-sizing: border-box;
-}
-
 /* Dot + protein share ("P: 78%") next to each day */
-.day-nutrition-indicator {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 4px;
-  cursor: pointer;
-}
-.day-target-pct {
-  font-size: 11px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.day-target-pct-empty { color: var(--text-muted); font-weight: normal; }
-.day-nutrition-indicator-stacked {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0;
-  line-height: 1.35;
-}
-.day-name-trigger { cursor: pointer; }
-.day-name-trigger:hover { text-decoration: underline dotted; text-underline-offset: 3px; }
 .day-score-text-green { color: var(--score-text-green); }
 .day-score-text-yellow { color: var(--score-text-yellow); }
 .day-score-text-red { color: var(--score-text-red); }
-
-/* Mobile: indicator inline with header */
-.mobile-day-header .day-nutrition-indicator {
-  margin-top: 0;
-  margin-left: 8px;
-  vertical-align: middle;
-}
 
 /* ===== Monthly nutrition report ===== */
 .report-view {
@@ -2790,18 +1983,6 @@ label {
 }
 
 /* ===== Plan score (badge + popup) ===== */
-.plan-score-badge {
-  border: none;
-  border-radius: 10px;
-  color: #fff;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  line-height: 1.4;
-}
-.plan-score-badge-md { font-size: 12px; padding: 3px 9px; }
-.plan-score-badge-sm { font-size: 11px; padding: 1px 7px; }
-
 .plan-score-popup { width: min(520px, 94vw); }
 .plan-score-popup-header {
   display: flex;
@@ -2913,16 +2094,6 @@ label {
 }
 .plan-score-day:hover { background: var(--surface-2); }
 .plan-score-day-date { width: 72px; font-size: 13px; flex-shrink: 0; }
-.plan-score-day-score {
-  min-width: 30px;
-  text-align: center;
-  border-radius: 9px;
-  color: #fff;
-  font-size: 12px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  padding: 1px 6px;
-}
 .plan-score-day-weakest { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .plan-score-day-detail { padding: 4px 8px 8px 88px; }
 .plan-score-optimize {
@@ -2943,8 +2114,6 @@ label {
 
 /* ===== Quick meals (eaten without recipe) ===== */
 /* Split row „🍽️ QuickMeal | 🥢 Wok“ above the recipe list (tap mode) */
-.quick-meal-entry { margin-bottom: 10px; display: flex; gap: 8px; }
-.quick-meal-entry .btn { flex: 1; min-width: 0; min-height: 36px; }
 .quick-meal-dialog { width: min(560px, 94vw); display: flex; flex-direction: column; gap: 12px; }
 .quick-meal-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
 .quick-meal-header h3 { margin: 0; color: var(--text-h); }
@@ -3114,7 +2283,6 @@ label {
 }
 .quick-meal-row-meta { font-size: 12px; line-height: 1.3; color: var(--text); }
 .quick-meal-row-meta strong { font-weight: 600; }
-.quick-meal-star,
 .quick-meal-edit {
   flex-shrink: 0;
   width: 36px;
@@ -3126,7 +2294,6 @@ label {
   font-size: 19px;
   color: var(--text);
 }
-.quick-meal-star.is-starred { color: var(--color-warning); }
 .quick-meal-edit { font-size: 15px; }
 .quick-meal-empty { padding: 28px 12px; text-align: center; font-size: 13px; line-height: 1.5; color: var(--text); }
 
@@ -3180,62 +2347,8 @@ label {
   .canteen-pages > * { flex: 0 0 100%; min-width: 0; scroll-snap-align: start; }
 }
 
-/* Caption above the plan-wide extras table (distinguishes it from the per-day snack column) */
-.extras-caption { margin-top: 24px; font-size: 12px; color: var(--text-muted); }
-
-/* ===== Ingredient subheadings (recipe view + form) ===== */
-/* Recipe view: the ingredient column floats along while the steps scroll (desktop, two columns).
-   align-self: start — a stretched grid item has no room to stick. */
-.recipe-detail-ingredients { text-align: left; }
-.recipe-detail-grid.has-steps .recipe-detail-ingredients {
-  position: sticky;
-  top: 8px;
-  align-self: start;
-  max-height: calc(85vh - 64px);
-  overflow-y: auto;
-}
-.recipe-detail-steps { text-align: left; }
-/* List heading (Zutaten, Zubereitung) with „Zurücksetzen“ for the ticks on the right. */
-.recipe-list-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 24px; }
-.recipe-ticks-reset {
-  display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 6px;
-  border: 0; border-radius: var(--radius-sm); background: none;
-  font: inherit; font-size: 12px; color: var(--text); cursor: pointer;
-}
-.recipe-ticks-reset:hover { color: var(--text-h); background: var(--surface-2); }
-.recipe-ticks-reset:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 1px; }
-.recipe-scale-hint { margin: 6px 0 0; font-size: 13px; color: var(--text); }
 /* {…} quantities of the recipe text, scaled with the servings (src/utils/recipeQuantities.ts) */
 .recipe-qty { background: color-mix(in srgb, var(--accent) 16%, transparent); color: inherit; font-weight: 600; border-radius: 4px; padding: 0 2px; }
-.recipe-floating-ingredients { display: none; }
-@media (max-width: 768px) {
-  /* One column: a sticky list would cover the steps — a pill at the top of the steps opens it instead. */
-  .recipe-detail-grid.has-steps .recipe-detail-ingredients { position: static; max-height: none; overflow: visible; }
-  .recipe-floating-ingredients { display: block; position: sticky; top: 0; height: 0; z-index: 5; }
-  /* The pill sits on the right of this heading: „Zurücksetzen“ goes next to the title instead. */
-  .recipe-detail-steps .recipe-list-head { justify-content: flex-start; }
-  .recipe-floating-ingredients-toggle {
-    position: absolute; right: 0; top: 4px;
-    padding: 6px 12px; font-size: 13px; line-height: 1.3;
-    border: 1px solid var(--border); border-radius: 999px;
-    background: var(--surface-0); color: var(--text-h);
-    box-shadow: var(--shadow-md); cursor: pointer;
-  }
-  .recipe-floating-ingredients-panel {
-    position: absolute; left: 0; right: 0; top: 42px;
-    max-height: 55vh; overflow-y: auto;
-    padding: 4px 12px; text-align: left;
-    background: var(--surface-0); border: 1px solid var(--border);
-    border-radius: var(--radius-md); box-shadow: var(--shadow-lg);
-  }
-}
-.recipe-ingredient-section { font-weight: 700; color: var(--text-h); font-size: 14px; margin: 12px 0 -2px; }
-/* One row = label: box and name tick the ingredient off, the amount stays its own button. */
-.recipe-ingredient-list { margin: 8px 0; padding: 0; list-style: none; font-size: 14px; color: var(--text); text-align: left; }
-.recipe-ingredient-row { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 8px; align-items: start; padding: 4px 0; font: inherit; line-height: 1.4; color: inherit; cursor: pointer; }
-.recipe-ingredient-row > input { width: 16px; height: 16px; margin: 2px 0 0 1px; accent-color: var(--color-primary); cursor: pointer; }
-.recipe-ingredient-row.is-done > span { opacity: 0.5; text-decoration: line-through; }
-@media (max-width: 768px) { .recipe-ingredient-row { padding: 7px 0; } }
 
 /* ===== Wok planner ===== */
 /* The window reuses the QuickMeal classes (header, tabs, rows); these cover the builder. One
@@ -3351,8 +2464,8 @@ label {
 .protein-gap-list .btn { grid-area: btn; padding: 2px 8px; font-size: 12px; white-space: nowrap; }
 
 /* ===== Portion optimizer (day popup + plan popup) ===== */
-.optimizer-mode { display: inline-flex; gap: 4px; }
-.optimizer-mode .pill { font-size: 11px; padding: 2px 8px; white-space: nowrap; }
+.optimizer-mode { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.optimizer-mode .pill { min-height: 28px; font-size: 12.5px; padding: 2px 10px; white-space: nowrap; }
 .day-optimizer {
   margin-top: 10px;
   padding-top: 8px;
@@ -3375,77 +2488,6 @@ label {
 .plan-score-section-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
 .plan-score-section-row .plan-score-section-title { margin-bottom: 8px; }
 .plan-score-protein { margin-top: 10px; font-size: 13px; font-variant-numeric: tabular-nums; }
-
-/* Add mode: protein density the target day needs (MealHistory) */
-.tap-protein-hint {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
-  font-size: 12px;
-  margin-bottom: 8px;
-  padding: 6px 10px;
-  border-radius: var(--radius-md);
-  background: var(--surface-2);
-}
-.tap-protein-hint-toggle {
-  width: 100%;
-  flex-wrap: nowrap;
-  justify-content: flex-start;
-  border: 1px solid transparent;
-  font: inherit;
-  font-size: 12px;
-  color: var(--text);
-  text-align: left;
-  cursor: pointer;
-}
-.tap-protein-hint-toggle.is-active {
-  border-color: var(--accent-border);
-  background: var(--accent-bg);
-}
-.tap-protein-need {
-  flex-shrink: 0;
-  font-weight: 700;
-  color: var(--text-h);
-  white-space: nowrap;
-}
-.tap-protein-gap {
-  flex: 1;
-  min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-/* Kippschalter für „nur passende“ */
-.tap-protein-switch {
-  position: relative;
-  flex-shrink: 0;
-  width: 28px;
-  height: 16px;
-  border-radius: 8px;
-  background: var(--border-input);
-  transition: background var(--transition-fast);
-}
-.tap-protein-switch::after {
-  content: '';
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: #fff;
-  transition: transform var(--transition-fast);
-}
-.tap-protein-hint-toggle.is-active .tap-protein-switch {
-  background: var(--color-primary);
-}
-.tap-protein-hint-toggle.is-active .tap-protein-switch::after {
-  transform: translateX(12px);
-}
-.recipe-protein-badge-fits { background: #2b8a3e; box-shadow: 0 0 0 2px #fff, 0 1px 4px rgba(0, 0, 0, 0.35); }
-.recipe-protein-badge-short { background: #868e96; opacity: 0.6; }
 
 /* ===== Protein-Upgrade ===== */
 .protein-upgrade { width: min(600px, 94vw); display: flex; flex-direction: column; gap: 10px; }
@@ -3488,8 +2530,7 @@ label {
 @media (min-width: 769px) and (max-width: 1280px) {
   /* Volle Breite nutzen statt 85% */
   .plan-view-container,
-  .plan-overview-container,
-  .recipe-management-container {
+  .plan-overview-container {
     width: 100% !important;
     max-width: none !important;
     padding: 16px 20px !important;
@@ -3498,39 +2539,8 @@ label {
     padding: 16px 20px;
   }
 
-  /* Header kompakter, damit die Navigation in eine Zeile passt */
-  .app-header {
-    padding: 10px 16px;
-    gap: 8px;
-  }
-  .app-header > div:first-child {
-    gap: 8px !important;
-    min-width: 0;
-    flex-wrap: wrap;
-  }
-  .app-header-title {
-    font-size: 17px;
-  }
-  .app-header-user {
-    gap: 6px;
-    font-size: 12px;
-    flex-shrink: 0;
-  }
-  .app-header-user > span {
-    max-width: 150px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
   .panel {
     padding: 14px;
-  }
-
-  /* Plan-Kopfzeile: darf umbrechen statt zu überlaufen */
-  .date-range-bar {
-    flex-wrap: wrap;
-    gap: 10px;
   }
 
   /* Rezept-Spalte schmaler */
@@ -3550,23 +2560,15 @@ label {
   }
 
   /* Visueller Modus: flachere Kacheln, schmalere Datumsspalte */
-  .visual-plan-grid {
-    grid-template-columns: 72px repeat(4, minmax(0, 1fr));
-    gap: 6px;
-  }
   .visual-plan-grid-header-cell {
     padding: 6px 2px;
     font-size: 11px;
     letter-spacing: 0.2px;
   }
-  .visual-day-label,
   .visual-meal-slot {
     height: 168px;
     min-height: 168px;
     max-height: 168px;
-  }
-  .visual-day-label {
-    font-size: 11px;
   }
 
   /* Rezeptkarten: bei schmaler Breite mehr pro Zeile zulassen */
@@ -3600,12 +2602,6 @@ label {
     height: 70vh;
     max-height: none;
   }
-  /* Volle Breite: Rezepte nebeneinander statt als eine Riesenspalte */
-  .meal-plan-grid-side .meal-history-list {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-    align-items: start;
-  }
 }
 
 /* Touch-Geräte ohne Hover (iPad): Aktionen auf Rezeptkacheln dauerhaft zeigen,
@@ -3622,90 +2618,6 @@ label {
 }
 
 /* ===== Kompakte Rezeptliste (umschaltbar, Standard auf dem Handy) ===== */
-.meal-history-list.meal-history-list-rows {
-  gap: 6px;
-}
-
-.recipe-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  padding: 6px 10px 6px 6px;
-  background: var(--surface-0);
-  border: 1px solid var(--border-light);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-card);
-  color: var(--text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.meal-plan-grid-side .meal-history-list.meal-history-list-rows {
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  align-items: stretch;
-}
-
-.recipe-row:active {
-  background: var(--surface-1);
-}
-
-.recipe-row-thumb {
-  flex-shrink: 0;
-  width: 56px;
-  height: 56px;
-  border-radius: var(--radius-sm);
-  overflow: hidden;
-}
-
-.recipe-row-thumb img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-
-.recipe-row-thumb .recipe-card-photo-placeholder::before {
-  font-size: 22px;
-}
-
-.recipe-row-body {
-  flex: 1;
-  min-width: 0;
-}
-
-.recipe-row-title {
-  font-size: 15px;
-  font-weight: 600;
-  line-height: 1.25;
-  color: var(--text-h);
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
-.recipe-row-star {
-  color: var(--color-warning);
-}
-
-.recipe-row-meta {
-  margin-top: 2px;
-  font-size: 12px;
-  color: var(--text);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.recipe-row-badges {
-  flex-shrink: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 4px;
-}
 
 .recipe-row-badge {
   min-width: 34px;
@@ -3944,50 +2856,6 @@ label {
   padding: 0 6px;
   margin-right: 6px;
   font-size: 11px;
-}
-
-/* Rezeptfenster: Aktionsleiste oben; auf dem Handy Nebenaktionen im ⋯-Menü */
-.recipe-detail-actions {
-  display: flex;
-  justify-content: flex-end;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 8px;
-}
-.recipe-detail-more {
-  position: relative;
-}
-.recipe-detail-more-btn {
-  padding: 6px 12px;
-  font-size: 16px;
-  line-height: 1.2;
-}
-.recipe-detail-more-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 10;
-}
-.recipe-detail-more-menu {
-  position: absolute;
-  top: calc(100% + 4px);
-  right: 0;
-  z-index: 11;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 200px;
-  padding: 8px;
-  background: var(--surface-0);
-  border: 1px solid var(--border-light);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-lg);
-}
-.recipe-detail-more-menu > .btn {
-  width: 100%;
-  justify-content: flex-start;
-  text-align: left;
-  white-space: nowrap;
 }
 
 /* ===== 🏃 Flexibler Sportmodus: Training pro Tag ===== */
@@ -4284,12 +3152,6 @@ label {
 .calc-bank-warning {
   color: var(--color-warning);
 }
-.day-bank-mark {
-  font-size: 10px;
-  font-weight: 600;
-  color: var(--accent);
-  white-space: nowrap;
-}
 
 .calc-bank-limited {
   font-size: 12px;
@@ -4445,10 +3307,6 @@ label {
 .recipe-history-when { color: var(--text); min-width: 108px; font-variant-numeric: tabular-nums; }
 .recipe-history-engine { font-size: 12px; padding: 0 6px; border-radius: 999px; background: var(--surface-2); }
 .recipe-history-summary { color: var(--text); }
-/* Recipe view: recipe made with an older engine */
-.recipe-engine-upgrade { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 10px 0 0; font-size: 13px; color: var(--text); }
-.recipe-engine-upgrade button { font-size: 13px; }
-.recipe-engine-upgrade.is-check { padding: 6px 10px; border-radius: 8px; background: color-mix(in srgb, var(--color-warning-hover) 14%, transparent); color: var(--text-h); }
 
 /* 🧩 Linked recipes: field of the recipe form (SubRecipesField) and links in the recipe view */
 .sub-recipes { margin: 22px 0 0; text-align: left; }
@@ -4471,10 +3329,6 @@ label {
 }
 .sub-recipe-suggestions button { display: block; width: 100%; padding: 8px 10px; border: 0; background: none; color: var(--text-h); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
 .sub-recipe-suggestions button:hover { background: var(--surface-2); }
-.recipe-linked-list { margin: 8px 0; padding: 0; list-style: none; font-size: 14px; text-align: left; }
-.recipe-linked-list button { padding: 6px 8px; border: 1px solid var(--border-light); border-radius: var(--radius-sm); background: var(--surface-1); color: var(--text-h); font: inherit; text-align: left; cursor: pointer; }
-.recipe-linked-list button:hover { background: var(--surface-2); }
-.recipe-linked-name { text-decoration: underline; text-underline-offset: 2px; }
 
 /* ===== Recipe text (RecipeText.tsx): steps, boxes, time chips, temperatures, amounts ===== */
 .visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }

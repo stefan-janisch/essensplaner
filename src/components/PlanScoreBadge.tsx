@@ -1,13 +1,14 @@
 import { useMemo, useState } from 'react';
 import { format, parseISO } from 'date-fns';
 import { de } from 'date-fns/locale';
+import { X } from 'lucide-react';
 import { useMealPlan } from '../context/MealPlanContext';
 import { usePlanScore, useScoringInputs } from '../hooks/usePlanScore';
 import { calculatePlanScore, optimizePlan } from '../utils/dayScore';
 import type { PlanDayScore, PlanScore, ServingChange, TargetsForDate } from '../utils/dayScore';
 import { COLOR_HEX } from '../utils/nutritionColors';
 import type { MealPlan } from '../types/index.js';
-import { DayScoreBreakdown } from './DayLabel';
+import { DayScoreBreakdown } from './DayCell';
 import { ModalPortal } from './Modal';
 import { ProteinGapSuggestions } from './ProteinGapSuggestions';
 import { OptimizerModeToggle } from './DayPortionOptimizer';
@@ -19,33 +20,19 @@ import { PlanScoreChipDetail } from './PlanScoreDetails';
 import { hasComponentDetail } from '../utils/dayScore';
 import type { DayScoreComponent } from '../utils/dayScore';
 
-const TITLE = 'Plan-Score 0–100: Ø Tages-Score — wie gut die geplanten Tage deine Nährwert-Ziele treffen';
+const TITLE = 'Plan-Score 0–100: Durchschnitt der fertig geplanten Tage';
 
-/** Small coloured score pill. Clickable (opens the detail popup) only for the active plan. */
-export function PlanScoreBadge({ plan, interactive = false, size = 'md' }: {
-  plan: MealPlan;
-  interactive?: boolean;
-  size?: 'sm' | 'md';
-}) {
+/**
+ * The plan's score — only once a day is finished (utils/dayStatus.ts): a plan that is just being
+ * filled is not „bad“. With `onOpen` a button (opens PlanScorePopup).
+ */
+export function PlanScoreBadge({ plan, onOpen }: { plan: MealPlan; onOpen?: () => void }) {
   const score = usePlanScore(plan);
-  const [open, setOpen] = useState(false);
   if (!score || score.score === null) return null;
-
-  return (
-    <>
-      <button
-        type="button"
-        className={`plan-score-badge plan-score-badge-${size}`}
-        style={{ backgroundColor: COLOR_HEX[score.color], cursor: interactive ? 'pointer' : 'default' }}
-        title={TITLE}
-        onClick={interactive ? (e) => { e.stopPropagation(); setOpen(true); } : undefined}
-        tabIndex={interactive ? 0 : -1}
-      >
-        {size === 'md' ? `Score ${score.score}` : score.score}
-      </button>
-      {open && <PlanScorePopup plan={plan} score={score} onClose={() => setOpen(false)} />}
-    </>
-  );
+  const className = `plan-score-badge is-${score.color}`;
+  return onOpen
+    ? <button type="button" className={className} title={TITLE} onClick={onOpen}>Score {score.score}</button>
+    : <span className={className} title={TITLE}>Score {score.score}</span>;
 }
 
 function formatDay(date: string) {
@@ -82,7 +69,13 @@ function proteinBalance(plan: PlanScore, targetsFor: TargetsForDate) {
   };
 }
 
-function PlanScorePopup({ plan, score, onClose }: { plan: MealPlan; score: PlanScore; onClose: () => void }) {
+/** Score, coverage and days of a plan, and the portion optimizer. */
+export function PlanScorePopup({ plan, onClose }: { plan: MealPlan; onClose: () => void }) {
+  const score = usePlanScore(plan);
+  return score && <PlanScoreDialog plan={plan} score={score} onClose={onClose} />;
+}
+
+function PlanScoreDialog({ plan, score, onClose }: { plan: MealPlan; score: PlanScore; onClose: () => void }) {
   const { updateEntryServings, nutritionProfile, activity, sport } = useMealPlan();
   const { targetsFor, microRefs, mealsById, personsFor } = useScoringInputs(plan);
   const [mode] = useOptimizerMode();
@@ -95,10 +88,18 @@ function PlanScorePopup({ plan, score, onClose }: { plan: MealPlan; score: PlanS
     if (!plan.entries) return null;
     const today = format(new Date(), 'yyyy-MM-dd');
     const { changes, override } = optimizePlan(plan.entries, mealsById, targetsFor, microRefs, personsFor, today, mode);
-    const after = calculatePlanScore(plan.entries, mealsById, targetsFor, microRefs, personsFor, plan.startDate, plan.endDate, override);
-    return { changes, after: after.score ?? 0, afterPlan: after };
+    // Before and after over ALL planned days, also those still open: scaling the portions may be
+    // just what makes them reach the target.
+    const total = (o?: Map<number, number>) =>
+      calculatePlanScore(plan.entries!, mealsById, targetsFor, microRefs, personsFor, plan.startDate, plan.endDate, o);
+    const before = total();
+    const after = total(override);
+    return { changes, before: before.score ?? 0, beforePlan: before, after: after.score ?? 0, afterPlan: after };
   }, [plan.entries, plan.startDate, plan.endDate, mealsById, targetsFor, microRefs, personsFor, mode]);
   const balance = useMemo(() => proteinBalance(score, targetsFor), [score, targetsFor]);
+
+  const allDays = [...score.days.map(d => ({ ...d, open: false })), ...score.openDays.map(d => ({ ...d, open: true }))]
+    .sort((a, b) => a.date.localeCompare(b.date));
 
   const apply = () => {
     if (!optimization) return;
@@ -115,13 +116,13 @@ function PlanScorePopup({ plan, score, onClose }: { plan: MealPlan; score: PlanS
   // What counts as "better" depends on the mode, because each one trades a different thing away.
   // A better score always counts: a calorie surplus is penalised hard, so the right move for an
   // overshooting day is to cut portions — which lowers protein coverage while lifting the score.
-  const scoreImproves = !!optimization && optimization.after > (score.score ?? 0);
+  const scoreImproves = !!optimization && optimization.after > optimization.before;
   const proteinImproves = !!optimization
-    && avgPercent(optimization.afterPlan, 'protein') > avgPercent(score, 'protein');
+    && avgPercent(optimization.afterPlan, 'protein') > avgPercent(optimization.beforePlan, 'protein');
   // Deficit mode: bringing an over-budget plan down is the point, even without more protein.
   const kcalImproves = !!optimization
-    && avgPercent(score, 'kcal') > 100
-    && avgPercent(optimization.afterPlan, 'kcal') < avgPercent(score, 'kcal');
+    && avgPercent(optimization.beforePlan, 'kcal') > 100
+    && avgPercent(optimization.afterPlan, 'kcal') < avgPercent(optimization.beforePlan, 'kcal');
   const canImprove = !!optimization && optimization.changes.length > 0 && (
     mode === 'score' ? scoreImproves
       : mode === 'deficit' ? (kcalImproves || proteinImproves || scoreImproves)
@@ -135,17 +136,20 @@ function PlanScorePopup({ plan, score, onClose }: { plan: MealPlan; score: PlanS
           <div className="plan-score-popup-header">
             <div>
               <div className="plan-score-popup-title">
-                Plan-Score <strong style={{ color: COLOR_HEX[score.color] }}>{score.score}</strong>
-                <span className="plan-score-muted"> / 100</span>
+                {score.score === null ? 'Noch kein Plan-Score' : (
+                  <>Plan-Score <strong className={`day-score-text-${score.color}`}>{score.score}</strong><span className="plan-score-muted"> von 100</span></>
+                )}
               </div>
               <div className="plan-score-muted">
-                Ø der Tages-Scores · {score.daysScored} von {score.daysTotal} Tagen bewertet
+                {score.score === null
+                  ? 'Er kommt mit dem ersten fertigen Tag: Mittag- und Abendessen stehen oder 90 % der Kalorien sind erreicht.'
+                  : `Durchschnitt der fertigen Tage, ${score.daysScored} von ${score.daysTotal}`}
               </div>
             </div>
-            <button className="btn-ghost" onClick={onClose} style={{ fontSize: '16px' }} aria-label="Schließen">{'✗'}</button>
+            <button type="button" className="icon-btn" onClick={onClose} aria-label="Schließen"><X size={20} aria-hidden /></button>
           </div>
 
-          <h4 className="plan-score-section-title">Zielabdeckung Ø pro Tag</h4>
+          {score.avgPercent.length > 0 && <h4 className="plan-score-section-title">Zielabdeckung Ø pro Tag</h4>}
           <div className="plan-score-chips">
             {score.avgPercent.map(a => {
               const clickable = hasComponentDetail(a.key);
@@ -160,7 +164,7 @@ function PlanScorePopup({ plan, score, onClose }: { plan: MealPlan; score: PlanS
                   disabled={!clickable}
                   title={clickable ? `${a.label}: Details anzeigen` : undefined}
                 >
-                  {a.label} <strong style={{ color: COLOR_HEX[a.color] }}>{a.percent}%</strong>
+                  {a.label} <strong className={`day-score-text-${a.color}`}>{a.percent} %</strong>
                   {clickable && <span className="plan-score-chip-chevron">{isOpen ? '▾' : '▸'}</span>}
                 </button>
               );
@@ -185,9 +189,9 @@ function PlanScorePopup({ plan, score, onClose }: { plan: MealPlan; score: PlanS
             </div>
           )}
 
-          <h4 className="plan-score-section-title">Tage</h4>
+          {allDays.length > 0 && <h4 className="plan-score-section-title">Tage</h4>}
           <div className="plan-score-days">
-            {score.days.map(d => (
+            {allDays.map(({ open, ...d }) => (
               <div key={d.date}>
                 <button
                   type="button"
@@ -195,9 +199,9 @@ function PlanScorePopup({ plan, score, onClose }: { plan: MealPlan; score: PlanS
                   onClick={() => setExpandedDay(expandedDay === d.date ? null : d.date)}
                 >
                   <span className="plan-score-day-date">{formatDay(d.date)}</span>
-                  <span className="plan-score-day-score" style={{ background: COLOR_HEX[d.day.color] }}>{d.day.score}</span>
+                  {!open && <span className={`plan-score-badge is-${d.day.color}`}>{d.day.score}</span>}
                   <span className="plan-score-muted plan-score-day-weakest">
-                    schwächster Wert: {d.weakest.label} {d.weakest.percent}%
+                    {open ? 'noch nicht fertig geplant' : `schwächster Wert: ${d.weakest.label} ${d.weakest.percent} %`}
                   </span>
                   <span className="plan-score-muted">{expandedDay === d.date ? '▾' : '▸'}</span>
                 </button>
@@ -225,13 +229,14 @@ function PlanScorePopup({ plan, score, onClose }: { plan: MealPlan; score: PlanS
               <div className="plan-score-optimize">
                 {mode !== 'score' ? (
                   <span>
-                    Protein Ø {avgPercent(score, 'protein')} % → <strong style={{ color: avgPercent(optimization!.afterPlan, 'protein') >= avgPercent(score, 'protein') ? COLOR_HEX.green : undefined }}>{avgPercent(optimization!.afterPlan, 'protein')} %</strong>
-                    {' · '}kcal Ø {avgPercent(score, 'kcal')} % → <strong style={{ color: kcalImproves ? COLOR_HEX.green : undefined }}>{avgPercent(optimization!.afterPlan, 'kcal')} %</strong>
-                    {' · '}Score {score.score} → <strong>{optimization!.after}</strong>
+                    {score.openDays.length > 0 && 'Alle geplanten Tage: '}
+                    Protein Ø {avgPercent(optimization!.beforePlan, 'protein')} % → <strong className={proteinImproves ? 'day-score-text-green' : undefined}>{avgPercent(optimization!.afterPlan, 'protein')} %</strong>
+                    {' · '}kcal Ø {avgPercent(optimization!.beforePlan, 'kcal')} % → <strong className={kcalImproves ? 'day-score-text-green' : undefined}>{avgPercent(optimization!.afterPlan, 'kcal')} %</strong>
+                    {' · '}Score {optimization!.before} → <strong>{optimization!.after}</strong>
                   </span>
                 ) : (
                   <span>
-                    Mit optimierten Portionen: <strong>{score.score}</strong> → <strong style={{ color: COLOR_HEX.green }}>{optimization!.after}</strong>
+                    Mit optimierten Portionen: <strong>{optimization!.before}</strong> → <strong className="day-score-text-green">{optimization!.after}</strong>
                   </span>
                 )}
                 <button className="btn btn-primary btn-sm" onClick={apply}>Portionen optimieren</button>

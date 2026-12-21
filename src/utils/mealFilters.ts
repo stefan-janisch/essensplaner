@@ -3,18 +3,15 @@ import { parseTag } from '../constants/tags';
 import { getCategoryLabel } from '../constants/categories';
 import { computeNutritionScore, computeProteinDensity } from './nutritionScore';
 
-export type RatingComparator = 'gte' | 'eq' | 'lte';
-
-export interface MealFilterOptions {
-  starFilter: 'all' | 'starred';
-  categoryFilter: string;
-  tagFilter: string[];
-  maxPrepTime: number | '' | null;
-  maxTotalTime: number | '' | null;
-  searchQuery: string;
-  ratingFilter?: number | '';
-  ratingComparator?: RatingComparator;
-  minProtein?: number | '';
+export interface RecipeFilters {
+  favorites: boolean;
+  category: string;
+  tags: string[];
+  maxPrepTime: number | null;
+  maxTotalTime: number | null;
+  /** 3, 4, 5 = at least so many stars; 0 = not rated yet. */
+  rating: number | null;
+  minProtein: number | null;
 }
 
 export type SortBy = 'name' | 'rating' | 'newest' | 'kcal' | 'protein' | 'proteinDensity' | 'fiber' | 'sugar' | 'score';
@@ -34,49 +31,35 @@ export const SORT_OPTIONS: { value: SortBy; label: string }[] = [
 
 export const DEFAULT_SORT_BY: SortBy = 'score';
 
-export function filterMeals(meals: Meal[], options: MealFilterOptions): Meal[] {
-  const { starFilter, categoryFilter, tagFilter, maxPrepTime, maxTotalTime, searchQuery } = options;
+/** Recipes matching all filters and the search text; tags of one group are alternatives. */
+export function filterMeals(meals: Meal[], filters: RecipeFilters, search: string): Meal[] {
+  const tagGroups = new Map<string, string[]>();
+  filters.tags.forEach(t => {
+    const key = parseTag(t)?.key;
+    if (key) tagGroups.set(key, [...(tagGroups.get(key) ?? []), t]);
+  });
+  const q = search.trim().toLowerCase();
 
   return meals.filter(meal => {
-    if (starFilter === 'starred' && !meal.starred) return false;
-    if (categoryFilter && meal.category !== categoryFilter) return false;
-    if (tagFilter.length > 0) {
-      const filtersByGroup: Record<string, string[]> = {};
-      tagFilter.forEach(t => {
-        const p = parseTag(t);
-        if (p) {
-          if (!filtersByGroup[p.key]) filtersByGroup[p.key] = [];
-          filtersByGroup[p.key].push(t);
-        }
-      });
-      for (const groupTags of Object.values(filtersByGroup)) {
-        if (!groupTags.some(t => meal.tags?.includes(t))) return false;
-      }
+    if (filters.favorites && !meal.starred) return false;
+    if (filters.category && meal.category !== filters.category) return false;
+    if (![...tagGroups.values()].every(group => group.some(t => meal.tags?.includes(t)))) return false;
+    if (filters.rating === 0 && meal.rating) return false;
+    if (filters.rating && (meal.rating || 0) < filters.rating) return false;
+    if (filters.minProtein && (meal.nutritionPerServing?.protein ?? 0) < filters.minProtein) return false;
+    if (filters.maxPrepTime) {
+      const prep = meal.prepTime ?? meal.totalTime;
+      if (!prep || prep > filters.maxPrepTime) return false;
     }
-    if (options.ratingFilter !== undefined && options.ratingFilter !== '') {
-      const r = meal.rating || 0;
-      const cmp = options.ratingComparator || 'gte';
-      if (cmp === 'gte' && r < options.ratingFilter) return false;
-      if (cmp === 'eq' && r !== options.ratingFilter) return false;
-      if (cmp === 'lte' && r > options.ratingFilter) return false;
+    if (filters.maxTotalTime) {
+      const total = meal.totalTime ?? meal.prepTime;
+      if (!total || total > filters.maxTotalTime) return false;
     }
-    if (options.minProtein !== undefined && options.minProtein !== '') {
-      const protein = meal.nutritionPerServing?.protein ?? 0;
-      if (protein < options.minProtein) return false;
-    }
-    if (maxPrepTime) {
-      const effectivePrepTime = meal.prepTime ?? meal.totalTime;
-      if (!effectivePrepTime || effectivePrepTime > maxPrepTime) return false;
-    }
-    if (maxTotalTime && (!meal.totalTime || meal.totalTime > maxTotalTime)) return false;
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase();
-      return meal.name.toLowerCase().includes(q) ||
-        meal.ingredients.some(ing => ing.name.toLowerCase().includes(q)) ||
-        meal.tags?.some(t => t.toLowerCase().includes(q)) ||
-        (meal.category && getCategoryLabel(meal.category)?.toLowerCase().includes(q));
-    }
-    return true;
+    return !q
+      || meal.name.toLowerCase().includes(q)
+      || meal.ingredients.some(ing => ing.name.toLowerCase().includes(q))
+      || !!meal.tags?.some(t => t.toLowerCase().includes(q))
+      || !!getCategoryLabel(meal.category)?.toLowerCase().includes(q);
   });
 }
 
@@ -99,16 +82,4 @@ export function sortMeals(meals: Meal[], sortBy: SortBy, options?: { pinStarred?
       default: return a.name.localeCompare(b.name);
     }
   });
-}
-
-export function buildTagValuesByGroup(meals: Meal[]): Record<string, Set<string>> {
-  const map: Record<string, Set<string>> = {};
-  meals.forEach(m => m.tags?.forEach(t => {
-    const p = parseTag(t);
-    if (p) {
-      if (!map[p.key]) map[p.key] = new Set();
-      map[p.key].add(p.value);
-    }
-  }));
-  return map;
 }

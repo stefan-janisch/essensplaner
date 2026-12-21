@@ -1,5 +1,6 @@
 import React, { useContext, useState } from 'react';
 import { useDroppable } from '@dnd-kit/core';
+import { Ban, Plus, StickyNote } from 'lucide-react';
 import { useMealPlan } from '../context/MealPlanContext';
 import type { MealType } from '../types/index.js';
 import { MenuAddContext } from './PlanViewLayout';
@@ -41,8 +42,9 @@ export const VisualMealCell: React.FC<VisualMealCellProps> = ({ date, mealType }
       className="visual-meal-slot-note-badge"
       onClick={(e) => { e.stopPropagation(); openNoteEditor(); }}
       title={slotNote.note}
+      aria-label={`Notiz: ${slotNote.note}`}
     >
-      📝
+      <StickyNote size={12} aria-hidden />
     </button>
   );
 
@@ -71,35 +73,15 @@ export const VisualMealCell: React.FC<VisualMealCellProps> = ({ date, mealType }
       }}
     >
       {entries.length === 0 || !primaryMeal ? (
-        <div className="visual-meal-slot-empty" style={{ opacity: isSlotDisabled ? 0.4 : undefined }}>
+        <div className="visual-meal-slot-empty meal-slot is-empty">
           {isSlotDisabled ? (
-            <span
-              style={{ cursor: 'pointer', fontSize: '20px' }}
-              onClick={() => toggleSlotDisabled(date, mealType)}
-              title="Slot aktivieren"
-            >
-              ✗
-            </span>
-          ) : (
-            <>
-              <span
-                style={{ cursor: 'pointer', opacity: 0.3, fontSize: '20px' }}
-                onClick={() => toggleSlotDisabled(date, mealType)}
-                title="Slot deaktivieren"
-              >
-                —
-              </span>
-              {onAddRequest && (
-                <button
-                  className="btn-ghost"
-                  onClick={() => onAddRequest(date, mealType)}
-                  style={{ color: 'var(--accent)', fontSize: '20px', padding: '0 4px', opacity: 0.5 }}
-                  title="Rezept hinzufügen"
-                >
-                  +
-                </button>
-              )}
-            </>
+            <button type="button" className="slot-off" onClick={() => toggleSlotDisabled(date, mealType)} title="Doch etwas essen">fällt aus</button>
+          ) : onAddRequest && (
+            <div className="slot-actions">
+              <button type="button" className="slot-add" onClick={() => onAddRequest(date, mealType)} title="Rezept hinzufügen"><Plus size={16} aria-hidden /> Rezept</button>
+              <button type="button" className="slot-tool" onClick={openNoteEditor} aria-label="Notiz" title="Notiz hinzufügen"><StickyNote size={16} aria-hidden /></button>
+              <button type="button" className="slot-tool" onClick={() => toggleSlotDisabled(date, mealType)} aria-label="Mahlzeit fällt aus" title="Mahlzeit fällt aus (z. B. auswärts essen)"><Ban size={16} aria-hidden /></button>
+            </div>
           )}
         </div>
       ) : (

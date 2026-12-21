@@ -1,7 +1,10 @@
 import React from 'react';
+import { Check } from 'lucide-react';
 import { useMealCellItemActions } from '../hooks/useMealCellItemActions';
-import { RecipeDetailModal, EditRecipeModal } from './RecipeManagement';
+import { RecipeDetailModal } from './RecipeDetail';
 import { formatPortionWeight, portionWeightTitle } from '../utils/portionWeight';
+import { formatValue, wrappableName } from '../utils/displayFormat';
+import { PlanMealMenu } from './MealPlanTable';
 import { ServingsInput } from './ServingsInput';
 import type { Meal, MealPlanEntry } from '../types/index.js';
 
@@ -18,6 +21,7 @@ export const VisualMealCellItem: React.FC<VisualMealCellItemProps> = ({ entry, m
     attributes,
     listeners,
     setNodeRef,
+    setActivatorNodeRef,
     dragStyle,
     isDragging,
     isEditing,
@@ -25,135 +29,70 @@ export const VisualMealCellItem: React.FC<VisualMealCellItemProps> = ({ entry, m
     setEditServings,
     showRecipeCard,
     setShowRecipeCard,
-    showEdit,
-    setShowEdit,
     handleRemove,
     handleToggleEnabled,
     handleEditServings,
     handleSaveServings,
-    toggleMealStar,
-    updateMeal,
   } = useMealCellItemActions({ entry, meal });
 
   const portionWeight = formatPortionWeight(meal, entry.servings);
 
   return (
+    <>
     <div
-      ref={setNodeRef}
-      className="visual-meal-card"
-      style={{
-        ...dragStyle,
-        opacity: isDragging ? 0.5 : entry.enabled ? 1 : 0.4,
-      }}
+      ref={node => { setNodeRef(node); setActivatorNodeRef(node); }}
+      className={`visual-meal-card${entry.enabled ? '' : ' is-cooked'}`}
+      style={{ ...dragStyle, opacity: isDragging ? 0.5 : undefined }}
       onClick={() => setShowRecipeCard(true)}
+      {...listeners}
+      {...attributes}
+      role="group"
+      aria-label={`${meal.name} verschieben`}
     >
       <div className="visual-meal-card-photo">
         {meal.photoUrl ? (
-          <img src={`${API_URL}${meal.photoUrl}`} alt={meal.name} />
+          <img src={`${API_URL}${meal.photoUrl}`} alt="" />
         ) : (
           <div className="visual-meal-card-photo-placeholder" aria-hidden="true" />
         )}
+        {!entry.enabled && <span className="visual-meal-cooked"><Check size={13} aria-hidden /> gekocht</span>}
       </div>
-      <h4 className="visual-meal-card-title" title={meal.name}><span>{meal.name}</span></h4>
+      <button type="button" className="visual-meal-card-title" title={meal.name}><span>{wrappableName(meal.name)}</span></button>
 
-      <div className="visual-meal-card-overlay">
-        <div className="visual-meal-card-overlay-row">
-          <span
-            className="visual-meal-card-icon-btn"
-            style={{ cursor: isDragging ? 'grabbing' : 'grab', userSelect: 'none' }}
-            title="Ziehen um zu verschieben"
-            onClick={(e) => e.stopPropagation()}
-            {...listeners}
-            {...attributes}
-          >
-            ⠿
-          </span>
-          <div style={{ display: 'flex', gap: '4px' }}>
-            {onAddAnother && (
-              <button
-                className="visual-meal-card-icon-btn"
-                onClick={(e) => { e.stopPropagation(); onAddAnother(); }}
-                title="Weiteres Rezept hinzufügen"
-              >
-                +
-              </button>
-            )}
-            {meal.recipeUrl && (
-              <a
-                href={meal.recipeUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="visual-meal-card-icon-btn"
-                onClick={(e) => e.stopPropagation()}
-                title="Rezept-Website öffnen"
-              >
-                🔗
-              </a>
-            )}
-            <button
-              className="visual-meal-card-icon-btn"
-              onClick={handleToggleEnabled}
-              title={entry.enabled ? 'Deaktivieren' : 'Aktivieren'}
-            >
-              {entry.enabled ? '✓' : '✗'}
-            </button>
-          </div>
+      <div className="visual-meal-card-overlay" onClick={isEditing ? e => e.stopPropagation() : undefined}>
+        <div className="visual-meal-card-overlay-row is-end">
+          <PlanMealMenu entry={entry} meal={meal} className="visual-meal-card-icon-btn"
+            onServings={handleEditServings} onToggle={handleToggleEnabled} onRemove={handleRemove} onAddAnother={onAddAnother} />
         </div>
-
-        <div className="visual-meal-card-overlay-row" style={{ alignItems: 'flex-end' }}>
+        <div className="visual-meal-card-overlay-row">
           {isEditing ? (
-            <div
-              style={{ display: 'flex', gap: '4px', alignItems: 'center' }}
-              onClick={(e) => e.stopPropagation()}
-            >
+            <div style={{ display: 'flex', gap: '4px', alignItems: 'center' }}>
               <ServingsInput
                 value={editServings}
                 onChange={setEditServings}
                 onSubmit={handleSaveServings}
-                style={{ width: '44px', padding: '2px 4px', fontSize: '11px' }}
+                style={{ width: '48px', padding: '2px 4px', fontSize: '12px' }}
               />
-              <button className="btn btn-primary btn-sm" onClick={handleSaveServings} style={{ padding: '2px 6px', fontSize: '11px' }}>
-                OK
-              </button>
+              <button className="btn btn-primary btn-sm" onClick={handleSaveServings} style={{ padding: '2px 6px' }}>OK</button>
             </div>
           ) : (
-            <button
-              className="visual-meal-card-chip"
-              onClick={handleEditServings}
-              title={portionWeightTitle(meal, entry.servings) ?? 'Portionen bearbeiten'}
-            >
-              {entry.servings.toLocaleString('de-DE', { maximumFractionDigits: 2 })} Port.{portionWeight ? ` · ${portionWeight}` : ''} ✎
+            <button type="button" className="visual-meal-card-chip" onClick={handleEditServings} title={portionWeightTitle(meal, entry.servings) ?? 'Portionen ändern'}>
+              {formatValue(entry.servings)} {entry.servings === 1 ? 'Portion' : 'Portionen'}{portionWeight ? `, ${portionWeight}` : ''}
             </button>
           )}
-          <button
-            className="visual-meal-card-icon-btn"
-            onClick={handleRemove}
-            title="Entfernen"
-          >
-            🗑
-          </button>
         </div>
       </div>
-
-      {showRecipeCard && (
-        <RecipeDetailModal
-          meal={meal}
-          servings={entry.servings}
-          entryId={entry.id}
-          entryDate={entry.date}
-          onClose={() => setShowRecipeCard(false)}
-          onEdit={() => { setShowRecipeCard(false); setShowEdit(true); }}
-          onToggleStar={() => toggleMealStar(meal.id)}
-          onSetRating={(r) => {
-            // eslint-disable-next-line @typescript-eslint/no-unused-vars
-            const { id: _, ...rest } = meal;
-            updateMeal(meal.id, { ...rest, rating: r || undefined });
-          }}
-        />
-      )}
-      {showEdit && (
-        <EditRecipeModal meal={meal} onClose={() => setShowEdit(false)} />
-      )}
     </div>
+    {/* Not inside the card: its clicks and drags would reach the card through React. */}
+    {showRecipeCard && (
+      <RecipeDetailModal
+        meal={meal}
+        servings={entry.servings}
+        entryId={entry.id}
+        entryDate={entry.date}
+        onClose={() => setShowRecipeCard(false)}
+      />
+    )}
+    </>
   );
 };

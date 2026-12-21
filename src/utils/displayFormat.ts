@@ -1,3 +1,5 @@
+import type { Meal } from '../types/index.js';
+
 /** Numbers and times as shown in the app: German comma, no false precision. */
 
 /** 843.7 → „844“, 1230.5 → „1.231“, 85.6 → „85,6“, 2 → „2“. */
@@ -13,10 +15,16 @@ export function formatMinutes(minutes: number): string {
   return `${Math.floor(total / 60)} Std.${rest ? ` ${rest} Min.` : ''}`;
 }
 
-/** Recipe card: „30 Min.“, „15+15 Min.“ (preparation + rest), „5 Min. + 12 Std.“ */
-export function formatRecipeTime(prepTime?: number | null, totalTime?: number | null): string {
-  const rest = prepTime && totalTime ? totalTime - prepTime : 0;
-  if (!prepTime || rest <= 0) return formatMinutes(totalTime || prepTime || 0);
-  if (prepTime < 120 && rest < 120) return `${prepTime}+${rest} Min.`;
-  return `${formatMinutes(prepTime)} + ${formatMinutes(rest)}`;
+/** Recipe card: „545 kcal · 30 Min.“ (total time; the recipe view splits off the work); empty without data. */
+export function recipeFacts(meal: Meal, hideNutrition = false): string {
+  const time = meal.totalTime || meal.prepTime;
+  return [
+    !hideNutrition && meal.nutritionPerServing && `${Math.round(meal.nutritionPerServing.kcal)} kcal`,
+    time && formatMinutes(time),
+  ].filter(Boolean).join(' · ');
+}
+
+/** Recipe name for narrow columns: may wrap after a slash („Paprikahendl/Paprikas“). */
+export function wrappableName(name: string): string {
+  return name.replace(/\/(?=\S)/g, '/\u200B');
 }

@@ -1,16 +1,15 @@
 import { DndContext, DragOverlay, MouseSensor, TouchSensor, KeyboardSensor, useSensor, useSensors } from '@dnd-kit/core';
 import type { DragEndEvent, DragStartEvent } from '@dnd-kit/core';
-import { useState, useMemo, type ReactNode } from 'react';
+import { useState, useMemo, useRef, type ReactNode } from 'react';
 import { useMealPlan } from '../context/MealPlanContext';
 import { useIsMobile } from '../hooks/useIsMobile';
-import { DateRangeSelector } from './DateRangeSelector';
+import { PlanHeader } from './PlanHeader';
 import { MealHistory } from './MealHistory';
 import { ShoppingList } from './ShoppingList';
 import { MobileDayView } from './MobileDayView';
-import { MobileBottomTabs, type MobileTab } from './MobileBottomTabs';
 import { calculateNutritionGap } from '../utils/dailyNutrition';
 import { personsForDate } from '../utils/dayPersons';
-import type { Meal, MealType, NutritionInfo } from '../types/index.js';
+import type { Meal, MealPlan, MealType, NutritionInfo } from '../types/index.js';
 import React from 'react';
 
 // Context to pass tap-to-add handler down to MenuPlanTable cells
@@ -18,15 +17,19 @@ export const MenuAddContext = React.createContext<((date: string, mealType: Meal
 
 interface PlanViewLayoutProps {
   onBack: () => void;
+  onOpenPlan: (plan: MealPlan) => void;
   children: ReactNode;
   planType?: 'weekly' | 'menu';
+  /** Desktop: start with the shopping list open (address #einkauf). */
+  showShopping?: boolean;
 }
 
-export function PlanViewLayout({ onBack, children, planType = 'weekly' }: PlanViewLayoutProps) {
+export function PlanViewLayout({ onBack, onOpenPlan, children, planType = 'weekly', showShopping = false }: PlanViewLayoutProps) {
   const { addMealToSlot, moveEntry, activePlan, allMealsForActivePlan, defaultServings, targetsForDate } = useMealPlan();
   const isMobile = useIsMobile();
   const [activeMeal, setActiveMeal] = useState<Meal | null>(null);
-  const [activeTab, setActiveTab] = useState<MobileTab>('plan');
+  const [shoppingOpen, setShoppingOpen] = useState(showShopping);
+  const shoppingRef = useRef<HTMLDivElement>(null);
   const [addTarget, setAddTarget] = useState<{ date: string; mealType: MealType } | null>(null);
 
   // Maus: Drag ab 5px Bewegung. Touch (iPad): erst nach kurzem Halten, damit Scrollen weiter funktioniert.
@@ -89,48 +92,20 @@ export function PlanViewLayout({ onBack, children, planType = 'weekly' }: PlanVi
     setAddTarget(null);
   };
 
+  const openShopping = () => {
+    setShoppingOpen(true);
+    shoppingRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+  const header = <PlanHeader onBack={onBack} onOpenPlan={onOpenPlan} onShowShopping={openShopping} />;
+
+  // Phone: one day per page; the shopping list is a page of its own (bottom bar).
   if (isMobile) {
-    // Menüpläne: children direkt rendern + tap-to-add für Rezepte
-    if (planType === 'menu') {
-      return (
-        <div className="plan-view-mobile">
-          <DateRangeSelector onBack={onBack} />
-          <div style={{ padding: '0 12px 80px' }}>
-            {activeTab === 'plan' && (
-              <MenuAddContext.Provider value={handleAddRequest}>
-                {children}
-              </MenuAddContext.Provider>
-            )}
-            {activeTab === 'shopping' && <ShoppingList defaultExpanded />}
-          </div>
-
-          {addTarget && (
-            <div className="mobile-recipe-overlay">
-              <MealHistory
-                tapMode={addTarget}
-                onTapSelect={handleTapSelect}
-                onCancelTap={handleCancelAdd}
-              />
-            </div>
-          )}
-
-          <MobileBottomTabs activeTab={activeTab} onChange={setActiveTab} />
-        </div>
-      );
-    }
-
     return (
       <div className="plan-view-mobile">
-        <DateRangeSelector onBack={onBack} />
-
-        {activeTab === 'plan' && (
-          <MobileDayView onAddRequest={handleAddRequest} />
-        )}
-        {activeTab === 'shopping' && (
-          <ShoppingList defaultExpanded />
-        )}
-
-        {/* Rezeptauswahl als Fullscreen-Overlay wenn "+" getippt */}
+        {header}
+        {planType === 'menu'
+          ? <MenuAddContext.Provider value={handleAddRequest}>{children}</MenuAddContext.Provider>
+          : <MobileDayView key={activePlan?.id} onAddRequest={handleAddRequest} />}
         {addTarget && (
           <div className="mobile-recipe-overlay">
             <MealHistory
@@ -141,8 +116,6 @@ export function PlanViewLayout({ onBack, children, planType = 'weekly' }: PlanVi
             />
           </div>
         )}
-
-        <MobileBottomTabs activeTab={activeTab} onChange={setActiveTab} />
       </div>
     );
   }
@@ -150,7 +123,7 @@ export function PlanViewLayout({ onBack, children, planType = 'weekly' }: PlanVi
   return (
     <DndContext sensors={sensors} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
       <div className="plan-view-container">
-        <DateRangeSelector onBack={onBack} />
+        {header}
 
         <div className="meal-plan-grid">
           <div className="meal-plan-grid-main">
@@ -168,8 +141,8 @@ export function PlanViewLayout({ onBack, children, planType = 'weekly' }: PlanVi
             />
           </div>
 
-          <div className="meal-plan-grid-shopping">
-            <ShoppingList />
+          <div className="meal-plan-grid-shopping" ref={shoppingRef}>
+            <ShoppingList expanded={shoppingOpen} onExpandedChange={setShoppingOpen} />
           </div>
         </div>
       </div>

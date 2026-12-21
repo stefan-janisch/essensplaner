@@ -32,13 +32,6 @@ export const shoppingIngredientsWithLinked = (meal: Meal, byId: MealLookup): Ing
 export const recipesUsing = (mealId: string, meals: Meal[]): Meal[] =>
   meals.filter(m => m.subRecipes?.some(link => link.mealId === mealId));
 
-/** Question before deleting a recipe; names the recipes that link to it. */
-export function deleteRecipeQuestion(meal: Meal, meals: Meal[]): string {
-  const users = recipesUsing(meal.id, meals).map(m => `„${m.name}“`);
-  const note = users.length > 0 ? `\n\nEs ist in ${users.join(', ')} verlinkt – dort fehlen dann seine Zutaten.` : '';
-  return `Rezept "${meal.name}" wirklich löschen?${note}`;
-}
-
 const urlKey = (url: string | undefined | null): string | null => {
   try {
     const u = new URL(url ?? '');

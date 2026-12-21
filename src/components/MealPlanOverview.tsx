@@ -205,7 +205,7 @@ export const MealPlanOverview: React.FC<MealPlanOverviewProps> = ({ onOpenPlan }
 
       <div style={{ fontSize: '13px', color: 'var(--text)', marginBottom: '16px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}>
         {planInfo(plan)}
-        <PlanScoreBadge plan={plan} size="sm" />
+        <PlanScoreBadge plan={plan} />
       </div>
 
       <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', justifyContent: 'center' }} onClick={e => e.stopPropagation()}>
@@ -245,7 +245,7 @@ export const MealPlanOverview: React.FC<MealPlanOverviewProps> = ({ onOpenPlan }
   return (
     <div className="plan-overview-container" style={{ padding: '24px 32px', width: '85%', margin: '0 auto' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px', gap: '12px', flexWrap: 'wrap' }}>
-        <h2 style={{ margin: 0, color: 'var(--text-h)' }}>Essenspläne</h2>
+        <h2 className="page-title">Essenspläne</h2>
         <div style={{ display: 'flex', gap: '12px', alignItems: 'center', flex: isMobile ? '1 1 100%' : undefined }}>
           <input
             className="input"

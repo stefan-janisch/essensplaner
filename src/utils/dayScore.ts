@@ -227,7 +227,10 @@ export type PlanDayScore = {
 export type PlanScore = {
   score: number | null;
   color: NutrientColor | 'gray';
+  /** The days the score is made of. */
   days: PlanDayScore[];
+  /** Days with recipes that are not finished yet (see dayStatus.ts) — not part of the score. */
+  openDays: PlanDayScore[];
   daysScored: number;
   daysTotal: number;
   /** Average % of target per component over scored days. */
@@ -272,7 +275,13 @@ export function calculateDayScore(
   return { day: scoreDay(sum.totals, sum.micros, targets, microRefs), totals: sum.totals };
 }
 
-/** Plan score = average day score over all days that contain at least one recipe with nutrition. */
+/** Tells finished days from half-planned ones (utils/dayStatus.ts). */
+export type IsDayFinished = (date: string, kcalPercent: number) => boolean;
+
+/**
+ * Plan score = average day score over the finished days that contain at least one recipe with
+ * nutrition; without `isFinished` over all of them (before/after comparison of the optimizer).
+ */
 export function calculatePlanScore(
   entries: MealPlanEntry[],
   mealsById: Map<string, Meal>,
@@ -282,19 +291,22 @@ export function calculatePlanScore(
   startDate: string | null,
   endDate: string | null,
   servingsOverride?: Map<number, number>,
+  isFinished?: IsDayFinished,
 ): PlanScore {
   const days: PlanDayScore[] = [];
+  const openDays: PlanDayScore[] = [];
   for (const [date, dayEntries] of [...groupByDate(entries)].sort(([a], [b]) => a.localeCompare(b))) {
     const sum = sumDay(dayEntries, mealsById, personsFor(date), servingsOverride);
     if (sum.counted === 0) continue;
     const day = scoreDay(sum.totals, sum.micros, targetsFor(date), microRefs);
     const weakest = day.components.reduce((w, c) => (c.points / c.maxPoints < w.points / w.maxPoints ? c : w));
-    days.push({ date, day, totals: sum.totals, micros: sum.micros, weakest });
+    const kcalPercent = day.components.find(c => c.key === 'kcal')?.percent ?? 0;
+    (!isFinished || isFinished(date, kcalPercent) ? days : openDays).push({ date, day, totals: sum.totals, micros: sum.micros, weakest });
   }
 
-  const daysTotal = Math.max(daysBetween(startDate, endDate), days.length);
+  const daysTotal = Math.max(daysBetween(startDate, endDate), days.length + openDays.length);
   if (days.length === 0) {
-    return { score: null, color: 'gray', days, daysScored: 0, daysTotal, avgPercent: [] };
+    return { score: null, color: 'gray', days, openDays, daysScored: 0, daysTotal, avgPercent: [] };
   }
 
   // Pro Tag auf 0..100 begrenzen, damit der Schnitt zu den angezeigten Tagesscores passt
@@ -321,7 +333,7 @@ export function calculatePlanScore(
     return { key, label: a.label, percent: Math.round(percent), color: key === 'kcal' ? getKcalColor(percent) : fractionColor(f) };
   });
 
-  return { score, color: getScoreColor(score), days, daysScored: days.length, daysTotal, avgPercent };
+  return { score, color: getScoreColor(score), days, openDays, daysScored: days.length, daysTotal, avgPercent };
 }
 
 // --- Optimizer ---
