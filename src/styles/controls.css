@@ -5,7 +5,7 @@
 .empty-hint { padding: 40px 20px; font-size: 15px; line-height: 1.5; text-align: center; color: var(--text); }
 .empty-hint p { margin: 0 0 14px; }
 
-:is(.icon-btn, .btn, .btn-outline, .link-btn, .chip, .segmented button, .stepper button, .score-btn, .heart-photo, .app-nav button, .mobile-nav button, .more-group button, .action-menu-item, .slot-add, .slot-tool, .slot-off, .day-bars, .day-finish, .day-persons-badge, .plan-meal-name, .plan-meal-meta, .plan-switch, .recipe-row-title, .recipe-card-title button, .recipe-card-add, .day-strip button, .mobile-slot-add, .mobile-meal-open, .rating-stars button, .recipe-view-comment, .slot-picker td button):focus-visible {
+:is(.icon-btn, .btn, .btn-outline, .link-btn, .chip, .segmented button, .stepper button, .score-btn, .heart-photo, .app-nav button, .mobile-nav button, .more-group button, .action-menu-item, .slot-add, .slot-tool, .slot-off, .day-score, .day-bars, .day-finish, .day-persons-badge, .plan-meal-name, .plan-meal-meta, .plan-switch, .recipe-row-title, .recipe-card-title button, .recipe-card-add, .day-strip button, .mobile-slot-add, .mobile-meal-open, .rating-stars button, .recipe-view-comment, .slot-picker td button):focus-visible {
   outline: 2px solid var(--color-primary); outline-offset: 2px;
 }
 

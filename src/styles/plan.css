@@ -108,6 +108,23 @@ button.plan-score-badge:hover { text-decoration: underline; text-underline-offse
 .day-bar.is-good .day-bar-value { color: var(--score-text-green); }
 .day-bar.is-off .day-bar-track > span { background: var(--mark-mid); }
 .day-bar.is-off .day-bar-value { color: var(--score-text-yellow); }
+/* Score of a finished day: a ring with the number. In the table it stands beside name and date (keeps the
+   rows low), and the cell is tinted from there like the recipe cards (--tone, at most 24 %). */
+.day-score { position: relative; flex: none; display: grid; place-items: center; width: 46px; height: 46px; padding: 0; border: 0; border-radius: 50%; background: var(--surface-0); font: inherit; cursor: pointer; }
+.day-score svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+.day-score circle { fill: none; stroke-width: 4; }
+.day-score-track { stroke: color-mix(in oklab, var(--tone) 24%, var(--surface-2)); }
+.day-score-arc { stroke-linecap: round; transition: stroke-dasharray 0.4s ease, stroke 0.4s ease; }
+.day-score strong { font-size: 16px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) { .day-score-arc { transition: none; } }
+@media (hover: hover) { .day-score:hover .day-score-track { stroke: color-mix(in oklab, var(--tone) 45%, var(--surface-2)); } }
+.day-cell.is-cell.has-tone { display: grid; grid-template-columns: 1fr auto auto 1fr; justify-items: center; column-gap: 0; }
+.day-cell.is-cell.has-tone > * { position: relative; grid-column: 1 / -1; }
+.day-cell.is-cell.has-tone > .day-score { grid-area: 1 / 2; width: 42px; height: 42px; margin-right: 10px; }
+.day-cell.is-cell.has-tone > .day-cell-name { grid-area: 1 / 3; align-self: center; line-height: 1.3; text-align: left; }
+.day-cell.is-cell.has-tone > .day-cell-name span { display: block; }
+.meal-table.is-plan td.meal-day { position: relative; }
+.day-cell.is-cell.has-tone::before { content: ''; position: absolute; inset: 0; background: radial-gradient(120% 110% at 0% 0%, color-mix(in oklab, var(--tone) 24%, var(--surface-0)), var(--surface-0) 75%); pointer-events: none; }
 .day-bank-note { font-size: 13px; line-height: 1.35; }
 .day-finish { display: inline-flex; align-items: center; gap: 5px; min-height: 28px; padding: 3px 8px; border: 0; border-radius: 6px; background: none; color: var(--text-link); font: inherit; font-size: 13px; font-weight: 600; line-height: 1.3; cursor: pointer; }
 .day-finish:hover { background: var(--color-primary-light); }
@@ -186,8 +203,9 @@ button.visual-meal-card-title { width: 100%; border-width: 1px 0 0; font: inheri
 .day-strip::-webkit-scrollbar { display: none; }
 .day-strip button { flex: 1 0 48px; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 0 7px; border: 1px solid var(--border-light); border-radius: 12px; background: var(--surface-0); color: var(--text); font: inherit; font-size: 13px; line-height: 1.2; cursor: pointer; }
 .day-strip strong { font-size: 18px; font-weight: 700; color: var(--text-h); }
-.day-strip i { width: 6px; height: 6px; border-radius: 50%; }
-.day-strip i.is-planned { background: var(--color-primary); }
+/* Dot: planned = grey, finished = colour of the score (inline) */
+.day-strip i { width: 7px; height: 7px; border-radius: 50%; }
+.day-strip i.is-planned { background: var(--mark-open); }
 .day-strip .is-today { border-color: var(--color-primary); }
 .day-strip .is-active { border-color: var(--fill-primary); background: var(--fill-primary); color: #fff; }
 .day-strip .is-active strong { color: inherit; }
@@ -199,6 +217,11 @@ button.visual-meal-card-title { width: 100%; border-width: 1px 0 0; font: inheri
 .day-cell.is-page .day-bars { grid-row: 2; max-width: none; margin-left: -4px; padding: 6px 4px; }
 .day-cell.is-page .day-bar { font-size: 14px; }
 .day-cell.is-page .day-bar-track { height: 8px; }
+.day-cell.is-page.has-tone { grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 12px; }
+.day-cell.is-page.has-tone > * { grid-column: 1 / -1; }
+.day-cell.is-page.has-tone > .day-score { grid-area: 2 / 1; }
+.day-cell.is-page.has-tone > .day-bars { grid-area: 2 / 2; margin-left: 0; }
+.day-cell.is-page.has-tone > .day-badges { grid-area: 2 / 3; }
 .day-cell.is-page .day-badges { grid-column: 2; grid-row: 2; flex-wrap: nowrap; }
 .day-cell.is-page .day-persons-badge { min-height: 44px; padding: 0 12px; border-radius: 10px; font-size: 15px; }
 .day-cell.is-page .day-finish { justify-self: start; min-height: 40px; margin: -4px 0 4px -8px; font-size: 15px; }
@@ -239,6 +262,8 @@ button.visual-meal-card-title { width: 100%; border-width: 1px 0 0; font: inheri
   .meal-plan-grid { grid-template-columns: minmax(0, 1fr) 300px; }
   .meal-table.is-plan th:first-child { width: 148px; }
   .meal-table.is-plan td.meal-day { padding: 10px 6px; }
+  .day-cell.is-cell.has-tone > .day-score { width: 38px; height: 38px; margin-right: 7px; }
+  .day-cell.is-cell .day-score strong { font-size: 15px; }
   .visual-plan-grid { grid-template-columns: 124px repeat(4, minmax(0, 1fr)); gap: 6px; }
   .plan-head-title h2 { font-size: 25px; }
   .visual-day-label .day-finish svg { display: none; }

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { format, parseISO } from 'date-fns';
 import { de } from 'date-fns/locale';
@@ -7,6 +7,7 @@ import { useIsMobile } from '../hooks/useIsMobile';
 import { useMealPlan } from '../context/MealPlanContext';
 import { useDayScore } from '../hooks/useDayScore';
 import type { calculateDayScore, DayScore, DayScoreComponent } from '../utils/dayScore';
+import { COLOR_MARK, scoreTone } from '../utils/nutritionColors';
 import type { NutrientColor } from '../utils/nutritionColors';
 import type { DayState } from '../utils/dayStatus';
 import { ModalPortal } from './Modal';
@@ -37,6 +38,22 @@ function DayBar({ letter, name, component, state }: {
       <span className="day-bar-track"><span style={{ width: `${Math.min(100, percent)}%` }} /></span>
       <span className="day-bar-value">{percent} %</span>
     </span>
+  );
+}
+
+/** The score of a finished day as a ring, filled as far as the score; opens the details like the bars. */
+function DayScoreRing({ day, date, onClick }: { day: DayScore; date: string; onClick: (e: React.MouseEvent<HTMLElement>) => void }) {
+  const label = `Tages-Score ${day.score} von 100 – Details anzeigen`;
+  return (
+    <button type="button" className="day-score" data-day-trigger={date} title={label} aria-label={label} onClick={onClick}>
+      <svg viewBox="0 0 44 44" aria-hidden>
+        <circle className="day-score-track" cx="22" cy="22" r="19.5" />
+        {day.score > 0 && (
+          <circle className="day-score-arc" cx="22" cy="22" r="19.5" pathLength={100} strokeDasharray={`${day.score} 100`} style={{ stroke: COLOR_MARK[day.color] }} />
+        )}
+      </svg>
+      <strong className={textClass(day.color)}>{day.score}</strong>
+    </button>
   );
 }
 
@@ -155,8 +172,8 @@ function BankNote({ date, short }: { date: string; short: boolean }) {
 }
 
 /**
- * A day of the plan: name and date, the K/P bars, the chips (persons, coffee, training). The bars
- * open the day score breakdown and its tools. `cell` = table and picture grid (centred), `page` =
+ * A day of the plan: name and date, the score once the day is finished, the K/P bars, the chips
+ * (persons, coffee, training). Score and bars open the day score breakdown and its tools. `cell` = table and picture grid (centred), `page` =
  * the day on the phone.
  */
 export function DayCell({ date, layout }: { date: string; layout: 'cell' | 'grid' | 'page' }) {
@@ -175,16 +192,18 @@ export function DayCell({ date, layout }: { date: string; layout: 'cell' | 'grid
   };
   const details: DetailsProps = { result, date, targets, state, onFinish: () => { finish(); close(); } };
   const day = parseISO(date);
+  const scored = state === 'done' && result ? result.day : null;
   const title = kcal && protein
-    ? `${kcal.actual} von ${kcal.target} kcal, ${protein.actual} von ${protein.target} g Protein${state === 'done' ? `, Tages-Score ${result!.day.score}` : ''} – Details anzeigen`
+    ? `${kcal.actual} von ${kcal.target} kcal, ${protein.actual} von ${protein.target} g Protein – Details anzeigen`
     : state === 'empty' ? 'Noch nichts geplant' : 'Keine Nährwertdaten';
 
   return (
-    <div className={`day-cell is-${layout}`}>
+    <div className={`day-cell is-${layout}${scored ? ' has-tone' : ''}`} style={scored ? { '--tone': scoreTone(scored.score) } as CSSProperties : undefined}>
       <div className="day-cell-name">
         <strong>{format(day, 'EEEE', { locale: de })}{layout === 'page' && ','}</strong>{' '}
         <span>{format(day, layout === 'page' ? 'd. MMMM' : 'd.M.', { locale: de })}</span>
       </div>
+      {scored && <DayScoreRing day={scored} date={date} onClick={toggle} />}
       <button type="button" className="day-bars" data-day-trigger={date} title={title} disabled={state === 'empty'} onClick={toggle}>
         <DayBar letter="K" name="Kalorien" component={kcal} state={state} />
         <DayBar letter="P" name="Protein" component={protein} state={state} />

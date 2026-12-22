@@ -14,8 +14,10 @@ import { PlanIngredientItem } from './PlanIngredientItem';
 import { PrepHints } from './PrepHints';
 import { usePrepHints } from '../hooks/usePrepHints';
 import { useMealCellItemActions } from '../hooks/useMealCellItemActions';
+import { usePlanScore } from '../hooks/usePlanScore';
 import { useSlotNote } from '../hooks/useSlotNote';
 import { formatValue } from '../utils/displayFormat';
+import { COLOR_MARK } from '../utils/nutritionColors';
 import { planDates } from '../utils/planDates';
 import { slotEntries } from '../utils/planIngredient';
 import { ServingsInput } from './ServingsInput';
@@ -146,6 +148,8 @@ export const MobileDayView: React.FC<MobileDayViewProps> = ({ onAddRequest }) =>
   const dates = planDates(activePlan);
   const todayIndex = Math.max(0, dates.indexOf(today));
   const [activeDayIndex, setActiveDayIndex] = useState(todayIndex);
+  const planScore = usePlanScore(activePlan);
+  const scores = new Map(planScore?.days.map(d => [d.date, d.day]));
   const planned = new Set((activePlan?.entries || []).filter(e => !e.personal).map(e => e.date));
 
   // Open on today
@@ -191,18 +195,19 @@ export const MobileDayView: React.FC<MobileDayViewProps> = ({ onAddRequest }) =>
       <div className="day-strip" ref={stripRef} role="group" aria-label="Tage">
         {dates.map((date, i) => {
           const d = parseISO(date);
+          const score = scores.get(date);
           return (
             <button
               key={date}
               type="button"
               className={`${i === activeDayIndex ? 'is-active' : ''}${date === today ? ' is-today' : ''}`}
               aria-pressed={i === activeDayIndex}
-              aria-label={`${format(d, 'EEEE, d. MMMM', { locale: de })}${planned.has(date) ? ', geplant' : ''}`}
+              aria-label={`${format(d, 'EEEE, d. MMMM', { locale: de })}${score ? `, Score ${score.score}` : planned.has(date) ? ', geplant' : ''}`}
               onClick={() => scrollToDay(i)}
             >
               <span>{format(d, 'EEEEEE', { locale: de })}</span>
               <strong>{format(d, 'd')}</strong>
-              <i className={planned.has(date) ? 'is-planned' : ''} aria-hidden />
+              <i className={planned.has(date) ? 'is-planned' : ''} style={score && i !== activeDayIndex ? { background: COLOR_MARK[score.color] } : undefined} aria-hidden />
             </button>
           );
         })}
