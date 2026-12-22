@@ -4,6 +4,7 @@ import db from '../db.js';
 import { requireAuth } from '../middleware/auth.js';
 import { rowToMeal } from '../utils/transformers.js';
 import { linkedRecipeRows } from '../linkedRecipes.js';
+import { applyPlanChanges, ChangeError } from '../planChanges.js';
 import { fillCoffeeHabit, resolveToday, setCoffeeCount, isDate, ownDrinkStmt } from '../coffee.js';
 
 const router = Router();
@@ -159,23 +160,16 @@ router.post('/', (req, res) => {
   }
 });
 
-// Get plan with entries + sharedMeals + collaborators
-router.get('/:planId', (req, res) => {
-  const plan = getPlanForUser(req.params.planId, req.userId);
-  if (!plan) {
-    return res.status(404).json({ error: 'Plan nicht gefunden' });
-  }
-
-  fillCoffeeHabit(plan, req.userId, resolveToday(req.query.today));
-
+/** The plan as the client keeps it: entries, extras, notes … and the meals of other members. */
+function planDetails(plan, userId) {
   // Personal entries (coffee) of other members of a shared plan stay private.
   const entries = db.prepare(
     'SELECT * FROM meal_plan_entries WHERE plan_id = ? AND (personal_user_id IS NULL OR personal_user_id = ?) ORDER BY date, meal_type'
-  ).all(plan.id, req.userId);
+  ).all(plan.id, userId);
 
   // Get user's own meal IDs
   const userMealIds = new Set(
-    db.prepare('SELECT id FROM meals WHERE user_id = ?').all(req.userId).map(r => r.id)
+    db.prepare('SELECT id FROM meals WHERE user_id = ?').all(userId).map(r => r.id)
   );
 
   // Find foreign meal IDs referenced in entries
@@ -221,8 +215,8 @@ router.get('/:planId', (req, res) => {
 
   const ownerRow = db.prepare('SELECT email FROM users WHERE id = ?').get(plan.user_id);
 
-  res.json({
-    ...rowToPlan(plan, req.userId),
+  return {
+    ...rowToPlan(plan, userId),
     ownerEmail: ownerRow?.email || null,
     entries: entries.map(rowToEntry),
     extras: extras.map(rowToExtra),
@@ -234,7 +228,36 @@ router.get('/:planId', (req, res) => {
     pantryBuys,
     sharedMeals,
     collaborators,
-  });
+  };
+}
+
+// Get plan with entries + sharedMeals + collaborators
+router.get('/:planId', (req, res) => {
+  const plan = getPlanForUser(req.params.planId, req.userId);
+  if (!plan) {
+    return res.status(404).json({ error: 'Plan nicht gefunden' });
+  }
+  fillCoffeeHabit(plan, req.userId, resolveToday(req.query.today));
+  res.json(planDetails(plan, req.userId));
+});
+
+// 💬 Several changes at once, all or none (server/planChanges.js). `undo: true` = `ops` is the
+// undo list of an earlier call: what is gone in the meantime is skipped.
+router.post('/:planId/changes', (req, res) => {
+  const plan = getPlanForUser(req.params.planId, req.userId);
+  if (!plan) return res.status(404).json({ error: 'Plan nicht gefunden' });
+  try {
+    const { undo, renamedMealIds } = applyPlanChanges({
+      plan, userId: req.userId, ops: req.body?.ops, lenient: req.body?.undo === true,
+      mayUseMeal: id => isPlanMemberMeal(plan, id),
+    });
+    const renamed = renamedMealIds.map(id => rowToMeal(db.prepare('SELECT * FROM meals WHERE id = ?').get(id)));
+    res.json({ plan: planDetails(plan, req.userId), undo, renamedMeals: renamed });
+  } catch (err) {
+    if (err instanceof ChangeError) return res.status(err.status).json({ error: err.message });
+    console.error('Apply plan changes error:', err);
+    res.status(500).json({ error: 'Die Änderungen konnten nicht gespeichert werden' });
+  }
 });
 
 // Update plan metadata

@@ -13,6 +13,7 @@ import { ShoppingList } from './ShoppingList';
 import { MobileDayView } from './MobileDayView';
 import { calculateNutritionGap } from '../utils/dailyNutrition';
 import { personsForDate } from '../utils/dayPersons';
+import { closePlanChat } from '../utils/planChatStore';
 import type { Meal, MealPlan, MealType, NutritionInfo } from '../types/index.js';
 import React from 'react';
 
@@ -112,6 +113,7 @@ export function PlanViewLayout({ onBack, onOpenPlan, children, planType = 'weekl
 
   const handleAddRequest = (date: string, mealType: MealType) => {
     setAddTarget({ date, mealType });
+    closePlanChat(); // it stands where the recipes are
     // Recipes below the plan instead of beside it (iPad portrait): go there, and back after the choice.
     const main = mainRef.current, side = sideRef.current;
     if (main && side && side.offsetTop >= main.offsetTop + main.offsetHeight) {

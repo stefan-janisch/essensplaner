@@ -14,6 +14,7 @@ import { componentHeadings, buildSectionMessages, sectionsFromAnswer } from './i
 import { ALLOWED_DISPLAY_UNITS, ALLOWED_SHOPPING_UNITS, aliasUnit, canonicalUnit, toShoppingUnit, kitchenRound, normalizeGarlic, fixShoppingOutliers } from './utils/ingredientUnits.js';
 import { RECIPE_STYLE_RULES, AUSTRIAN_TERMS_DOC, INGREDIENT_ORDER_RULE, buildCleanRecipeMessages, stripQuantityMarkers } from './recipeStyle.js';
 import { createRecipeChatHandler } from './recipeChat.js';
+import { createPlanChatHandler, planChatCheckHandler } from './planChat.js';
 import { createReparseHandler } from './recipeReparse.js';
 import { collectRecipeLinks, linksFromText, findSubRecipes, linkedRecipesNote } from './subRecipes.js';
 import { copyMealWithLinked, ingredientsWithLinked, linksOf } from './linkedRecipes.js';
@@ -1268,6 +1269,9 @@ app.post('/api/convert-units', requireAuth,
 // Recipe chat — multi-turn conversation about a specific recipe
 // 💬 Recipe chat — prompt, propose_recipe tool and NDJSON streaming in server/recipeChat.js.
 app.post('/api/recipe-chat', requireAuth, aiLimiter, createRecipeChatHandler({ openaiClient, logAiUsage }));
+// 💬 Plan chat — server/planChat.js. The second route takes what the client computed for the model.
+app.post('/api/plan-chat', requireAuth, aiLimiter, createPlanChatHandler({ openaiClient, logAiUsage }));
+app.post('/api/plan-chat/checks/:id', requireAuth, planChatCheckHandler);
 // 🔄 Re-parse a saved recipe with the current engine (server/recipeReparse.js); saves nothing.
 app.post('/api/meals/:id/reparse', requireAuth, aiLimiter, createReparseHandler({ openaiClient, logAiUsage }));
 

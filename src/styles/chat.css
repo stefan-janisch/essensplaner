@@ -1,0 +1,111 @@
+/* 💬 Plan chat (PlanChat.tsx): a panel on the right, the page beside it gets narrower; on the phone it
+   covers the screen. Bubbles, reasoning and settings are those of the recipe chat (App.css). */
+:root { --chat-w: 440px; }
+
+.plan-chat {
+  position: fixed; top: 0; right: 0; bottom: 0; z-index: 950; display: flex; flex-direction: column; width: min(var(--chat-w), 100vw);
+  border-left: 1px solid var(--border); background-color: var(--surface-1); color: var(--text); font-size: 15px; line-height: 1.45; text-align: left;
+}
+.plan-chat > header { display: flex; align-items: center; gap: 4px; padding: calc(10px + env(safe-area-inset-top, 0px)) 12px 10px 20px; border-bottom: 1px solid var(--border-light); background: var(--surface-0); }
+.plan-chat > header > div { flex: 1; min-width: 0; }
+.plan-chat > header h2 { margin: 0; font-size: 21px; line-height: 1.2; }
+.plan-chat > header p { margin: 0; overflow: hidden; font-size: 13.5px; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
+.plan-chat-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 14px; padding: 16px 20px 20px; }
+.plan-chat-intro { margin: 0; font-size: 15px; }
+
+.plan-chat .recipe-chat-bubble { font-size: 15px; line-height: 1.5; }
+.plan-chat .recipe-chat-bubble-assistant { max-width: 100%; padding: 0; border: 0; border-radius: 0; background: none; color: var(--text-h); }
+.plan-chat .recipe-chat-reasoning { max-width: 100%; font-size: 13px; line-height: 1.45; }
+.plan-chat .recipe-chat-meta, .plan-chat .recipe-chat-note { font-size: 12px; }
+.plan-chat .recipe-chat-status, .plan-chat .recipe-chat-elapsed { font-size: 13px; }
+.plan-chat .recipe-chat-error { margin: 0; font-size: 14px; text-align: left; }
+
+/* Ready-made questions */
+.plan-prompts { display: grid; gap: 18px; }
+.plan-prompts h3 { margin: 0 0 6px; font: 700 15px/1.3 var(--sans); color: var(--text-h); }
+.plan-prompts section { display: grid; }
+.plan-prompts button { display: flex; align-items: center; gap: 14px; min-height: 52px; padding: 7px 14px; border: 1px solid var(--border-light); border-top-width: 0; background: var(--surface-0); color: var(--text-h); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+.plan-prompts h3 + button { border-top-width: 1px; border-radius: var(--radius-md) var(--radius-md) 0 0; }
+.plan-prompts button:last-child { border-radius: 0 0 var(--radius-md) var(--radius-md); }
+.plan-prompts h3 + button:last-child { border-radius: var(--radius-md); }
+.plan-prompts button > svg { flex: none; color: var(--color-primary); }
+.plan-prompts small { display: block; font-size: 13.5px; font-weight: 400; color: var(--text); }
+@media (hover: hover) { .plan-prompts button:hover { background: var(--color-primary-light); } }
+:is(.plan-prompts button, .plan-chat-field button, .plan-effect > button):focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; }
+
+/* Input */
+.plan-chat > footer { padding: 12px 16px calc(10px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--border-light); background: var(--surface-0); }
+.plan-chat-field { display: flex; align-items: flex-end; gap: 6px; padding: 4px; border: 1px solid var(--border-input); border-radius: 12px; background: var(--surface-0); }
+.plan-chat-field:focus-within { border-color: var(--color-primary); box-shadow: 0 0 0 1px var(--color-primary); }
+.plan-chat-field textarea { flex: 1; min-width: 0; max-height: 32vh; padding: 8px 4px 8px 10px; border: 0; outline: 0; resize: none; background: none; color: var(--text-h); font: inherit; font-size: 16px; line-height: 1.4; }
+.plan-chat-field textarea::placeholder { color: var(--text-muted); opacity: 1; }
+.plan-chat-field button { display: grid; place-items: center; flex: none; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 9px; background: var(--fill-primary); color: #fff; cursor: pointer; }
+.plan-chat-field button:disabled { background: var(--surface-2); color: var(--text-muted); cursor: default; }
+.plan-chat-tools { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 6px; min-height: 30px; }
+.plan-chat-tools .link-btn.is-quiet { margin-left: auto; color: var(--text); font-weight: 400; }
+.plan-chat .recipe-chat-settings { font-size: 13px; }
+.plan-chat .recipe-chat-settings select { min-height: 34px; font-size: 14px; }
+
+/* Proposal */
+.plan-proposal { display: grid; gap: 12px; padding: 14px 16px; border: 1px solid var(--accent-border); border-radius: var(--radius-md); background: var(--surface-0); }
+.plan-proposal.is-discarded, .plan-proposal.is-undone { border-color: var(--border-light); }
+:is(.plan-proposal.is-discarded, .plan-proposal.is-undone) > :is(ul, div) { opacity: 0.6; }
+.plan-proposal > header { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.plan-proposal > header strong { font: 650 18px/1.25 var(--heading); font-variant-numeric: lining-nums; color: var(--text-h); }
+.plan-proposal > header span { flex: none; font-size: 13.5px; }
+.plan-proposal.is-applied > header span { font-weight: 600; color: var(--text-primary); }
+.plan-changes { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; color: var(--text-h); }
+.plan-changes li { display: flex; align-items: flex-start; gap: 10px; }
+.plan-changes label { flex: 1; display: flex; align-items: flex-start; gap: 10px; min-width: 0; cursor: pointer; }
+.plan-changes li > span, .plan-changes label > span { flex: 1; min-width: 0; line-height: 1.4; overflow-wrap: anywhere; }
+.plan-changes input { flex: none; width: 19px; height: 19px; margin: 1px 0 0; accent-color: var(--fill-primary); }
+.plan-changes small { display: block; font-size: 13px; color: var(--text); }
+.plan-changes .is-off label > span { text-decoration: line-through; opacity: 0.6; }
+.plan-changes .link-btn { flex: none; font-size: 13.5px; font-weight: 400; }
+.plan-draft { display: grid; gap: 4px; padding: 12px 14px; border-radius: var(--radius-sm); background: var(--surface-1); }
+.plan-draft > strong { color: var(--text-h); }
+.plan-draft > small { font-size: 13px; }
+.plan-draft > ul { margin: 2px 0; padding-left: 18px; }
+.plan-draft > .link-btn { justify-self: start; }
+.plan-draft .set-field { margin-top: 4px; }
+.plan-draft-recipe > ul { margin: 4px 0 14px; padding: 0; list-style: none; color: var(--text-h); }
+.plan-draft-recipe > ul > .is-heading { margin-top: 8px; font-weight: 600; }
+.plan-effect { border-radius: var(--radius-sm); background: var(--color-primary-light); color: var(--text-h); }
+.plan-effect > button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 8px 12px; border: 0; border-radius: inherit; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.plan-effect > button > span { flex: 1; min-width: 0; font-variant-numeric: tabular-nums; }
+.plan-effect > button > svg { flex: none; }
+.plan-effect > button[aria-expanded="true"] > svg:last-child { transform: rotate(180deg); }
+.plan-effect small { display: block; font-size: 13px; }
+.plan-effect dl { margin: 0; padding: 0 12px 12px; font-size: 14px; }
+.plan-effect dt { margin-top: 6px; font-weight: 600; }
+.plan-effect dd { margin: 0; }
+.plan-proposal-note { margin: 0; font-size: 13.5px; }
+.plan-proposal > footer { display: flex; flex-wrap: wrap; gap: 10px; }
+
+/* Beside the panel: the page keeps the rest of the window, the chat takes the place of the recipe list. */
+@media (min-width: 1025px) {
+  .has-plan-chat #root { width: calc(100% - var(--chat-w)); margin: 0; }
+  .has-plan-chat .plan-view-container { width: 100%; max-width: none; padding: 20px 24px; }
+  .has-plan-chat .meal-plan-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: "main" "shopping"; }
+  .has-plan-chat .meal-plan-grid-side { display: none; }
+}
+@media (min-width: 1025px) and (max-width: 1400px) {
+  :root { --chat-w: 380px; }
+  .has-plan-chat .app-header { gap: 12px; padding: 0 20px; }
+  .has-plan-chat .app-nav { gap: 0; }
+  .has-plan-chat .app-nav button { padding: 0 8px; }
+}
+@media (min-width: 769px) { .has-plan-chat .timer-dock { right: calc(var(--chat-w) + 16px); } }
+@media (max-width: 768px) {
+  .plan-chat { top: var(--chat-top, 0px); bottom: auto; width: 100%; height: var(--chat-h, 100dvh); border-left: 0; }
+  .plan-chat > header { padding-left: 16px; }
+  .plan-chat-body { padding: 16px; }
+  .plan-chat > footer { padding-left: 12px; padding-right: 12px; }
+  .plan-chat-field button { width: 44px; height: 44px; }
+  .plan-changes input { width: 22px; height: 22px; }
+  .has-plan-chat .timer-dock { bottom: calc(130px + env(safe-area-inset-bottom, 0px)); }
+}
+@media print {
+  .plan-chat { display: none; }
+  .has-plan-chat #root { width: 100%; }
+}

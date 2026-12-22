@@ -170,8 +170,9 @@ export type Meal = {
    */
   isIngredient?: boolean;
   /**
-   * 🥢 Not listed in the recipe views (woks start hidden; „In Rezepte übernehmen“ lists them).
-   * Everything else stays: plan entries, shopping list, scores, the 🥢 Wok window.
+   * Not listed in the recipe views: woks start hidden, and so do versions the plan chat made for one
+   * plan only; „In Rezepte übernehmen“ lists them. Everything else stays: plan entries, shopping
+   * list, scores, the 🥢 Wok window.
    */
   hiddenFromRecipes?: boolean;
   /** 🥢 What a wok was built from (sauce, base, ingredients) — for the history and „Abwandeln“. */

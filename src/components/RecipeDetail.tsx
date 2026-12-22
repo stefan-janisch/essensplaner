@@ -203,9 +203,10 @@ function RecipeDetailContent({ meal: openedMeal, servings, entryId, entryDate, o
           label: 'Als QuickMeal führen', icon: Utensils, hint: 'Für Fertiges ohne Zubereitung',
           onSelect: () => { setMealQuick(meal.id, true).then(onClose, failed('Das Umstellen')); },
         },
-        // 🥢 Woks start out of the recipe views; a wok worth keeping can be listed there (and hidden again).
+        // 🥢 Woks and versions made for one plan (💬 plan chat) start out of the recipe views; one worth
+        // keeping can be listed there (a wok also hidden again).
         isOwnRecipe && (meal.category === 'wok' || !!meal.hiddenFromRecipes) && (meal.hiddenFromRecipes
-          ? { label: 'In Rezepte übernehmen', icon: Eye, hint: 'Bleibt auch im Wok-Fenster', onSelect: () => { setMealHidden(meal.id, false).catch(failed('Das Umstellen')); } }
+          ? { label: 'In Rezepte übernehmen', icon: Eye, hint: meal.category === 'wok' ? 'Bleibt auch im Wok-Fenster' : 'Gibt es bisher nur in diesem Plan', onSelect: () => { setMealHidden(meal.id, false).catch(failed('Das Umstellen')); } }
           : { label: 'Aus Rezepten ausblenden', icon: EyeOff, hint: 'Nur noch im Wok-Fenster und im Plan', onSelect: () => { setMealHidden(meal.id, true).catch(failed('Das Umstellen')); } }),
         isOwnRecipe && { label: 'Löschen', icon: Trash2, danger: true, separator: true, onSelect: () => { onClose(); deleteMealWithUndo(meal.id); } },
       ]}

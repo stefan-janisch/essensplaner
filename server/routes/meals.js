@@ -14,6 +14,7 @@ import { clampMinutes, normalizeWokCombo } from '../wok.js';
 import { recordMealChange, engineVersionForSave, restoredEngineVersion, copyRevisions, getRevision, listRevisions } from '../mealRevisions.js';
 import { RECIPE_ENGINE_VERSION, RECIPE_ENGINE_VERSIONS } from '../recipeStyle.js';
 import { subRecipesForSave } from '../linkedRecipes.js';
+import { renameIngredient } from '../ingredientRename.js';
 import { normalizeShoppingList } from '../utils/ingredientUnits.js';
 import { findPlanIngredient, parsePlanIngredient } from '../planIngredients.js';
 
@@ -109,7 +110,7 @@ router.get('/', (req, res) => {
 // Create meal
 router.post('/', (req, res) => {
   try {
-    const { name, ingredients, shoppingIngredients, defaultServings, starred, rating, category, tags, recipeUrl, comment, recipeText, prepTime, totalTime, revision, engineVersion, subRecipes } = req.body;
+    const { name, ingredients, shoppingIngredients, defaultServings, starred, rating, category, tags, recipeUrl, comment, recipeText, prepTime, totalTime, revision, engineVersion, subRecipes, hiddenFromRecipes } = req.body;
 
     if (!name) {
       return res.status(400).json({ error: 'Name ist erforderlich' });
@@ -120,8 +121,8 @@ router.post('/', (req, res) => {
     const original = typeof revision?.copyOf === 'string' ? getMealForUser(revision.copyOf, req.userId) : null;
 
     db.prepare(`
-      INSERT INTO meals (id, user_id, name, ingredients, shopping_ingredients, default_servings, starred, rating, category, tags, recipe_url, comment, recipe_text, prep_time, total_time, engine_version, sub_recipes)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO meals (id, user_id, name, ingredients, shopping_ingredients, default_servings, starred, rating, category, tags, recipe_url, comment, recipe_text, prep_time, total_time, engine_version, sub_recipes, hidden_from_recipes)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       id,
       req.userId,
@@ -139,7 +140,8 @@ router.post('/', (req, res) => {
       prepTime || null,
       totalTime || null,
       engineVersionForSave(revision) ?? (original ? original.engine_version : clientEngineVersion(engineVersion)),
-      subRecipesForSave(subRecipes, req.userId)
+      subRecipesForSave(subRecipes, req.userId),
+      hiddenFromRecipes === true ? 1 : 0 // a version made by the plan chat for one plan only
     );
 
     const row = db.prepare('SELECT * FROM meals WHERE id = ?').get(id);
@@ -167,52 +169,7 @@ router.put('/rename-ingredient', (req, res) => {
     if (!newName || spellings.length === 0) {
       return res.status(400).json({ error: 'oldName(s) und newName sind erforderlich' });
     }
-    const names = new Set(spellings);
-
-    const meals = db.prepare('SELECT * FROM meals WHERE user_id = ?').all(req.userId);
-    const changedRows = [];
-
-    const updateStmt = db.prepare('UPDATE meals SET name = ?, ingredients = ?, shopping_ingredients = ? WHERE id = ?');
-
-    const rename = db.transaction(() => {
-      for (const meal of meals) {
-        const ingredients = JSON.parse(meal.ingredients);
-        let changed = false;
-        for (const ing of ingredients) {
-          if (names.has(ing.name)) {
-            ing.name = newName;
-            changed = true;
-          }
-        }
-
-        let shoppingIngredients = meal.shopping_ingredients ? JSON.parse(meal.shopping_ingredients) : null;
-        if (shoppingIngredients) {
-          for (const ing of shoppingIngredients) {
-            if (names.has(ing.name)) {
-              ing.name = newName;
-              changed = true;
-            }
-          }
-        }
-
-        if (changed) {
-          changedRows.push(meal);
-          updateStmt.run(
-            // An ingredient planned on its own is called like its only ingredient.
-            meal.is_ingredient ? newName : meal.name,
-            JSON.stringify(ingredients),
-            shoppingIngredients ? JSON.stringify(shoppingIngredients) : meal.shopping_ingredients,
-            meal.id
-          );
-        }
-      }
-    });
-
-    rename();
-    for (const before of changedRows.filter(m => !m.is_ingredient)) {
-      const after = db.prepare('SELECT * FROM meals WHERE id = ?').get(before.id);
-      recordHistory({ before, after, userId: req.userId, revision: { source: 'edit' }, defaultSource: 'edit' });
-    }
+    renameIngredient(req.userId, spellings, newName);
 
     // Return updated meals
     const rows = db.prepare('SELECT * FROM meals WHERE user_id = ? ORDER BY name').all(req.userId);
@@ -236,9 +193,9 @@ router.put('/:id', (req, res) => {
     // from the same ingredients, so it goes stale together with the nutrition.
     const nutritionValue = ingredients ? null : meal.nutrition_per_serving;
     const portionWeightValue = ingredients ? null : meal.portion_weight_g;
-    // Hidden is a wok-only state (Wokplaner): a wok that gets another category in the recipe form
-    // would otherwise vanish from the wok window AND stay out of every recipe view.
-    const hiddenValue = category !== undefined && category !== 'wok' ? 0 : meal.hidden_from_recipes;
+    // A hidden wok that gets another category in the recipe form would otherwise vanish from the wok
+    // window AND stay out of every recipe view. Recipes of the plan chat stay hidden when edited.
+    const hiddenValue = meal.category === 'wok' && category !== undefined && category !== 'wok' ? 0 : meal.hidden_from_recipes;
     const restoredEngine = restoredEngineVersion(meal, revision);
 
     db.prepare(`
@@ -524,6 +481,11 @@ router.delete('/:id', (req, res) => {
   const meal = getMealForUser(req.params.id, req.userId);
   if (!meal) {
     return res.status(404).json({ error: 'Mahlzeit nicht gefunden' });
+  }
+
+  // Taking back a proposal of the plan chat: a recipe planned elsewhere in the meantime stays.
+  if (req.query.unplanned === '1' && db.prepare('SELECT 1 FROM meal_plan_entries WHERE meal_id = ? LIMIT 1').get(meal.id)) {
+    return res.json({ ok: true, kept: true });
   }
 
   deletePhotoFile(meal.photo_url);

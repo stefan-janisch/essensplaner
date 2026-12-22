@@ -21,9 +21,10 @@ import type { NutritionLogEntry } from '../utils/monthlyReport';
 import type { ActivityModel } from '../utils/activityModel';
 import { buildSportModel } from '../utils/sportModel';
 import type { SportModel } from '../utils/sportModel';
+import type { PlanOp, UndoOp } from '../utils/planChatChanges';
 
 interface MealPlanContextType {
-  /** `state.meals` = what the recipe views list: own recipes without the hidden ones (🥢 woks). */
+  /** `state.meals` = what the recipe views list: own recipes without the hidden ones (🥢 woks, versions made for one plan). */
   state: MealPlanState;
   activePlan: MealPlan | null;
   allMealsForActivePlan: Meal[];
@@ -132,8 +133,10 @@ interface MealPlanContextType {
   // Meal CRUD
   addMeal: (meal: Omit<Meal, 'id'>, revision?: MealRevisionInput) => Promise<Meal | null>;
   /** Fields left out stay as they are. Sending `ingredients` drops the nutrition and re-estimates it. */
-  updateMeal: (mealId: string, updatedMeal: Partial<Omit<Meal, 'id'>>, revision?: MealRevisionInput) => Promise<void>;
-  deleteMeal: (mealId: string) => Promise<void>;
+  /** False when it could not be saved (the recipe is shown as it was). */
+  updateMeal: (mealId: string, updatedMeal: Partial<Omit<Meal, 'id'>>, revision?: MealRevisionInput) => Promise<boolean>;
+  /** `onlyUnplanned`: a recipe that is part of any plan stays. */
+  deleteMeal: (mealId: string, onlyUnplanned?: boolean) => Promise<void>;
   /** Without a question first: the recipe disappears at once, a toast offers „Rückgängig“. */
   deleteMealWithUndo: (mealId: string) => void;
   toggleMealStar: (mealId: string) => void;
@@ -170,6 +173,11 @@ interface MealPlanContextType {
   updateEntryServings: (entryId: number, servings: number) => void;
   moveEntry: (entryId: number, toDate: string, toMealType: MealType) => void;
   toggleSlotDisabled: (date: string, mealType: MealType) => void;
+  /**
+   * Several changes of the active plan at once, all or none (💬 plan chat, server/planChanges.js);
+   * returns the operations that take them back. `undo`: `ops` are such operations.
+   */
+  applyPlanChanges: (ops: PlanOp[] | UndoOp[], undo?: boolean) => Promise<UndoOp[]>;
   setSlotNote: (date: string, mealType: MealType, note: string) => void;
   /** Person count for one day; null clears it and the plan's count applies again. */
   setDayPersons: (date: string, persons: number | null) => void;
@@ -895,7 +903,7 @@ export const MealPlanProvider: React.FC<{ children: ReactNode }> = ({ children }
         ...m, ...defined, id: mealId,
         ...(hadIngredientChange ? { nutritionPerServing: undefined, portionWeight: undefined } : {}),
         // Mirrors PUT /api/meals/:id: a recipe that is no longer a wok is listed again.
-        ...(defined.category !== undefined && defined.category !== 'wok' ? { hiddenFromRecipes: undefined } : {}),
+        ...(m.category === 'wok' && defined.category !== undefined && defined.category !== 'wok' ? { hiddenFromRecipes: undefined } : {}),
       } : m),
     }));
     try {
@@ -915,8 +923,10 @@ export const MealPlanProvider: React.FC<{ children: ReactNode }> = ({ children }
           recipesUsing(mealId, prev).forEach(m => estimateNutritionInBackground(m.id, true));
         }
       }
+      return true;
     } catch {
-      setState(s => ({ ...s, meals: prev }));
+      setState(s => ({ ...s, meals: s.meals.map(m => (m.id === mealId ? prev.find(p => p.id === mealId) ?? m : m)) }));
+      return false;
     }
   }, [state.meals, estimateNutritionInBackground]);
 
@@ -933,9 +943,9 @@ export const MealPlanProvider: React.FC<{ children: ReactNode }> = ({ children }
     }));
   }, []);
 
-  const deleteMeal = useCallback(async (mealId: string) => {
-    await api.delete(`/api/meals/${mealId}`);
-    dropMealFromState(mealId);
+  const deleteMeal = useCallback(async (mealId: string, onlyUnplanned = false) => {
+    const { kept } = await api.delete<{ kept?: boolean }>(`/api/meals/${mealId}${onlyUnplanned ? '?unplanned=1' : ''}`);
+    if (!kept) dropMealFromState(mealId);
   }, [dropMealFromState]);
 
   const deleteMealWithUndo = useCallback((mealId: string) => {
@@ -987,11 +997,11 @@ export const MealPlanProvider: React.FC<{ children: ReactNode }> = ({ children }
 
   // --- 🥢 Woks ---
 
-  // Internal state.meals keeps every own recipe; hidden woks are only filtered out of the
-  // exposed state.meals (recipe views). Plan, shopping list, scores and edits use the full list.
-  // Hidden is a wok-only state (the server clears it when the category changes away from 'wok').
+  // Internal state.meals keeps every own recipe; hidden ones (woks, versions the plan chat made for
+  // one plan) are only filtered out of the exposed state.meals (recipe views). Plan, shopping list,
+  // scores and edits use the full list.
   const visibleMeals = React.useMemo(
-    () => state.meals.filter(m => !(m.hiddenFromRecipes && m.category === 'wok')),
+    () => state.meals.filter(m => !m.hiddenFromRecipes),
     [state.meals],
   );
   const woks = React.useMemo(
@@ -1287,6 +1297,18 @@ export const MealPlanProvider: React.FC<{ children: ReactNode }> = ({ children }
     });
   }, [state.activePlanId, updateActivePlanDayPersons]);
 
+  // --- Several changes at once (💬 plan chat) ---
+
+  const applyPlanChanges = useCallback(async (ops: PlanOp[] | UndoOp[], undo = false): Promise<UndoOp[]> => {
+    if (!state.activePlanId) throw new Error('Kein Plan geöffnet');
+    const result = await api.post<{ plan: MealPlan; undo: UndoOp[]; renamedMeals: Meal[] }>(`/api/plans/${state.activePlanId}/changes`, { ops, undo });
+    const renamed = new Map(result.renamedMeals.map(m => [m.id, m]));
+    const merge = (meals: Meal[]) => (renamed.size ? meals.map(m => renamed.get(m.id) ?? m) : meals);
+    setState(prev => ({ ...prev, meals: merge(prev.meals), plans: prev.plans.map(p => (p.id === result.plan.id ? { ...p, ...result.plan } : p)) }));
+    setQuickMeals(merge);
+    return result.undo;
+  }, [state.activePlanId]);
+
   // --- Excluded shopping ingredients (per-plan) ---
 
   // The shopping list's name lists (🚫 excluded, 🥫 bought anyway) match by shopping key: an
@@ -1558,6 +1580,7 @@ export const MealPlanProvider: React.FC<{ children: ReactNode }> = ({ children }
         deleteMealPhoto,
         downloadMealPhotoFromUrl,
         addMealToSlot,
+        applyPlanChanges,
         savePlanIngredient,
         removeEntry,
         toggleEntryEnabled,

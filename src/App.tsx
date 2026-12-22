@@ -28,11 +28,13 @@ import './styles/recipes.css';
 import './styles/pages.css';
 import './styles/settings.css';
 import './styles/menu.css';
+import './styles/chat.css';
 import { UpdateBanner } from './components/UpdateBanner';
 import { TimerDock } from './components/TimerDock';
 import { ToastHost } from './components/ToastHost';
 import { MobileNav } from './components/MobileNav';
 import { MorePage } from './components/MorePage';
+import { PlanChat } from './components/PlanChat';
 import { ShoppingList } from './components/ShoppingList';
 import { currentPlan } from './utils/planDates';
 
@@ -411,6 +413,7 @@ function AuthenticatedAppInner() {
       ) : (
         <PlanViewLayout onBack={() => setView('overview')} onOpenPlan={p => openPlan(p.id, p.planType)} showShopping={view === 'shopping'}><MealPlanTable /></PlanViewLayout>
       )}
+      {activePlan && <PlanChat key={activePlan.id} planId={activePlan.id} visible={view === 'planner' || view === 'menuplan' || view === 'shopping'} />}
     </>
   );
 }

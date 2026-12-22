@@ -59,6 +59,7 @@ const ENDPOINT_LABELS: Record<string, string> = {
   'convert-units': 'Einheiten umrechnen',
   'recipe-chat': 'Rezept-Chat',
   'recipe-chat-edit': 'Rezept-Chat (Ändern)',
+  'plan-chat': 'Plan-Chat',
 };
 
 function getDefaultDateRange(): { from: string; to: string } {

@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { format, parseISO } from 'date-fns';
 import { de } from 'date-fns/locale';
 import {
-  Archive, CalendarDays, Check, ChevronDown, ChevronUp, Copy, EllipsisVertical, LoaderCircle, Pencil, Plus, Printer, Send, ShoppingBasket,
+  Archive, CalendarDays, Check, ChevronDown, ChevronUp, Copy, EllipsisVertical, LoaderCircle, MessageCircle, Pencil, Plus, Printer, Send, ShoppingBasket,
 } from 'lucide-react';
 import { useMealPlan } from '../context/MealPlanContext';
 import { api, API_URL } from '../api/client';
@@ -14,6 +14,7 @@ import type { AggregatedIngredient, ShoppingRange, UnitConversionResult } from '
 import { pantryMatcher } from '../utils/shoppingPantry';
 import { formatDateRange } from '../utils/planDates';
 import { planPortionFactor, portionFactorLabel } from '../utils/planPortions';
+import { openPlanChat } from '../utils/planChatStore';
 import { ActionMenu } from './ActionMenu';
 
 /**
@@ -353,12 +354,16 @@ export const ShoppingList: React.FC<{ page?: boolean; expanded?: boolean; onExpa
               label="Weitere Aktionen"
               icon={copied ? Check : EllipsisVertical}
               items={[
+                { label: 'Liste verkleinern', icon: MessageCircle, hint: 'im Chat: was du tauschen könntest', disabled: exportList.length === 0, onSelect: () => openPlanChat('shrink') },
                 { label: 'Als Text kopieren', icon: Copy, disabled: exportList.length === 0, onSelect: handleCopyToClipboard },
                 { label: 'Drucken', icon: Printer, disabled: exportList.length === 0, onSelect: handlePrint },
               ]}
             />
           ) : (
             <>
+              <button type="button" className="btn btn-outline" onClick={() => openPlanChat('shrink')} disabled={exportList.length === 0} title="Im Chat fragen, welche Rezepte du tauschen könntest">
+                <MessageCircle size={15} aria-hidden /> Liste verkleinern
+              </button>
               <button type="button" className="shop-icon-btn" onClick={handlePrint} title="Drucken" aria-label="Drucken" disabled={exportList.length === 0}>
                 <Printer size={18} aria-hidden />
               </button>

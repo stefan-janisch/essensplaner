@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import {
-  Archive, ArrowLeft, CalendarDays, ChevronDown, Drumstick, Ellipsis, EllipsisVertical, Gauge, List, Printer, Share2, ShoppingBasket, Target, Users, X,
+  Archive, ArrowLeft, CalendarDays, ChevronDown, Drumstick, Ellipsis, EllipsisVertical, Gauge, List, MessageCircle, Printer, Share2, ShoppingBasket, Target, Users, X,
 } from 'lucide-react';
 import { useMealPlan } from '../context/MealPlanContext';
 import { useIsMobile } from '../hooks/useIsMobile';
@@ -8,6 +8,7 @@ import { useVisualMode } from '../hooks/useVisualMode';
 import { usePlanScore } from '../hooks/usePlanScore';
 import { formatDateRange, planDates } from '../utils/planDates';
 import { BIG_EATER_FACTOR, PORTION_FACTORS, planPortionFactor, portionFactorLabel } from '../utils/planPortions';
+import { openPlanChat } from '../utils/planChatStore';
 import { showToast } from '../utils/toasts';
 import type { MealPlan } from '../types/index.js';
 import { ActionMenu } from './ActionMenu';
@@ -135,6 +136,7 @@ export function PlanHeader({ onBack, onOpenPlan, onShowShopping }: {
           <ChevronDown size={18} aria-hidden />
         </ActionMenu>
         <PlanScoreBadge plan={plan} onOpen={() => setShowScore(true)} />
+        <button type="button" className="icon-btn" onClick={() => openPlanChat()} aria-label="Mit dem Plan chatten"><MessageCircle size={21} aria-hidden /></button>
         <ActionMenu label="Plan-Optionen" icon={EllipsisVertical} items={menuItems} />
         {showPersons && (
           <ModalPortal>
@@ -173,6 +175,7 @@ export function PlanHeader({ onBack, onOpenPlan, onShowShopping }: {
             <PersonsForm plan={plan} />
           </DayPopover>
         )}
+        <button type="button" className="btn btn-outline" onClick={() => openPlanChat()} title="Fragen zum Plan, Vorschläge und Änderungen"><MessageCircle size={17} aria-hidden /> Chat</button>
         <button type="button" className="btn btn-outline" onClick={onShowShopping}><ShoppingBasket size={17} aria-hidden /> Einkaufsliste</button>
         {isMenu && <button type="button" className="btn btn-outline" onClick={() => setShowCard(true)}><Printer size={17} aria-hidden /> Menükarte</button>}
         {!isMenu && (
