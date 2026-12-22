@@ -15,7 +15,6 @@ import { useSlotNote } from '../hooks/useSlotNote';
 import { useMealCellItemActions } from '../hooks/useMealCellItemActions';
 import { useVisualMode } from '../hooks/useVisualMode';
 import { VisualMealCell } from './VisualMealCell';
-import { formatPortionWeight, portionWeightTitle } from '../utils/portionWeight';
 import { formatValue, wrappableName } from '../utils/displayFormat';
 import { planDates } from '../utils/planDates';
 import { ServingsInput } from './ServingsInput';
@@ -72,7 +71,6 @@ export const MealCellItem: React.FC<MealCellItemProps> = ({ entry, meal }) => {
     handleSaveServings,
   } = useMealCellItemActions({ entry, meal });
 
-  const weight = formatPortionWeight(meal, entry.servings);
   const servings = `${formatValue(entry.servings)} ${entry.servings === 1 ? 'Portion' : 'Portionen'}`;
 
   return (
@@ -89,8 +87,8 @@ export const MealCellItem: React.FC<MealCellItemProps> = ({ entry, meal }) => {
             <button className="btn btn-primary btn-sm" onClick={handleSaveServings}>OK</button>
           </div>
         ) : (
-          <button type="button" className="plan-meal-meta" onClick={handleEditServings} title={portionWeightTitle(meal, entry.servings) ?? 'Portionen ändern'}>
-            {servings}{weight && `, ${weight}`}
+          <button type="button" className="plan-meal-meta" onClick={handleEditServings} title="Portionen ändern">
+            {servings}
           </button>
         )}
       </div>

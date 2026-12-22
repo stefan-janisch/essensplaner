@@ -12,7 +12,6 @@ import { DayScoreBreakdown } from './DayCell';
 import { ModalPortal } from './Modal';
 import { ProteinGapSuggestions } from './ProteinGapSuggestions';
 import { OptimizerModeToggle } from './DayPortionOptimizer';
-import { formatPortionWeight, portionWeightTitle } from '../utils/portionWeight';
 import { useOptimizerMode } from '../hooks/useOptimizerMode';
 import { targetDensity } from '../utils/proteinPlanning';
 import { formatProteinDensity } from '../utils/nutritionScore';
@@ -246,16 +245,12 @@ function PlanScoreDialog({ plan, score, onClose }: { plan: MealPlan; score: Plan
               </button>
               {showChanges && (
                 <ul className="plan-score-changes">
-                  {optimization!.changes.map(c => {
-                    const weight = formatPortionWeight(mealsById.get(c.mealId), c.to);
-                    return (
-                      <li key={c.entryId}>
-                        <span className="plan-score-muted">{formatDay(c.date)}</span>{' '}
-                        {mealsById.get(c.mealId)?.name ?? '—'}: {c.from} → <strong>{c.to}</strong> Portionen
-                        {weight && <span className="portion-weight" title={portionWeightTitle(mealsById.get(c.mealId), c.to)}> · {weight}</span>}
-                      </li>
-                    );
-                  })}
+                  {optimization!.changes.map(c => (
+                    <li key={c.entryId}>
+                      <span className="plan-score-muted">{formatDay(c.date)}</span>{' '}
+                      {mealsById.get(c.mealId)?.name ?? '—'}: {c.from} → <strong>{c.to}</strong> Portionen
+                    </li>
+                  ))}
                 </ul>
               )}
             </>

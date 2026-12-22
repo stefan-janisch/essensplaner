@@ -605,13 +605,6 @@ label {
   padding: 4px;
 }
 
-/* Estimated weight of a serving, shown next to every portion count. */
-.portion-weight {
-  color: var(--text-muted);
-  font-weight: 400;
-  white-space: nowrap;
-}
-
 /* People eating on one day — sits under each day's date in the plan. */
 .day-persons-badge-override {
   color: var(--accent);

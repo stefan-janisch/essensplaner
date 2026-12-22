@@ -2,7 +2,6 @@ import React from 'react';
 import { Check } from 'lucide-react';
 import { useMealCellItemActions } from '../hooks/useMealCellItemActions';
 import { RecipeDetailModal } from './RecipeDetail';
-import { formatPortionWeight, portionWeightTitle } from '../utils/portionWeight';
 import { formatValue, wrappableName } from '../utils/displayFormat';
 import { PlanMealMenu } from './MealPlanTable';
 import { ServingsInput } from './ServingsInput';
@@ -34,8 +33,6 @@ export const VisualMealCellItem: React.FC<VisualMealCellItemProps> = ({ entry, m
     handleEditServings,
     handleSaveServings,
   } = useMealCellItemActions({ entry, meal });
-
-  const portionWeight = formatPortionWeight(meal, entry.servings);
 
   return (
     <>
@@ -76,8 +73,8 @@ export const VisualMealCellItem: React.FC<VisualMealCellItemProps> = ({ entry, m
               <button className="btn btn-primary btn-sm" onClick={handleSaveServings} style={{ padding: '2px 6px' }}>OK</button>
             </div>
           ) : (
-            <button type="button" className="visual-meal-card-chip" onClick={handleEditServings} title={portionWeightTitle(meal, entry.servings) ?? 'Portionen ändern'}>
-              {formatValue(entry.servings)} {entry.servings === 1 ? 'Portion' : 'Portionen'}{portionWeight ? `, ${portionWeight}` : ''}
+            <button type="button" className="visual-meal-card-chip" onClick={handleEditServings} title="Portionen ändern">
+              {formatValue(entry.servings)} {entry.servings === 1 ? 'Portion' : 'Portionen'}
             </button>
           )}
         </div>

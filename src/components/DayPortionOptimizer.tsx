@@ -3,7 +3,6 @@ import { useMealPlan } from '../context/MealPlanContext';
 import { useScoringInputs } from '../hooks/usePlanScore';
 import { useOptimizerMode } from '../hooks/useOptimizerMode';
 import { optimizeSingleDay, scoreDay, sumDay } from '../utils/dayScore';
-import { formatPortionWeight, portionWeightTitle } from '../utils/portionWeight';
 import type { ServingChange } from '../utils/dayScore';
 import type { NutritionTargets } from '../types/index.js';
 
@@ -92,18 +91,12 @@ export function DayPortionOptimizer({ date, targets }: { date: string; targets: 
             <span>Score {proposal.before.score} → <strong>{proposal.after.score}</strong></span>
           </div>
           <ul className="day-optimizer-changes">
-            {proposal.changes.map(c => {
-              const weight = formatPortionWeight(mealsById.get(c.mealId), c.to);
-              return (
-                <li key={c.entryId}>
-                  <span className="day-optimizer-change-name" title={mealsById.get(c.mealId)?.name}>{mealsById.get(c.mealId)?.name ?? '—'}</span>
-                  <span className="day-optimizer-change-value">
-                    {formatServings(c.from)} → <strong>{formatServings(c.to)}</strong> Port.
-                    {weight && <span className="portion-weight" title={portionWeightTitle(mealsById.get(c.mealId), c.to)}> · {weight}</span>}
-                  </span>
-                </li>
-              );
-            })}
+            {proposal.changes.map(c => (
+              <li key={c.entryId}>
+                <span className="day-optimizer-change-name" title={mealsById.get(c.mealId)?.name}>{mealsById.get(c.mealId)?.name ?? '—'}</span>
+                <span className="day-optimizer-change-value">{formatServings(c.from)} → <strong>{formatServings(c.to)}</strong> Port.</span>
+              </li>
+            ))}
           </ul>
           <button type="button" className="btn btn-primary btn-sm" onClick={apply}>Anwenden</button>
         </>

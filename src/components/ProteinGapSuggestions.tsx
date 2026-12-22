@@ -2,7 +2,6 @@ import { useMemo } from 'react';
 import { useMealPlan } from '../context/MealPlanContext';
 import { boosterSuggestions, proteinGap, requiredDensity } from '../utils/proteinPlanning';
 import { formatProteinDensity } from '../utils/nutritionScore';
-import { formatPortionWeight, portionWeightTitle } from '../utils/portionWeight';
 import { personsForDate } from '../utils/dayPersons';
 import type { NutritionInfo, NutritionTargets } from '../types/index.js';
 
@@ -53,14 +52,11 @@ export function ProteinGapSuggestions({ date, totals, targets }: {
               <span className="protein-gap-name" title={s.meal.name}>{s.meal.name}</span>
               <span className="protein-gap-meta">
                 {formatMultiplier(s.multiplier)} → +{s.protein} g P · {s.kcal} kcal
-                {formatPortionWeight(s.meal, s.multiplier) && (
-                  <span className="portion-weight" title={portionWeightTitle(s.meal, s.multiplier)}> · {formatPortionWeight(s.meal, s.multiplier)}</span>
-                )}
               </span>
               <button
                 type="button"
                 className="btn btn-muted btn-sm"
-                title={`${formatMultiplier(s.multiplier)} Portion pro Person${formatPortionWeight(s.meal, s.multiplier) ? ` (${formatPortionWeight(s.meal, s.multiplier)})` : ''} in die Snack-Spalte`}
+                title={`${formatMultiplier(s.multiplier)} Portion pro Person in die Snack-Spalte`}
                 onClick={e => {
                   e.stopPropagation();
                   addMealToSlot(date, 'snacks', s.meal.id, Math.round(persons * s.multiplier * 10) / 10);
