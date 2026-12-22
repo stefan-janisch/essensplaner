@@ -27,14 +27,11 @@ button.plan-score-badge:hover { text-decoration: underline; text-underline-offse
 
 /* Table */
 .meal-plan-grid { grid-template-columns: minmax(0, 1fr) 360px; }
-/* The recipes end at the lower edge of the window, at the top of the page (--side-top, useTopInWindow.ts) and
-   while they stick. The negative margin takes their height out of the grid: a short plan does not scroll. */
-@property --side-top { syntax: '<length>'; inherits: false; initial-value: 130px; }
-@property --side-h { syntax: '<length>'; inherits: false; initial-value: 0px; }
+/* The recipes end at the lower edge of the window, at the top of the page and while they stick (--room,
+   useRoomBelow.ts). The negative margin takes their height out of the grid: a short plan does not scroll. */
 .meal-plan-grid-side {
-  --stick: calc(var(--bar-h, 0px) + 12px);
-  --side-h: calc(100dvh - max(var(--side-top), var(--stick)) - max(12px, env(safe-area-inset-bottom, 0px)));
-  top: var(--stick); height: var(--side-h); max-height: none; margin-bottom: calc(-1 * var(--side-h));
+  --side-h: calc(var(--room, 80vh) - max(12px, env(safe-area-inset-bottom, 0px)));
+  top: calc(var(--bar-h, 0px) + 12px); height: var(--side-h); max-height: none; margin-bottom: calc(-1 * var(--side-h));
 }
 .meal-table.is-plan { table-layout: fixed; background: var(--surface-0); }
 .meal-table.is-plan th { padding: 10px 8px; border-bottom-width: 1px; font-size: 14px; text-align: center; text-transform: none; letter-spacing: 0; line-height: 1.4; }

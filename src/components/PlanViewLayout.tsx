@@ -3,7 +3,7 @@ import type { DragEndEvent, DragStartEvent } from '@dnd-kit/core';
 import { useState, useMemo, useRef, type ReactNode } from 'react';
 import { useMealPlan } from '../context/MealPlanContext';
 import { useIsMobile } from '../hooks/useIsMobile';
-import { useTopInWindow } from '../hooks/useTopInWindow';
+import { useRoomBelow } from '../hooks/useRoomBelow';
 import { PlanHeader } from './PlanHeader';
 import { MealHistory } from './MealHistory';
 import { ShoppingList } from './ShoppingList';
@@ -34,8 +34,7 @@ export function PlanViewLayout({ onBack, onOpenPlan, children, planType = 'weekl
   const [addTarget, setAddTarget] = useState<{ date: string; mealType: MealType } | null>(null);
   const mainRef = useRef<HTMLDivElement>(null);
   const sideRef = useRef<HTMLDivElement>(null);
-  const gridRef = useRef<HTMLDivElement>(null);
-  useTopInWindow(gridRef, sideRef, !isMobile);
+  useRoomBelow(sideRef, !isMobile);
   /** Where the plan was scrolled to when „+ Rezept“ jumped to the recipes below it. */
   const planScroll = useRef<number | null>(null);
 
@@ -140,7 +139,7 @@ export function PlanViewLayout({ onBack, onOpenPlan, children, planType = 'weekl
       <div className="plan-view-container">
         {header}
 
-        <div className="meal-plan-grid" ref={gridRef}>
+        <div className="meal-plan-grid">
           <div className="meal-plan-grid-main" ref={mainRef}>
             <MenuAddContext.Provider value={handleAddRequest}>
               {children}
