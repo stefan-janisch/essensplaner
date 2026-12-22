@@ -31,6 +31,10 @@ export function PlanViewLayout({ onBack, onOpenPlan, children, planType = 'weekl
   const [shoppingOpen, setShoppingOpen] = useState(showShopping);
   const shoppingRef = useRef<HTMLDivElement>(null);
   const [addTarget, setAddTarget] = useState<{ date: string; mealType: MealType } | null>(null);
+  const mainRef = useRef<HTMLDivElement>(null);
+  const sideRef = useRef<HTMLDivElement>(null);
+  /** Where the plan was scrolled to when „+ Rezept“ jumped to the recipes below it. */
+  const planScroll = useRef<number | null>(null);
 
   // Maus: Drag ab 5px Bewegung. Touch (iPad): erst nach kurzem Halten, damit Scrollen weiter funktioniert.
   const sensors = useSensors(
@@ -77,6 +81,18 @@ export function PlanViewLayout({ onBack, onOpenPlan, children, planType = 'weekl
 
   const handleAddRequest = (date: string, mealType: MealType) => {
     setAddTarget({ date, mealType });
+    // Recipes below the plan instead of beside it (iPad portrait): go there, and back after the choice.
+    const main = mainRef.current, side = sideRef.current;
+    if (main && side && side.offsetTop >= main.offsetTop + main.offsetHeight) {
+      planScroll.current = window.scrollY;
+      side.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
+
+  const closeAdd = () => {
+    setAddTarget(null);
+    if (planScroll.current !== null) window.scrollTo({ top: planScroll.current, behavior: 'smooth' });
+    planScroll.current = null;
   };
 
   // `servings` comes from the 🥢 wok builder (persons × chosen size); recipes leave it to the
@@ -84,12 +100,8 @@ export function PlanViewLayout({ onBack, onOpenPlan, children, planType = 'weekl
   const handleTapSelect = (mealId: string, servings?: number) => {
     if (addTarget) {
       addMealToSlot(addTarget.date, addTarget.mealType, mealId, servings);
-      setAddTarget(null);
+      closeAdd();
     }
-  };
-
-  const handleCancelAdd = () => {
-    setAddTarget(null);
   };
 
   const openShopping = () => {
@@ -111,7 +123,7 @@ export function PlanViewLayout({ onBack, onOpenPlan, children, planType = 'weekl
             <MealHistory
               tapMode={addTarget}
               onTapSelect={handleTapSelect}
-              onCancelTap={handleCancelAdd}
+              onCancelTap={closeAdd}
               nutritionGap={nutritionGap}
             />
           </div>
@@ -126,17 +138,17 @@ export function PlanViewLayout({ onBack, onOpenPlan, children, planType = 'weekl
         {header}
 
         <div className="meal-plan-grid">
-          <div className="meal-plan-grid-main">
+          <div className="meal-plan-grid-main" ref={mainRef}>
             <MenuAddContext.Provider value={handleAddRequest}>
               {children}
             </MenuAddContext.Provider>
           </div>
 
-          <div className="meal-plan-grid-side">
+          <div className="meal-plan-grid-side" ref={sideRef}>
             <MealHistory
               tapMode={addTarget}
               onTapSelect={handleTapSelect}
-              onCancelTap={handleCancelAdd}
+              onCancelTap={closeAdd}
               nutritionGap={nutritionGap}
             />
           </div>

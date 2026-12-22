@@ -167,3 +167,9 @@
   .report-bar-abs { display: none; }
   .report-bar-value { width: 52px; }
 }
+
+/* iPad landscape (up to 13 inch, 1376px): the pages use the whole width */
+@media (min-width: 769px) and (max-width: 1400px) {
+  .plan-view-container { box-sizing: border-box; width: 100%; }
+  .po, .report-view, .recipe-page { max-width: none; }
+}
