@@ -1,0 +1,123 @@
+/* Menu plan (MenuPlanTable.tsx): one card per course. Then the menu card to print (MenuCardDialog.tsx). */
+
+.courses { container-type: inline-size; display: grid; gap: 14px; font-size: 15px; line-height: 1.4; text-align: left; }
+.course { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); border: 1px solid var(--border-light); border-radius: var(--radius-lg); background: var(--surface-0); }
+.course.is-over { border-color: var(--color-primary); background: var(--surface-drop); }
+.course p { margin: 0; }
+.course-photo { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; height: 160px; overflow: hidden; border-radius: 13px 13px 0 0; }
+.course-photo.is-empty { display: none; }
+.course-photo img { display: block; width: 100%; height: 100%; min-height: 0; object-fit: cover; }
+.course-main { min-width: 0; padding: 14px 16px 12px; }
+.course-main > h3 { margin: 0 44px 6px 0; font: 600 15px/1.35 var(--sans); letter-spacing: 0; color: var(--text-primary); }
+.course-menu { position: absolute; top: 6px; right: 6px; }
+.course-photo:not(.is-empty) ~ .course-menu { top: 166px; }
+
+.course-meal + .course-meal { margin-top: 10px; }
+.course-meal-drag { cursor: grab; touch-action: manipulation; }
+.course-meal-name { padding: 0; border: 0; background: none; color: var(--text-h); font: 650 22px/1.2 var(--heading); font-variant-numeric: lining-nums; text-align: left; overflow-wrap: anywhere; hyphens: auto; cursor: pointer; }
+.course-meal-name:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+.course-meal-name:focus-visible, .course-note:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; border-radius: 4px; }
+.course-meal-name svg { margin-right: 6px; vertical-align: -2px; color: var(--color-primary); }
+.course-meal.is-cooked .course-meal-name { color: var(--text); }
+.course-meal-line { display: flex; align-items: center; gap: 4px; min-height: 38px; }
+.course-meal-line .plan-meal-meta { margin: 0; font-size: 14px; }
+.course-meal-line .plan-meal-actions { position: static; opacity: 1; }
+.course-side .course-meal-name { font-size: 18px; }
+.course-empty { padding: 2px 0 8px; color: var(--text-muted); }
+.course-actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 6px 0 4px; }
+.course .slot-add { min-height: 40px; }
+.course .extra-item { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0 10px; min-height: 44px; line-height: 1.3; }
+.course .extra-item > .extra-check, .course .extra-item > .icon-btn { grid-row: 1 / 3; }
+.course .extra-item > .extra-name { align-self: end; }
+.course .extra-item > .extra-amount { grid-area: 2 / 2; align-self: start; font-size: 13.5px; }
+
+.course-side { display: grid; align-content: start; gap: 6px; min-width: 0; margin: 0 16px; padding: 10px 0 14px; border-top: 1px solid var(--border-light); }
+.course-side.is-empty { border-color: transparent; }
+.course-side.is-empty:not(:has(> *)) { display: none; }
+.course-side.is-over { background: var(--surface-drop); }
+.course-drop { padding: 12px; border: 1px dashed var(--border-input); border-radius: var(--radius-md); color: var(--text); text-align: center; }
+.course-note { display: flex; align-items: flex-start; gap: 8px; width: 100%; padding: 8px 11px; border: 0; border-radius: 9px; background: var(--surface-1); color: var(--text); font: inherit; font-size: 14px; line-height: 1.45; text-align: left; white-space: pre-line; overflow-wrap: anywhere; cursor: pointer; }
+.course-note:hover { background: var(--surface-2); }
+.course-note svg { flex: none; margin-top: 2px; }
+
+.course-form { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 8px; max-width: 420px; padding: 6px 0; }
+.course-form > :is(.input, .textarea) { width: 100%; min-height: 44px; font-size: 16px; }
+.course-form > :first-child, .course-form-actions { grid-column: 1 / -1; }
+.course-form-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.courses-add { justify-self: center; min-height: 44px; margin-top: 4px; }
+
+@container (min-width: 600px) {
+  .course { grid-template-columns: 190px minmax(0, 1fr) minmax(0, 0.72fr); min-height: 172px; }
+  .course-photo, .course-photo.is-empty { display: grid; grid-auto-flow: row; grid-auto-rows: minmax(0, 1fr); height: 100%; border-radius: 13px 0 0 13px; }
+  .course-photo.is-empty { background: var(--surface-1); }
+  .course-main { padding: 16px 20px 14px; }
+  .course-main > h3 { margin-right: 0; }
+  .course-side, .course-side.is-empty:not(:has(> *)) { display: grid; margin: 16px 0; padding: 0 16px 0 20px; border-top: 0; border-left: 1px solid var(--border-light); }
+  .course-side.is-empty { border-color: transparent; }
+  /* Room for the ⋯ of the course in the corner */
+  .course-side > :first-child { margin-right: 38px; }
+  .course-photo ~ .course-menu, .course-photo:not(.is-empty) ~ .course-menu { top: 8px; right: 8px; }
+}
+/* Beside the recipe list the card gets narrow: photo and dish side by side, the rest below */
+@container (min-width: 600px) and (max-width: 760px) {
+  .course { grid-template-columns: 170px minmax(0, 1fr) minmax(0, 0.8fr); }
+  .course-main { padding-inline: 16px; }
+  .course-side { padding-left: 14px; }
+}
+
+/* ---- Menu card ---- */
+
+.menu-card-dialog { display: flex; flex-direction: column; width: min(1000px, 100%); max-height: calc(100dvh - 32px); overflow: hidden; border-radius: var(--radius-lg); background: var(--surface-0); box-shadow: var(--shadow-lg); font-size: 15px; line-height: 1.45; text-align: left; }
+.menu-card-dialog > header { display: flex; align-items: center; justify-content: space-between; padding: 12px 12px 12px 24px; border-bottom: 1px solid var(--border-light); }
+.menu-card-dialog > header h2 { margin: 0; font-size: 23px; line-height: 1.25; }
+.menu-card-body { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 0.85fr); min-height: 0; }
+.menu-card-preview { display: grid; place-items: center; min-height: 0; padding: 24px; background: var(--surface-2); }
+.menu-card-preview > .menu-card { width: min(100%, calc((100dvh - 230px) * 210 / 296)); box-shadow: var(--shadow-md); }
+.menu-card-form { display: grid; align-content: start; gap: 14px; overflow-y: auto; overscroll-behavior: contain; padding: 20px 24px 24px; }
+.menu-card-form p { margin: 0; }
+.menu-card-form fieldset { display: grid; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.menu-card-form legend { padding: 0 0 6px; font-size: 14px; font-weight: 600; line-height: 1.35; color: var(--text-primary); }
+.menu-card-form fieldset .input { width: 100%; min-height: 44px; font-size: 16px; }
+.menu-card-dialog > footer { display: flex; align-items: center; justify-content: flex-end; gap: 18px; padding: 12px 24px; border-top: 1px solid var(--border-light); }
+.menu-card-dialog > footer small { font-size: 13.5px; line-height: 1.4; color: var(--text-muted); }
+.menu-card-dialog > footer .btn { flex: none; min-height: 44px; }
+
+/* The A4 page: every size is a share of its width (cqw), --k shrinks long menus to one page */
+.menu-card { --k: 1; container-type: inline-size; position: relative; width: 100%; aspect-ratio: 210 / 296; overflow: hidden; background: var(--paper); color: var(--paper-ink); font-family: var(--heading); font-variant-numeric: lining-nums; letter-spacing: 0; text-align: center; text-rendering: geometricPrecision; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.menu-card-frame { position: absolute; inset: 5cqw; border: 0.32cqw solid var(--paper-green); outline: 0.12cqw solid var(--paper-green); outline-offset: -1.35cqw; }
+.menu-card-area { position: absolute; inset: 11cqw 13cqw; display: grid; align-content: center; }
+.menu-card-content > * { margin: 0; }
+.menu-card h1 { font-size: calc(7.4cqw * var(--k)); font-weight: 600; line-height: 1.12; letter-spacing: -0.01em; color: var(--paper-ink); overflow-wrap: anywhere; text-wrap: balance; }
+.menu-card-content > .menu-card-subtitle { margin-top: calc(1.4cqw * var(--k)); font-size: calc(2.7cqw * var(--k)); line-height: 1.35; color: var(--paper-quiet); text-wrap: balance; }
+.menu-card-ornament { display: block; width: calc(38cqw * var(--k)); fill: var(--paper-green); }
+.menu-card-content > .menu-card-ornament { margin: calc(4cqw * var(--k)) auto calc(5cqw * var(--k)); }
+.menu-card-content > .menu-card-ornament.is-small { width: calc(24cqw * var(--k)); margin: calc(5.5cqw * var(--k)) auto 0; }
+.menu-card-ornament .is-line { fill: none; stroke: var(--paper-green); stroke-width: 1.2; }
+.menu-card section + section { margin-top: calc(5cqw * var(--k)); }
+.menu-card section > * { margin: 0; }
+.menu-card .menu-card-label { margin-bottom: calc(0.7cqw * var(--k)); font-size: calc(2.25cqw * var(--k)); font-weight: 600; line-height: 1.3; color: var(--paper-green); }
+.menu-card h2 { font-size: calc(3.9cqw * var(--k)); font-weight: 600; line-height: 1.2; letter-spacing: 0; color: var(--paper-ink); overflow-wrap: anywhere; text-wrap: balance; }
+.menu-card h2 + h2 { margin-top: calc(1.2cqw * var(--k)); }
+.menu-card :is(.menu-card-side, .menu-card-drink) { font-size: calc(2.55cqw * var(--k)); font-weight: 400; line-height: 1.4; color: var(--paper-quiet); text-wrap: balance; }
+.menu-card h2 + p { margin-top: calc(0.7cqw * var(--k)); }
+
+@media (max-width: 768px) {
+  .modal-backdrop.is-centered:has(> .menu-card-dialog) { padding: 0; }
+  .menu-card-dialog { width: 100%; height: 100%; max-height: none; border-radius: 0; }
+  .menu-card-dialog > header { padding: calc(6px + env(safe-area-inset-top, 0px)) 8px 6px 16px; }
+  .menu-card-body { display: block; overflow-y: auto; overscroll-behavior: contain; }
+  .menu-card-preview { padding: 18px 16px; }
+  .menu-card-preview > .menu-card { width: min(100%, 320px); }
+  .menu-card-form { overflow: visible; padding: 18px 16px 24px; }
+  .menu-card-dialog > footer { padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px)); }
+  .menu-card-dialog > footer .btn { min-height: 46px; }
+}
+
+/* Printing: the copy of the card in the body is the only thing on the paper */
+.print-sheet { display: none; }
+@media print {
+  html:has(.print-sheet), body:has(> .print-sheet) { min-height: 0; height: auto; margin: 0; padding: 0; background: var(--paper); }
+  body:has(> .print-sheet) > :not(.print-sheet) { display: none !important; }
+  .print-sheet { display: block; }
+  .print-sheet > .menu-card { break-inside: avoid; break-after: avoid; }
+}

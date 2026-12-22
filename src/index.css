@@ -80,6 +80,12 @@
   /* The chosen one of a few values (Choice): lies on --surface-2 and is lighter in both modes */
   --choice-on: #ffffff;
 
+  /* Printed menu card (MenuCardDialog.tsx): paper stays paper, also in dark mode */
+  --paper: #ffffff;
+  --paper-ink: #1b2116;
+  --paper-quiet: #596052;
+  --paper-green: #41702c;
+
   /* Surfaces: 1 = page, 0 = card on it, 2 = tracks, hovers, table heads */
   --surface-0: #ffffff;
   --surface-1: #f5f6f1;

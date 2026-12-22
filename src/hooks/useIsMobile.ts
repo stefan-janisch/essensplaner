@@ -6,10 +6,23 @@ function subscribe(breakpoint: number, callback: () => void) {
   return () => mql.removeEventListener('change', callback);
 }
 
+/**
+ * While printing, width queries see the paper (A4 with margins is narrower than 768 px). The layout
+ * must not switch then: it would remount the page and close the dialog that is being printed.
+ */
+const onScreen = new Map<number, boolean>();
+function isNarrow(breakpoint: number): boolean {
+  const known = onScreen.get(breakpoint);
+  if (known !== undefined && window.matchMedia('print').matches) return known;
+  const narrow = window.matchMedia(`(max-width: ${breakpoint}px)`).matches;
+  onScreen.set(breakpoint, narrow);
+  return narrow;
+}
+
 export function useIsMobile(breakpoint = 768): boolean {
   return useSyncExternalStore(
     (callback) => subscribe(breakpoint, callback),
-    () => window.matchMedia(`(max-width: ${breakpoint}px)`).matches,
+    () => isNarrow(breakpoint),
     () => false,
   );
 }

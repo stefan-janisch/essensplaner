@@ -1338,17 +1338,43 @@ export const MealPlanProvider: React.FC<{ children: ReactNode }> = ({ children }
     });
   }, [state.activePlanId, updateActivePlanCourses]);
 
+  /** Gone from the plan at once, from the server when the „Rückgängig“ time is over. */
   const removeCourse = useCallback((courseId: number) => {
-    if (!state.activePlanId) return;
-    updateActivePlanCourses(courses => courses.filter(c => c.id !== courseId));
-    // Also remove entries and extras for this course
-    const courseDate = `course_${courseId}`;
-    updateActivePlanEntries(entries => entries.filter(e => e.date !== courseDate));
-    updateActivePlanExtras(extras => extras.filter(e => e.courseId !== courseId));
-    api.delete(`/api/plans/${state.activePlanId}/courses/${courseId}`).catch(err => {
-      console.error('Remove course failed:', err);
+    const plan = activePlan;
+    const course = plan?.courses?.find(c => c.id === courseId);
+    if (!plan || !course) return;
+    const ofCourse = {
+      entries: (plan.entries || []).filter(e => e.date === `course_${courseId}`),
+      extras: (plan.extras || []).filter(e => e.courseId === courseId),
+    };
+    const update = (change: (p: MealPlan) => MealPlan) =>
+      setState(prev => ({ ...prev, plans: prev.plans.map(p => (p.id === plan.id ? change(p) : p)) }));
+    const drop = () => update(p => ({
+      ...p,
+      courses: (p.courses || []).filter(c => c.id !== courseId),
+      entries: (p.entries || []).filter(e => e.date !== `course_${courseId}`),
+      extras: (p.extras || []).filter(e => e.courseId !== courseId),
+    }));
+    // A plan loaded again in the meantime already brought the course back.
+    const restore = () => update(p => (p.courses || []).some(c => c.id === courseId) ? p : ({
+      ...p,
+      courses: [...(p.courses || []), course],
+      entries: [...(p.entries || []), ...ofCourse.entries],
+      extras: [...(p.extras || []), ...ofCourse.extras],
+    }));
+
+    drop();
+    deferWithUndo({
+      text: `„${course.label}“ entfernt`,
+      commit: () => {
+        api.delete(`/api/plans/${plan.id}/courses/${courseId}`, { keepalive: true }).then(drop).catch(() => {
+          restore();
+          showToast({ text: `„${course.label}“ konnte nicht entfernt werden.` });
+        });
+      },
+      undo: restore,
     });
-  }, [state.activePlanId, updateActivePlanCourses, updateActivePlanEntries, updateActivePlanExtras]);
+  }, [activePlan]);
 
   const renameIngredientInAllMeals = useCallback((oldNames: string[], newName: string) => {
     const names = new Set(oldNames.filter(n => n.trim() && n !== newName));

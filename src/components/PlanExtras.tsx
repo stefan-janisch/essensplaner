@@ -5,13 +5,13 @@ import { Plus } from 'lucide-react';
 import { useMealPlan } from '../context/MealPlanContext';
 import type { ExtraItem } from '../types/index.js';
 import { ExtraItemRow, MealCellItem } from './MealPlanTable';
+import { EXTRA_UNITS } from '../constants/extraUnits';
 
 const CATEGORIES: { value: ExtraItem['category']; label: string }[] = [
   { value: 'snacks', label: 'Snacks' },
   { value: 'drinks', label: 'Getränke' },
   { value: 'misc', label: 'Sonstiges' },
 ];
-const UNITS = ['Stück', 'Packung', 'Flasche', 'Dose', 'g', 'kg', 'ml', 'l'];
 
 /**
  * „Zusätzlich einkaufen“: things for the whole plan that only go on the shopping list (no day, no
@@ -21,7 +21,7 @@ export function PlanExtras() {
   const { activePlan, addExtra, allMealsForActivePlan } = useMealPlan();
   const [name, setName] = useState('');
   const [amount, setAmount] = useState('');
-  const [unit, setUnit] = useState(UNITS[0]);
+  const [unit, setUnit] = useState(EXTRA_UNITS[0]);
   const [category, setCategory] = useState<ExtraItem['category']>('drinks');
   const { setNodeRef, isOver } = useDroppable({ id: '_extras-misc', data: { date: '_extras', mealType: 'misc' } });
 
@@ -34,7 +34,7 @@ export function PlanExtras() {
     addExtra(category, name.trim(), parseFloat(amount.replace(',', '.')) || 1, unit);
     setName('');
     setAmount('');
-    setUnit(UNITS[0]);
+    setUnit(EXTRA_UNITS[0]);
   };
 
   return (
@@ -44,7 +44,7 @@ export function PlanExtras() {
         <input className="input plan-extras-name" type="text" placeholder="z. B. Mineralwasser" aria-label="Was" value={name} onChange={e => setName(e.target.value)} />
         <input className="input plan-extras-amount" type="text" inputMode="decimal" placeholder="Menge" aria-label="Menge" value={amount} onChange={e => setAmount(e.target.value)} />
         <select className="input" aria-label="Einheit" value={unit} onChange={e => setUnit(e.target.value)}>
-          {UNITS.map(u => <option key={u}>{u}</option>)}
+          {EXTRA_UNITS.map(u => <option key={u}>{u}</option>)}
         </select>
         <select className="input" aria-label="Gruppe" value={category} onChange={e => setCategory(e.target.value as ExtraItem['category'])}>
           {CATEGORIES.map(c => <option key={c.value} value={c.value}>{c.label}</option>)}

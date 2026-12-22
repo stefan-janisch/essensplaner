@@ -27,6 +27,7 @@ import './styles/plan.css';
 import './styles/recipes.css';
 import './styles/pages.css';
 import './styles/settings.css';
+import './styles/menu.css';
 import { UpdateBanner } from './components/UpdateBanner';
 import { TimerDock } from './components/TimerDock';
 import { ToastHost } from './components/ToastHost';

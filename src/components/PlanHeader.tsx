@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import {
-  Archive, ArrowLeft, CalendarDays, ChevronDown, Ellipsis, EllipsisVertical, Gauge, List, Share2, ShoppingBasket, Target, Users, X,
+  Archive, ArrowLeft, CalendarDays, ChevronDown, Ellipsis, EllipsisVertical, Gauge, List, Printer, Share2, ShoppingBasket, Target, Users, X,
 } from 'lucide-react';
 import { useMealPlan } from '../context/MealPlanContext';
 import { useIsMobile } from '../hooks/useIsMobile';
@@ -11,6 +11,7 @@ import { showToast } from '../utils/toasts';
 import type { MealPlan } from '../types/index.js';
 import { ActionMenu } from './ActionMenu';
 import { DayPopover } from './DayPopover';
+import { MenuCardDialog } from './MenuCardDialog';
 import { ModalPortal } from './Modal';
 import { PlanScoreBadge, PlanScorePopup } from './PlanScoreBadge';
 import { ShareDialog } from './ShareDialog';
@@ -57,6 +58,7 @@ export function PlanHeader({ onBack, onOpenPlan, onShowShopping }: {
   const [showScore, setShowScore] = useState(false);
   const [showShare, setShowShare] = useState(false);
   const [showPersons, setShowPersons] = useState(false);
+  const [showCard, setShowCard] = useState(false);
   const personsRef = useRef<HTMLButtonElement>(null);
   const status = usePlanStatus(activePlan);
 
@@ -74,6 +76,7 @@ export function PlanHeader({ onBack, onOpenPlan, onShowShopping }: {
 
   const menuItems = [
     isMobile && { label: personsLabel(persons), icon: Users, hint: 'für alle Tage des Plans', onSelect: () => setShowPersons(true) },
+    isMobile && isMenu && { label: 'Menükarte drucken', icon: Printer, hint: 'schön gesetzt auf einer Seite A4', onSelect: () => setShowCard(true) },
     !isMenu && { label: 'Plan auswerten', icon: Gauge, hint: 'Score, Nährwerte und Portionen optimieren', onSelect: () => setShowScore(true) },
     { label: 'Passende Portionsgrößen', icon: Target, hint: 'beim Hinzufügen an dein Ziel anpassen', checked: useOptimalPortions, onSelect: () => setUseOptimalPortions(!useOptimalPortions) },
     plan.isOwner !== false && { label: 'Teilen', icon: Share2, separator: true, onSelect: () => setShowShare(true) },
@@ -82,6 +85,7 @@ export function PlanHeader({ onBack, onOpenPlan, onShowShopping }: {
 
   const dialogs = (
     <>
+      {showCard && <MenuCardDialog plan={plan} onClose={() => setShowCard(false)} />}
       {showScore && <PlanScorePopup plan={plan} onClose={() => setShowScore(false)} />}
       {showShare && (
         <ShareDialog planId={plan.id} collaborators={plan.collaborators || []} onClose={() => setShowShare(false)}
@@ -152,6 +156,7 @@ export function PlanHeader({ onBack, onOpenPlan, onShowShopping }: {
           </DayPopover>
         )}
         <button type="button" className="btn btn-outline" onClick={onShowShopping}><ShoppingBasket size={17} aria-hidden /> Einkaufsliste</button>
+        {isMenu && <button type="button" className="btn btn-outline" onClick={() => setShowCard(true)}><Printer size={17} aria-hidden /> Menükarte</button>}
         {!isMenu && (
           <div className="segmented" role="group" aria-label="Ansicht">
             <button type="button" aria-pressed={!visualMode} onClick={() => setVisualMode(false)}>Tabelle</button>
