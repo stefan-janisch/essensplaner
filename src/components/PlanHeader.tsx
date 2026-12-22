@@ -22,13 +22,16 @@ const personsLabel = (n: number) => `${n} ${n === 1 ? 'Person' : 'Personen'}`;
 /** „1 Mahlzeit geplant“ while the plan is being filled, „2 von 6 Tagen fertig“ once days are done. */
 function usePlanStatus(plan: MealPlan | null): string {
   const score = usePlanScore(plan);
+  const { quickMeals } = useMealPlan();
   return useMemo(() => {
     if (!plan || plan.planType === 'menu') return '';
     if (score?.daysScored) return `${score.daysScored} von ${score.daysTotal} Tagen fertig`;
     const days = new Set(planDates(plan));
-    const count = (plan.entries ?? []).filter(e => !e.personal && days.has(e.date)).length;
+    // Single ingredients (own or a plan member's) are no meals.
+    const ingredients = new Set([...quickMeals, ...(plan.sharedMeals ?? [])].filter(m => m.isIngredient).map(m => m.id));
+    const count = (plan.entries ?? []).filter(e => !e.personal && days.has(e.date) && !ingredients.has(e.mealId)).length;
     return count === 0 ? 'noch nichts geplant' : `${count} ${count === 1 ? 'Mahlzeit' : 'Mahlzeiten'} geplant`;
-  }, [plan, score]);
+  }, [plan, score, quickMeals]);
 }
 
 function PersonsForm({ plan }: { plan: MealPlan }) {

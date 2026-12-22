@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { format, parseISO } from 'date-fns';
 import { de } from 'date-fns/locale';
-import { Ban, Check, EllipsisVertical, Plus, StickyNote } from 'lucide-react';
+import { Ban, Carrot, Check, EllipsisVertical, Plus, StickyNote } from 'lucide-react';
 import { useMealPlan } from '../context/MealPlanContext';
 import { RecipeDetailModal } from './RecipeDetail';
 import { PlanMealMenu } from './MealPlanTable';
@@ -9,12 +9,15 @@ import type { MealType, Meal, MealPlanEntry } from '../types/index.js';
 import { ActionMenu } from './ActionMenu';
 import { DayCell } from './DayCell';
 import { PlanExtras } from './PlanExtras';
+import { PlanIngredientDialog } from './PlanIngredientDialog';
+import { PlanIngredientItem } from './PlanIngredientItem';
 import { PrepHints } from './PrepHints';
 import { usePrepHints } from '../hooks/usePrepHints';
 import { useMealCellItemActions } from '../hooks/useMealCellItemActions';
 import { useSlotNote } from '../hooks/useSlotNote';
 import { formatValue } from '../utils/displayFormat';
 import { planDates } from '../utils/planDates';
+import { slotEntries } from '../utils/planIngredient';
 import { ServingsInput } from './ServingsInput';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
@@ -85,7 +88,8 @@ function MobileMealSlot({ date, type, label, onAddRequest }: {
 }) {
   const { activePlan, allMealsForActivePlan, toggleSlotDisabled } = useMealPlan();
   const { slotNote, editingNote, noteText, setNoteText, openNoteEditor, saveNote, handleNoteKeyDown } = useSlotNote(date, type);
-  const entries = (activePlan?.entries || []).filter(e => e.date === date && e.mealType === type);
+  const [addingIngredient, setAddingIngredient] = useState(false);
+  const entries = slotEntries(activePlan, allMealsForActivePlan, date, type);
   const isOff = entries.length === 0 && (activePlan?.disabledSlots || []).some(s => s.date === date && s.mealType === type);
 
   return (
@@ -97,6 +101,7 @@ function MobileMealSlot({ date, type, label, onAddRequest }: {
           className="icon-btn"
           items={[
             entries.length > 0 && { label: 'Weiteres Rezept', icon: Plus, onSelect: () => onAddRequest(date, type) },
+            { label: 'Zutat hinzufügen', icon: Carrot, hint: 'z. B. fertige Knödel dazu', onSelect: () => setAddingIngredient(true) },
             { label: slotNote ? 'Notiz bearbeiten' : 'Notiz hinzufügen', icon: StickyNote, onSelect: openNoteEditor },
             entries.length === 0 && { label: 'Mahlzeit fällt aus', icon: Ban, hint: 'z. B. auswärts essen', checked: isOff, onSelect: () => toggleSlotDisabled(date, type) },
           ]}
@@ -117,15 +122,15 @@ function MobileMealSlot({ date, type, label, onAddRequest }: {
           onBlur={saveNote}
         />
       )}
-      {entries.map(entry => {
-        const meal = allMealsForActivePlan.find(m => m.id === entry.mealId);
-        return meal && <MobileMealItem key={entry.id} entry={entry} meal={meal} />;
-      })}
+      {entries.map(({ entry, meal }) => meal.isIngredient
+        ? <PlanIngredientItem key={entry.id} entry={entry} meal={meal} phone />
+        : <MobileMealItem key={entry.id} entry={entry} meal={meal} />)}
       {isOff ? (
         <button type="button" className="mobile-slot-add is-off" onClick={() => toggleSlotDisabled(date, type)}>fällt aus</button>
       ) : entries.length === 0 && (
         <button type="button" className="mobile-slot-add" onClick={() => onAddRequest(date, type)}><Plus size={18} aria-hidden /> Hinzufügen</button>
       )}
+      {addingIngredient && <PlanIngredientDialog date={date} mealType={type} onClose={() => setAddingIngredient(false)} />}
     </section>
   );
 }

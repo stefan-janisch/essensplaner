@@ -3,7 +3,7 @@ import type { FC } from 'react';
 import { useDraggable } from '@dnd-kit/core';
 import { format, parseISO } from 'date-fns';
 import { de } from 'date-fns/locale';
-import { LayoutGrid, List, Plus, Utensils, WandSparkles } from 'lucide-react';
+import { Carrot, LayoutGrid, List, Plus, Utensils, WandSparkles } from 'lucide-react';
 import { useMealPlan } from '../context/MealPlanContext';
 import { useIngredientSuggestions } from '../hooks/useIngredientSuggestions';
 import { useRecipeFilters } from '../hooks/useRecipeFilters';
@@ -18,6 +18,7 @@ import { computeProteinDensity, formatProteinDensity } from '../utils/nutritionS
 import { requiredDensity } from '../utils/proteinPlanning';
 import { IngredientChipInput } from './IngredientChipInput';
 import { MatchNote } from './MatchNote';
+import { PlanIngredientDialog } from './PlanIngredientDialog';
 import { QuickMealPicker } from './QuickMealPicker';
 import { RecipeCard } from './RecipeCard';
 import { RecipeDetailModal } from './RecipeDetail';
@@ -89,6 +90,7 @@ export const MealHistory: FC<MealHistoryProps> = ({ tapMode, onTapSelect, onCanc
   const [showCreate, setShowCreate] = useState(false);
   const [showQuickMeal, setShowQuickMeal] = useState(false);
   const [showWok, setShowWok] = useState(false);
+  const [showIngredient, setShowIngredient] = useState(false);
   // Rows are the default, big photo cards a choice remembered per browser.
   const [rowView, setRowView] = useState(() => {
     try { return localStorage.getItem(VIEW_KEY) !== 'cards'; } catch { return true; }
@@ -212,6 +214,7 @@ export const MealHistory: FC<MealHistoryProps> = ({ tapMode, onTapSelect, onCanc
           <div className="quick-meal-entry">
             <button type="button" className="btn btn-outline" onClick={() => setShowQuickMeal(true)} title="Kantine, Snack, Fertigprodukt …"><Utensils size={18} aria-hidden /> QuickMeal</button>
             <button type="button" className="btn btn-outline" onClick={() => setShowWok(true)} title="Wok aus Sauce, Beilage und Zutaten zusammenstellen"><WandSparkles size={18} aria-hidden /> Wok</button>
+            <button type="button" className="btn btn-outline" onClick={() => setShowIngredient(true)} title="Einzelne Zutat, z. B. fertige Knödel – kommt auf die Einkaufsliste"><Carrot size={18} aria-hidden /> Zutat</button>
           </div>
         )}
         {mode === 'pantry' && (
@@ -253,6 +256,10 @@ export const MealHistory: FC<MealHistoryProps> = ({ tapMode, onTapSelect, onCanc
       {tapMode && onTapSelect && showWok && (
         <WokPicker date={tapMode.date} subtitle={`${slotName} · ${slotDay}`} persons={personsForDate(activePlan, tapMode.date, defaultServings)}
           onClose={() => setShowWok(false)} onSelect={(m, servings) => { setShowWok(false); onTapSelect(m.id, servings); }} />
+      )}
+      {tapMode && showIngredient && (
+        <PlanIngredientDialog date={tapMode.date} mealType={tapMode.mealType} onClose={() => setShowIngredient(false)}
+          onSaved={() => { setShowIngredient(false); onCancelTap?.(); }} />
       )}
       {editingMeal && <EditRecipeModal meal={editingMeal} onClose={() => setEditingMeal(null)} />}
       {showCreate && <CreateRecipeModal onClose={() => setShowCreate(false)} />}

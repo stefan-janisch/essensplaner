@@ -13,9 +13,10 @@ export interface VisualMealCellItemProps {
   entry: MealPlanEntry;
   meal: Meal;
   onAddAnother?: () => void;
+  onAddIngredient?: () => void;
 }
 
-export const VisualMealCellItem: React.FC<VisualMealCellItemProps> = ({ entry, meal, onAddAnother }) => {
+export const VisualMealCellItem: React.FC<VisualMealCellItemProps> = ({ entry, meal, onAddAnother, onAddIngredient }) => {
   const {
     attributes,
     listeners,
@@ -59,7 +60,7 @@ export const VisualMealCellItem: React.FC<VisualMealCellItemProps> = ({ entry, m
       <div className="visual-meal-card-overlay" onClick={isEditing ? e => e.stopPropagation() : undefined}>
         <div className="visual-meal-card-overlay-row is-end">
           <PlanMealMenu entry={entry} meal={meal} className="visual-meal-card-icon-btn"
-            onServings={handleEditServings} onToggle={handleToggleEnabled} onRemove={handleRemove} onAddAnother={onAddAnother} />
+            onServings={handleEditServings} onToggle={handleToggleEnabled} onRemove={handleRemove} onAddAnother={onAddAnother} onAddIngredient={onAddIngredient} />
         </div>
         <div className="visual-meal-card-overlay-row">
           {isEditing ? (

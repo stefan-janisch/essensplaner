@@ -81,6 +81,12 @@ export function toShoppingUnit(amount: number, unit: string | undefined): { amou
 const shoppingOf = (meal: Meal): Ingredient[] =>
   (meal.shoppingIngredients?.length ? meal.shoppingIngredients : meal.ingredients);
 
+/** „Enthalten in“ of an ingredient planned on its own: its day, not its own name once more. */
+const plannedAlone = (date: string) => {
+  const [, month, day] = /^\d{4}-(\d{2})-(\d{2})$/.exec(date) ?? [];
+  return `Einzeln geplant${day ? ` (${Number(day)}.${Number(month)}.)` : ''}`;
+};
+
 const round2 = (x: number) => Math.round(x * 100) / 100;
 
 type Line = {
@@ -121,10 +127,12 @@ export const generateShoppingList = (
   const byId = mealLookup(meals);
   const parts = entries.flatMap(entry => {
     const planned = entry.enabled && entry.mealId ? byId.get(entry.mealId) : undefined;
-    return planned ? recipeParts(planned, byId, entry.servings / planned.defaultServings) : [];
+    if (!planned) return [];
+    const label = planned.isIngredient ? plannedAlone(entry.date) : undefined;
+    return recipeParts(planned, byId, entry.servings / planned.defaultServings).map(part => ({ ...part, label }));
   });
 
-  parts.forEach(({ meal, factor }) => {
+  parts.forEach(({ meal, factor, label }) => {
     // One source line per ingredient + unit and recipe, even when the recipe lists it in
     // several subheading groups (60 g + 10 g Staubzucker → „Enthalten in: Tarte 70 g“).
     const partSources = new Map<string, IngredientSource>();
@@ -142,7 +150,7 @@ export const generateShoppingList = (
       if (existing) {
         existing.amount += amount;
       } else {
-        const source: IngredientSource = { mealName: meal.name, mealId: meal.id, amount, unit };
+        const source: IngredientSource = { mealName: label ?? meal.name, mealId: meal.id, amount, unit };
         partSources.set(sourceKey, source);
         line.sources.push(source);
       }

@@ -2,7 +2,8 @@
 /**
  * Offline checks for the shopping list (src/utils/shoppingListAggregator.ts): one line per
  * product across spellings, shopping units, „nach Belieben“, the unit merge, the rounded
- * amounts to buy and the 📅 period; plus the 🥫 pantry match (src/utils/shoppingPantry.ts). Compiles the TS modules with tsc into a temp folder, then runs plain assertions.
+ * amounts to buy and the 📅 period; plus the 🥫 pantry match (src/utils/shoppingPantry.ts) and single
+ * ingredients of the plan (src/utils/planIngredient.ts, server/planIngredients.js). Compiles the TS modules with tsc into a temp folder, then runs plain assertions.
  * Usage: node scripts/test-shopping-list.js
  */
 import { execFileSync } from 'child_process';
@@ -21,7 +22,7 @@ const check = (label, fn) => {
 
 try {
   execFileSync(join(root, 'node_modules/.bin/tsc'), [
-    'src/utils/shoppingListAggregator.ts', 'src/utils/shoppingPantry.ts',
+    'src/utils/shoppingListAggregator.ts', 'src/utils/shoppingPantry.ts', 'src/utils/planIngredient.ts',
     '--outDir', out, '--target', 'es2022', '--module', 'es2022', '--moduleResolution', 'bundler', '--skipLibCheck',
   ], { cwd: root, stdio: 'inherit' });
   // tsc keeps the extensionless imports Vite resolves; Node needs ".js".
@@ -37,6 +38,55 @@ try {
   const utils = join(out, 'utils');
   const s = await import(pathToFileURL(join(utils, 'shoppingListAggregator.js')).href);
   const { pantryMatcher } = await import(pathToFileURL(join(utils, 'shoppingPantry.js')).href);
+
+  // --- Single ingredients planned with a meal ---
+  const p = await import(pathToFileURL(join(utils, 'planIngredient.js')).href);
+  const { parsePlanIngredient, findPlanIngredient } = await import('../server/planIngredients.js');
+  // What POST /api/meals/ingredient stores, and the plan entry the client adds for it.
+  const plan = (name, amount, unit, id = name) => {
+    const item = p.toIngredientAmount(amount, unit);
+    const stored = parsePlanIngredient({ name, unit: item.unit });
+    const meal = { id, name: stored.name, isQuick: true, isIngredient: true, defaultServings: 1, ingredients: [{ name: stored.name, amount: stored.amount, unit: stored.unit }] };
+    return { meal, entry: { id: 1, date: '2026-12-31', mealType: 'dinner', mealId: id, servings: p.servingsForAmount(meal, item.amount), enabled: true } };
+  };
+  const bought = (list, name) => s.formatAmounts(list.find(i => i.name === name) ?? { amounts: [], toTaste: false });
+  for (const [amount, unit, servings, shown] of [
+    [6, 'Stück', 6, '6 Stück'], [500, 'g', 5, '500 g'], [1.25, 'kg', 12.5, '1,25 kg'], [333, 'g', 3.33, '333 g'],
+    [2, 'Packung', 2, '2 Packungen'], [2, 'Flasche', 2, '2 Flaschen'], [1.5, 'l', 15, '1,5 l'], [0.5, 'Packung', 0.5, '½ Packung'],
+  ]) {
+    check(`plan ingredient ${amount} ${unit}`, () => {
+      const { meal, entry } = plan('Semmelknödel', amount, unit);
+      assert.equal(entry.servings, servings);
+      assert.equal(p.formatPlannedAmount(meal, entry.servings), shown);
+    });
+  }
+  check('plan ingredient is bought, also together with recipes', () => {
+    const { meal, entry } = plan('Semmelknödel', 6, 'Stück');
+    const roast = { id: 'r', name: 'Schweinsbraten', defaultServings: 3, ingredients: [{ name: 'Semmelknödel', amount: 2, unit: 'Stück' }] };
+    const roastEntry = { ...entry, id: 2, mealId: 'r', servings: 3 };
+    assert.equal(bought(s.generateShoppingList([entry], [meal]), 'Semmelknödel'), '6 Stück');
+    const both = s.generateShoppingList([entry, roastEntry], [meal, roast]);
+    assert.equal(bought(both, 'Semmelknödel'), '8 Stück');
+    assert.deepEqual(both[0].sources.map(x => x.mealName), ['Einzeln geplant (31.12.)', 'Schweinsbraten']);
+    assert.equal(s.generateShoppingList([{ ...entry, enabled: false }], [meal]).length, 0, 'schon zu Hause');
+  });
+  check('plan ingredients come after the recipes of a slot', () => {
+    const { meal, entry } = plan('Semmelknödel', 6, 'Stück');
+    const roast = { id: 'r', name: 'Schweinsbraten', defaultServings: 3, ingredients: [] };
+    const entries = [entry, { ...entry, id: 2, mealId: 'r' }, { ...entry, id: 3, mealId: 'r', mealType: 'lunch' }];
+    assert.deepEqual(p.slotEntries({ entries }, [meal, roast], '2026-12-31', 'dinner').map(x => x.entry.id), [2, 1]);
+  });
+  check('amount field', () => {
+    assert.deepEqual(['', '6', '1,5', '½', '1 1/2', 'x', '0', '-2'].map(p.parseAmountInput), [1, 6, 1.5, 0.5, 1.5, null, null, null]);
+  });
+  check('stored ingredient is reused per product and unit', () => {
+    const rows = [{ id: 'a', name: 'Semmelknödel', ingredients: '[{"name":"Semmelknödel","amount":1,"unit":"Stück"}]' }];
+    assert.equal(findPlanIngredient(rows, { name: 'semmelKNÖDEL', unit: 'Stück' })?.id, 'a');
+    assert.equal(findPlanIngredient(rows, { name: 'Semmelknödel', unit: 'g' }), undefined);
+    assert.ok(parsePlanIngredient({ name: ' ', unit: 'g' }).error);
+    assert.ok(parsePlanIngredient({ name: 'Mehl', unit: 'kg' }).error);
+    assert.ok(parsePlanIngredient(undefined).error);
+  });
 
   // --- One line per product ---
   const same = (a, b) => check(`„${a}“ = „${b}“`, () => assert.equal(s.shoppingNameKey(a), s.shoppingNameKey(b)));

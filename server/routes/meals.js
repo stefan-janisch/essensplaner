@@ -15,6 +15,7 @@ import { recordMealChange, engineVersionForSave, copyRevisions, listRevisions } 
 import { RECIPE_ENGINE_VERSION, RECIPE_ENGINE_VERSIONS } from '../recipeStyle.js';
 import { subRecipesForSave } from '../linkedRecipes.js';
 import { normalizeShoppingList } from '../utils/ingredientUnits.js';
+import { findPlanIngredient, parsePlanIngredient } from '../planIngredients.js';
 
 /** Every saved shopping list in g/ml/Stück/NB with kitchen-rounded amounts, whichever path built it. */
 const shoppingJson = list => (list ? JSON.stringify(normalizeShoppingList(list)) : null);
@@ -171,7 +172,7 @@ router.put('/rename-ingredient', (req, res) => {
     const meals = db.prepare('SELECT * FROM meals WHERE user_id = ?').all(req.userId);
     const changedRows = [];
 
-    const updateStmt = db.prepare('UPDATE meals SET ingredients = ?, shopping_ingredients = ? WHERE id = ?');
+    const updateStmt = db.prepare('UPDATE meals SET name = ?, ingredients = ?, shopping_ingredients = ? WHERE id = ?');
 
     const rename = db.transaction(() => {
       for (const meal of meals) {
@@ -197,6 +198,8 @@ router.put('/rename-ingredient', (req, res) => {
         if (changed) {
           changedRows.push(meal);
           updateStmt.run(
+            // An ingredient planned on its own is called like its only ingredient.
+            meal.is_ingredient ? newName : meal.name,
             JSON.stringify(ingredients),
             shoppingIngredients ? JSON.stringify(shoppingIngredients) : meal.shopping_ingredients,
             meal.id
@@ -206,7 +209,7 @@ router.put('/rename-ingredient', (req, res) => {
     });
 
     rename();
-    for (const before of changedRows) {
+    for (const before of changedRows.filter(m => !m.is_ingredient)) {
       const after = db.prepare('SELECT * FROM meals WHERE id = ?').get(before.id);
       recordHistory({ before, after, userId: req.userId, revision: { source: 'edit' }, defaultSource: 'edit' });
     }
@@ -374,6 +377,29 @@ router.put('/quick/:id', handleQuickUpload, (req, res) => {
   }
 });
 
+// A single ingredient for the plan („Semmelknödel“ beside the roast): the user's row for this
+// product and unit, created on first use. The amount belongs to the plan entry.
+router.post('/ingredient', (req, res) => {
+  try {
+    const item = parsePlanIngredient(req.body);
+    if (item.error) return res.status(400).json({ error: item.error });
+
+    const known = findPlanIngredient(
+      db.prepare('SELECT * FROM meals WHERE user_id = ? AND is_ingredient = 1').all(req.userId), item);
+    if (known) return res.json(rowToMeal(known));
+
+    const id = generateMealId();
+    db.prepare(`
+      INSERT INTO meals (id, user_id, name, ingredients, default_servings, is_quick, is_ingredient)
+      VALUES (?, ?, ?, ?, 1, 1, 1)
+    `).run(id, req.userId, item.name, JSON.stringify([{ name: item.name, amount: item.amount, unit: item.unit }]));
+    res.status(201).json(rowToMeal(db.prepare('SELECT * FROM meals WHERE id = ?').get(id)));
+  } catch (err) {
+    console.error('Create plan ingredient error:', err);
+    res.status(500).json({ error: 'Zutat konnte nicht gespeichert werden' });
+  }
+});
+
 // When and how often each meal matching `mealFilter` (fixed SQL, never user input) was entered in
 // a plan (for "Zuletzt gegessen/gekocht"): the latest day up to `today` (the client's date); only
 // meals that are merely planned get a future day. Menu-course slots ("course_…") have no date and
@@ -392,7 +418,7 @@ function getMealUsage(req, mealFilter) {
 }
 
 router.get('/quick/usage', (req, res) => {
-  res.json(getMealUsage(req, 'm.is_quick = 1 AND m.is_drink = 0'));
+  res.json(getMealUsage(req, 'm.is_quick = 1 AND m.is_drink = 0 AND m.is_ingredient = 0'));
 });
 
 // --- Wokplaner: a wok is a normal recipe for 1 portion (category 'wok'), hidden from the recipe

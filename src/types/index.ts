@@ -165,6 +165,11 @@ export type Meal = {
   /** ☕ Drink template (a QuickMeal) for the per-day coffee counter — not in the QuickMeal picker. */
   isDrink?: boolean;
   /**
+   * Single ingredient planned with a meal (a QuickMeal, not in its picker): one serving = its only
+   * ingredient's base amount (1 Stück, 100 g), see utils/planIngredient.ts.
+   */
+  isIngredient?: boolean;
+  /**
    * 🥢 Not listed in the recipe views (woks start hidden; „In Rezepte übernehmen“ lists them).
    * Everything else stays: plan entries, shopping list, scores, the 🥢 Wok window.
    */

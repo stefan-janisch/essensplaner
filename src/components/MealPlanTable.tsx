@@ -1,6 +1,6 @@
-import React, { useContext } from 'react';
+import React, { useContext, useState } from 'react';
 import { useDroppable } from '@dnd-kit/core';
-import { Ban, Check, CookingPot, ExternalLink, Plus, StickyNote, Trash2, Users, X } from 'lucide-react';
+import { Ban, Carrot, Check, CookingPot, ExternalLink, Plus, StickyNote, Trash2, Users, X } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useMealPlan } from '../context/MealPlanContext';
 import { RecipeDetailModal } from './RecipeDetail';
@@ -8,6 +8,8 @@ import type { MealType, Meal, MealPlanEntry, ExtraItem } from '../types/index.js
 import { ActionMenu } from './ActionMenu';
 import { DayCell } from './DayCell';
 import { PlanExtras } from './PlanExtras';
+import { PlanIngredientDialog } from './PlanIngredientDialog';
+import { PlanIngredientItem } from './PlanIngredientItem';
 import { PrepHints } from './PrepHints';
 import { usePrepHints } from '../hooks/usePrepHints';
 import { MenuAddContext } from './PlanViewLayout';
@@ -17,16 +19,18 @@ import { useVisualMode } from '../hooks/useVisualMode';
 import { VisualMealCell } from './VisualMealCell';
 import { formatValue, wrappableName } from '../utils/displayFormat';
 import { planDates } from '../utils/planDates';
+import { slotEntries } from '../utils/planIngredient';
 import { ServingsInput } from './ServingsInput';
 
 /** ⋯ menu of a planned recipe — the same in the table, the picture grid and on the phone. */
-export function PlanMealMenu({ entry, meal, onServings, onToggle, onRemove, onAddAnother, className = 'icon-btn is-small', icon }: {
+export function PlanMealMenu({ entry, meal, onServings, onToggle, onRemove, onAddAnother, onAddIngredient, className = 'icon-btn is-small', icon }: {
   entry: MealPlanEntry;
   meal: Meal;
   onServings: () => void;
   onToggle: () => void;
   onRemove: () => void;
   onAddAnother?: () => void;
+  onAddIngredient?: () => void;
   className?: string;
   icon?: LucideIcon;
 }) {
@@ -40,10 +44,29 @@ export function PlanMealMenu({ entry, meal, onServings, onToggle, onRemove, onAd
         { label: 'Schon gekocht', icon: CookingPot, hint: 'nicht mehr einkaufen, zählt weiter mit', checked: !entry.enabled, onSelect: onToggle },
         { label: 'Portionen ändern', icon: Users, onSelect: onServings },
         onAddAnother && { label: 'Weiteres Rezept', icon: Plus, onSelect: onAddAnother },
+        onAddIngredient && { label: 'Zutat hinzufügen', icon: Carrot, hint: 'z. B. fertige Knödel dazu', onSelect: onAddIngredient },
         meal.recipeUrl ? { label: 'Originalrezept öffnen', icon: ExternalLink, href: meal.recipeUrl } : null,
         { label: 'Aus dem Plan nehmen', icon: Trash2, danger: true, separator: true, onSelect: onRemove },
       ]}
     />
+  );
+}
+
+/** „+ Hinzufügen“ of a slot that is planned already: narrow cells have no room for a button each. */
+export function SlotAddMenu({ onRecipe, onIngredient, onNote, hasNote }: {
+  onRecipe: () => void;
+  onIngredient: () => void;
+  onNote: () => void;
+  hasNote: boolean;
+}) {
+  return (
+    <ActionMenu label="Rezept, Zutat oder Notiz hinzufügen" className="slot-add" align="left" items={[
+      { label: 'Weiteres Rezept', icon: Plus, onSelect: onRecipe },
+      { label: 'Zutat', icon: Carrot, hint: 'z. B. fertige Knödel dazu', onSelect: onIngredient },
+      { label: hasNote ? 'Notiz bearbeiten' : 'Notiz', icon: StickyNote, onSelect: onNote },
+    ]}>
+      <Plus size={16} aria-hidden /> Hinzufügen
+    </ActionMenu>
   );
 }
 
@@ -52,7 +75,11 @@ export interface MealCellItemProps {
   meal: Meal;
 }
 
-export const MealCellItem: React.FC<MealCellItemProps> = ({ entry, meal }) => {
+/** A planned recipe or a single ingredient as a card in its slot. */
+export const MealCellItem: React.FC<MealCellItemProps> = props =>
+  props.meal.isIngredient ? <PlanIngredientItem {...props} /> : <RecipeCellItem {...props} />;
+
+const RecipeCellItem: React.FC<MealCellItemProps> = ({ entry, meal }) => {
   const {
     attributes,
     listeners,
@@ -117,10 +144,9 @@ interface MealCellProps {
 const MealCell: React.FC<MealCellProps> = ({ date, mealType }) => {
   const { allMealsForActivePlan, activePlan, toggleSlotDisabled } = useMealPlan();
   const onAddRequest = useContext(MenuAddContext);
+  const [addingIngredient, setAddingIngredient] = useState(false);
 
-  const entries = (activePlan?.entries || []).filter(
-    e => e.date === date && e.mealType === mealType
-  );
+  const entries = slotEntries(activePlan, allMealsForActivePlan, date, mealType);
 
   const isSlotDisabled = (activePlan?.disabledSlots || []).some(
     s => s.date === date && s.mealType === mealType
@@ -137,12 +163,16 @@ const MealCell: React.FC<MealCellProps> = ({ date, mealType }) => {
   const isEmpty = entries.length === 0;
   const actions = onAddRequest && (
     <div className="slot-actions">
-      <button type="button" className="slot-add" onClick={() => onAddRequest(date, mealType)} title={isEmpty ? 'Rezept hinzufügen' : 'Weiteres Rezept hinzufügen'}>
-        <Plus size={16} aria-hidden /> Rezept
-      </button>
-      <button type="button" className="slot-tool" onClick={openNoteEditor} aria-label="Notiz" title={slotNote ? 'Notiz bearbeiten' : 'Notiz hinzufügen'}><StickyNote size={16} aria-hidden /></button>
-      {isEmpty && (
-        <button type="button" className="slot-tool" onClick={() => toggleSlotDisabled(date, mealType)} aria-label="Mahlzeit fällt aus" title="Mahlzeit fällt aus (z. B. auswärts essen)"><Ban size={16} aria-hidden /></button>
+      {isEmpty ? (
+        <>
+          <button type="button" className="slot-add" onClick={() => onAddRequest(date, mealType)} title="Rezept, QuickMeal, Wok oder Zutat hinzufügen">
+            <Plus size={16} aria-hidden /> Rezept
+          </button>
+          <button type="button" className="slot-tool" onClick={openNoteEditor} aria-label="Notiz" title={slotNote ? 'Notiz bearbeiten' : 'Notiz hinzufügen'}><StickyNote size={16} aria-hidden /></button>
+          <button type="button" className="slot-tool" onClick={() => toggleSlotDisabled(date, mealType)} aria-label="Mahlzeit fällt aus" title="Mahlzeit fällt aus (z. B. auswärts essen)"><Ban size={16} aria-hidden /></button>
+        </>
+      ) : (
+        <SlotAddMenu onRecipe={() => onAddRequest(date, mealType)} onIngredient={() => setAddingIngredient(true)} onNote={openNoteEditor} hasNote={!!slotNote} />
       )}
     </div>
   );
@@ -164,14 +194,11 @@ const MealCell: React.FC<MealCellProps> = ({ date, mealType }) => {
           onBlur={saveNote}
         />
       )}
-      {entries.map(entry => {
-        const meal = allMealsForActivePlan.find(m => m.id === entry.mealId);
-        if (!meal) return null;
-        return <MealCellItem key={entry.id} entry={entry} meal={meal} />;
-      })}
+      {entries.map(({ entry, meal }) => <MealCellItem key={entry.id} entry={entry} meal={meal} />)}
       {isEmpty && isSlotDisabled ? (
         <button type="button" className="slot-off" onClick={() => toggleSlotDisabled(date, mealType)} title="Doch etwas essen">fällt aus</button>
       ) : actions}
+      {addingIngredient && <PlanIngredientDialog date={date} mealType={mealType} onClose={() => setAddingIngredient(false)} />}
     </td>
   );
 };

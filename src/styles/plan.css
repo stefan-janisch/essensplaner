@@ -40,7 +40,7 @@ button.plan-score-badge:hover { text-decoration: underline; text-underline-offse
 .meal-slot { text-align: center; }
 .meal-table td.meal-slot { height: 104px; padding: 8px; }
 .meal-table td.meal-slot.is-over { background: var(--surface-drop); }
-.plan-meal { position: relative; border-radius: 10px; background: var(--color-primary-light); line-height: 1.35; }
+.plan-meal { position: relative; border-radius: 10px; background: var(--color-primary-light); line-height: 1.35; text-align: center; }
 .plan-meal + .plan-meal { margin-top: 6px; }
 .plan-meal-main { padding: 10px 12px; border-radius: 10px; cursor: grab; touch-action: manipulation; }
 .plan-meal-name { padding: 0; border: 0; background: none; color: var(--text-h); font: 600 16px/1.22 var(--heading); font-variant-numeric: lining-nums; overflow-wrap: anywhere; hyphens: auto; cursor: pointer; }
@@ -57,6 +57,12 @@ button.plan-score-badge:hover { text-decoration: underline; text-underline-offse
 @container (max-width: 138px) { .plan-meal-meta { margin-right: 26px; margin-left: 0; width: calc(100% - 26px); } }
 .plan-meal.is-cooked { background: var(--surface-1); }
 .plan-meal.is-cooked .plan-meal-name { color: var(--text); }
+/* A single ingredient beside the recipes (PlanIngredientItem.tsx): quieter, not in the recipe typeface. */
+.plan-meal.is-ingredient { background: var(--surface-0); box-shadow: inset 0 0 0 1px var(--border-light); }
+.plan-meal.is-ingredient .plan-meal-main { padding: 7px 12px 9px; }
+.plan-meal.is-ingredient .plan-meal-actions .icon-btn { height: 29px; }
+.plan-meal.is-ingredient .plan-meal-name { font: 600 14.5px/1.3 var(--sans); }
+.plan-meal.is-ingredient.is-cooked { background: var(--surface-1); }
 
 .slot-actions { display: flex; justify-content: center; flex-wrap: wrap; gap: 6px; }
 .slot-add, .slot-tool { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; padding: 0 12px; border: 1px dashed var(--border-input); border-radius: 8px; background: var(--surface-0); color: var(--text-link); font: inherit; font-size: 14px; font-weight: 600; line-height: 1.2; cursor: pointer; }
@@ -72,7 +78,7 @@ button.plan-score-badge:hover { text-decoration: underline; text-underline-offse
 /* Mouse: an empty plan stays quiet, the buttons of a slot appear where the pointer is. */
 @media (hover: hover) and (min-width: 769px) {
   .slot-actions, .plan-meal-actions { opacity: 0; transition: opacity var(--transition-fast); }
-  .meal-slot:hover > .slot-actions, .meal-slot:focus-within > .slot-actions, .plan-meal:hover .plan-meal-actions, .plan-meal:focus-within .plan-meal-actions, .plan-meal-actions:has([aria-expanded="true"]) { opacity: 1; }
+  .meal-slot:hover > .slot-actions, .meal-slot:focus-within > .slot-actions, .slot-actions:has([aria-expanded="true"]), .plan-meal:hover .plan-meal-actions, .plan-meal:focus-within .plan-meal-actions, .plan-meal-actions:has([aria-expanded="true"]) { opacity: 1; }
   .meal-slot.is-empty:hover { background: var(--color-primary-light); }
   /* Below a planned meal: only takes room while pointed at. */
   .plan-meal ~ .slot-actions { position: absolute; left: 0; right: 0; bottom: 3px; margin: 0; }
@@ -158,6 +164,16 @@ button.visual-meal-card-title { width: 100%; border-width: 1px 0 0; font: inheri
 .extra-name small { margin-left: 8px; font-size: 13px; color: var(--text); }
 .extra-amount { color: var(--text); font-variant-numeric: tabular-nums; }
 
+/* Name and amount of a single ingredient (PlanIngredientDialog.tsx) */
+.plan-ingredient-dialog h2 small { display: block; margin-top: 2px; font: 400 15px/1.35 var(--sans); color: var(--text); }
+.plan-ingredient-dialog label { display: block; margin-top: 14px; }
+.plan-ingredient-dialog label > span { display: block; margin-bottom: 5px; font-size: 14px; font-weight: 600; color: var(--text-h); }
+.plan-ingredient-dialog .input { box-sizing: border-box; width: 100%; min-height: 44px; font-size: 16px; }
+.plan-ingredient-dialog .small-dialog-actions { margin-top: 18px; }
+.plan-ingredient-amount { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.small-dialog .plan-ingredient-note { margin: 14px 0 0; font-size: 14px; line-height: 1.45; }
+.small-dialog .plan-ingredient-error { margin: 10px 0 0; font-size: 14px; color: var(--color-danger); }
+
 /* Phone */
 .plan-view-mobile { padding: 8px 16px 24px; overflow-x: hidden; }
 .day-strip { display: flex; gap: 8px; margin: 0 -16px 14px; padding: 2px 16px; overflow-x: auto; scrollbar-width: none; }
@@ -198,6 +214,10 @@ button.visual-meal-card-title { width: 100%; border-width: 1px 0 0; font: inheri
 .mobile-meal-text strong { display: block; font: 600 17px/1.22 var(--heading); font-variant-numeric: lining-nums; color: var(--text-h); overflow-wrap: anywhere; }
 .mobile-meal-text strong svg { margin-right: 4px; vertical-align: -2px; color: var(--color-primary); }
 .mobile-meal-servings { display: flex; align-items: center; gap: 6px; }
+.mobile-meal.is-ingredient { padding: 2px 4px 2px 14px; }
+.mobile-meal.is-ingredient .mobile-meal-open { justify-content: space-between; min-height: 44px; }
+.mobile-meal.is-ingredient .mobile-meal-text strong { font: 600 16px/1.3 var(--sans); }
+.mobile-meal-amount { flex: none; font-size: 15px; font-variant-numeric: tabular-nums; }
 .mobile-meal.is-cooked .mobile-meal-thumb { opacity: 0.6; }
 .mobile-meal.is-cooked .mobile-meal-text strong { color: var(--text); }
 /* Recipe choice for a slot: covers the page, the list scrolls inside */

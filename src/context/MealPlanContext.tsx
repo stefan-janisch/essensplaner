@@ -6,6 +6,7 @@ import { calculateOptimalMultiplier, getPerMealTargets } from '../utils/nutritio
 import { recipesUsing } from '../utils/subRecipes';
 import { shoppingNameKey } from '../utils/shoppingListAggregator';
 import { personsForDate } from '../utils/dayPersons';
+import { plannedAmount, servingsForAmount, toIngredientAmount } from '../utils/planIngredient';
 import { currentPlan } from '../utils/planDates';
 import { deferWithUndo } from '../utils/deferredDelete';
 import { showToast } from '../utils/toasts';
@@ -152,6 +153,11 @@ interface MealPlanContextType {
   // Entry operations (multi-meal slots)
   /** `servingsOverride` (total servings for the plan's persons) replaces the default/🎯 portion. */
   addMealToSlot: (date: string, mealType: MealType, mealId: string, servingsOverride?: number) => void;
+  /**
+   * A single ingredient („Semmelknödel“, 6 Stück) for a slot; with `entry` it replaces that planned
+   * ingredient. Nutrition is estimated in the background. Throws when it could not be stored.
+   */
+  savePlanIngredient: (date: string, mealType: MealType, item: { name: string; amount: number; unit: string }, entry?: MealPlanEntry) => Promise<void>;
   removeEntry: (entryId: number) => void;
   toggleEntryEnabled: (entryId: number) => void;
   updateEntryServings: (entryId: number, servings: number) => void;
@@ -784,15 +790,14 @@ export const MealPlanProvider: React.FC<{ children: ReactNode }> = ({ children }
       const result = await api.post<{ nutritionPerServing: NutritionInfo; portionWeight?: number; tagsUpdated: string[] | null }>(
         '/api/estimate-nutrition', { mealId, force },
       );
-      setState(prev => ({
-        ...prev,
-        meals: prev.meals.map(m => m.id === mealId ? {
-          ...m,
-          nutritionPerServing: result.nutritionPerServing,
-          portionWeight: result.portionWeight,
-          ...(result.tagsUpdated ? { tags: result.tagsUpdated } : {}),
-        } : m),
-      }));
+      const withEstimate = (meals: Meal[]) => meals.map(m => m.id === mealId ? {
+        ...m,
+        nutritionPerServing: result.nutritionPerServing,
+        portionWeight: result.portionWeight,
+        ...(result.tagsUpdated ? { tags: result.tagsUpdated } : {}),
+      } : m);
+      setState(prev => ({ ...prev, meals: withEstimate(prev.meals) }));
+      setQuickMeals(withEstimate); // ingredients planned on their own
     } finally {
       setEstimatingMealIds(prev => {
         const next = new Set(prev);
@@ -1105,6 +1110,21 @@ export const MealPlanProvider: React.FC<{ children: ReactNode }> = ({ children }
       console.error('Update entry servings failed:', err);
     });
   }, [state.activePlanId, updateActivePlanEntries]);
+
+  const savePlanIngredient = useCallback(async (date: string, mealType: MealType, item: { name: string; amount: number; unit: string }, entry?: MealPlanEntry) => {
+    const { amount, unit } = toIngredientAmount(item.amount, item.unit);
+    // Only another amount: the entry says it all (also for an ingredient a plan member entered).
+    const current = entry && allMealsForActivePlan.find(m => m.id === entry.mealId);
+    if (entry && current && current.name === item.name && plannedAmount(current, 1).unit === unit) {
+      updateEntryServings(entry.id, servingsForAmount(current, amount));
+      return;
+    }
+    const meal = await api.post<Meal>('/api/meals/ingredient', { name: item.name, unit });
+    setQuickMeals(prev => [meal, ...prev.filter(m => m.id !== meal.id)]);
+    if (!meal.nutritionPerServing) estimateNutritionInBackground(meal.id);
+    if (entry) removeEntry(entry.id);
+    addMealToSlot(date, mealType, meal.id, servingsForAmount(meal, amount));
+  }, [allMealsForActivePlan, updateEntryServings, estimateNutritionInBackground, removeEntry, addMealToSlot]);
 
   // --- ☕ Coffee ---
 
@@ -1495,6 +1515,7 @@ export const MealPlanProvider: React.FC<{ children: ReactNode }> = ({ children }
         deleteMealPhoto,
         downloadMealPhotoFromUrl,
         addMealToSlot,
+        savePlanIngredient,
         removeEntry,
         toggleEntryEnabled,
         updateEntryServings,

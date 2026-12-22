@@ -667,4 +667,15 @@ if (version < 34) {
   console.log('✓ Migration v34 complete');
 }
 
+if (version < 35) {
+  console.log('Running migration v35: single ingredients in the plan...');
+  // Ingredients planned with a meal (server/planIngredients.js). New column only, as above.
+  const mealCols = db.prepare("PRAGMA table_info(meals)").all().map(c => c.name);
+  if (!mealCols.includes('is_ingredient')) {
+    db.exec('ALTER TABLE meals ADD COLUMN is_ingredient INTEGER NOT NULL DEFAULT 0');
+  }
+  db.pragma('user_version = 35');
+  console.log('✓ Migration v35 complete');
+}
+
 export default db;

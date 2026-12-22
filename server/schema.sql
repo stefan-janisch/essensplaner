@@ -98,6 +98,8 @@ CREATE TABLE IF NOT EXISTS meals (
   is_quick INTEGER NOT NULL DEFAULT 0,
   -- Drink template for the ☕ counter (a QuickMeal that is hidden from the QuickMeal picker).
   is_drink INTEGER NOT NULL DEFAULT 0,
+  -- Single ingredient planned with a meal (server/planIngredients.js): a QuickMeal per piece / 100 g.
+  is_ingredient INTEGER NOT NULL DEFAULT 0,
   -- 1 = not listed in the recipe views (Wokplaner woks until „In Rezepte übernehmen“).
   hidden_from_recipes INTEGER NOT NULL DEFAULT 0,
   -- Wokplaner selection (sauce, sauce amount, base, ingredient chips, wish) as JSON; NULL otherwise.

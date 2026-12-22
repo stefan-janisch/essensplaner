@@ -20,17 +20,17 @@ const ARCHIVE_ROWS = 6;
 /** Whose photo stands for a day: the main meals first. */
 const PHOTO_ORDER: MealType[] = ['dinner', 'lunch', 'food', 'breakfast', 'snacks', 'misc'];
 
-/** The planned meals of a plan (or of one of its days), main meals first, each recipe once. */
+/** The planned meals of a plan (or of one of its days), main meals first, each recipe once; no single ingredients. */
 function plannedMeals(plan: MealPlan, mealsById: Map<string, Meal>, date?: string): Meal[] {
   const entries = (plan.entries ?? [])
     .filter(e => !e.personal && e.mealType !== 'drinks' && (!date || e.date === date))
     .sort((a, b) => PHOTO_ORDER.indexOf(a.mealType) - PHOTO_ORDER.indexOf(b.mealType));
-  return [...new Set(entries.map(e => e.mealId))].map(id => mealsById.get(id)).filter((m): m is Meal => !!m);
+  return [...new Set(entries.map(e => e.mealId))].map(id => mealsById.get(id)).filter((m): m is Meal => !!m && !m.isIngredient);
 }
 
 /** „22. bis 28. Dezember, 14 Mahlzeiten, geteilt mit 1 Person“ */
-function planMeta(plan: MealPlan, today: string): string {
-  const count = plan.entries ? plan.entries.filter(e => !e.personal).length : plan.entryCount ?? 0;
+function planMeta(plan: MealPlan, mealsById: Map<string, Meal>, today: string): string {
+  const count = plan.entries ? plan.entries.filter(e => !e.personal && !mealsById.get(e.mealId)?.isIngredient).length : plan.entryCount ?? 0;
   const people = plan.collaborators?.length ?? 0;
   return [
     plan.startDate && plan.endDate && formatDateRange(plan.startDate, plan.endDate, today),
@@ -70,7 +70,7 @@ function CurrentPlanCard({ plan, today, name, menu, onOpen }: PlanItemProps) {
       <div className="po-now-head">
         <div className="po-now-title">
           <h3>{name}</h3>
-          <p>{planMeta(plan, today)} <PlanScoreBadge plan={plan} /></p>
+          <p>{planMeta(plan, mealsById, today)} <PlanScoreBadge plan={plan} /></p>
         </div>
         <button type="button" className="btn btn-primary" onClick={onOpen}>Plan öffnen</button>
         {menu}
@@ -101,7 +101,7 @@ function PlanRow({ plan, today, name, menu, onOpen }: PlanItemProps) {
     <li className="po-row" onClick={onOpen}>
       <div className="po-row-text">
         {name}
-        <p>{planMeta(plan, today)}</p>
+        <p>{planMeta(plan, mealsById, today)}</p>
       </div>
       {photos.length > 0 && (
         <div className="po-row-photos" aria-hidden>

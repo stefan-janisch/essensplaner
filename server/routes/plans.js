@@ -99,7 +99,11 @@ router.get('/', (req, res) => {
     ORDER BY created_at DESC
   `).all(req.userId, req.userId);
 
-  const entryCountStmt = db.prepare('SELECT COUNT(*) as cnt FROM meal_plan_entries WHERE plan_id = ? AND personal_user_id IS NULL');
+  // Meals only: neither personal cups of coffee nor single ingredients.
+  const entryCountStmt = db.prepare(`
+    SELECT COUNT(*) as cnt FROM meal_plan_entries e JOIN meals m ON m.id = e.meal_id
+    WHERE e.plan_id = ? AND e.personal_user_id IS NULL AND m.is_ingredient = 0
+  `);
   const collabStmt = db.prepare(`
     SELECT u.id, u.email FROM plan_collaborators pc
     JOIN users u ON u.id = pc.user_id

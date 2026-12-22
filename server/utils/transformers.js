@@ -25,6 +25,7 @@ export function rowToMeal(row) {
     portionWeight: row.portion_weight_g ?? undefined,
     isQuick: row.is_quick === 1 || undefined,
     isDrink: row.is_drink === 1 || undefined,
+    isIngredient: row.is_ingredient === 1 || undefined,
     hiddenFromRecipes: row.hidden_from_recipes === 1 || undefined,
     wokCombo: parseOptionalJson(row.wok_combo),
     subRecipes: parseOptionalJson(row.sub_recipes),

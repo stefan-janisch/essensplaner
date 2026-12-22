@@ -1323,7 +1323,7 @@ app.post('/api/estimate-nutrition', requireAuth, aiLimiter, async (req, res) => 
     // estimate below instead of re-running the (much more expensive) nutrition prompt.
     if (meal.nutrition_per_serving && !force) {
       const nutritionPerServing = JSON.parse(meal.nutrition_per_serving);
-      const portionWeight = meal.portion_weight_g ?? await estimatePortionWeight(meal, req.userId);
+      const portionWeight = meal.portion_weight_g ?? (meal.is_ingredient ? null : await estimatePortionWeight(meal, req.userId));
       return res.json({ nutritionPerServing, portionWeight: portionWeight ?? undefined, cached: true });
     }
 
@@ -1352,6 +1352,12 @@ app.post('/api/estimate-nutrition', requireAuth, aiLimiter, async (req, res) => 
     const nutritionJson = JSON.stringify(nutrition);
     db.prepare('UPDATE meals SET nutrition_per_serving = ?, portion_weight_g = NULL WHERE id = ? AND user_id = ?')
       .run(nutritionJson, mealId, req.userId);
+
+    // A single ingredient of the plan is no dish: neither tags nor a portion weight.
+    if (meal.is_ingredient) {
+      console.log(`✓ Nutrition estimated for ingredient "${meal.name}": ${nutrition.kcal} kcal`);
+      return res.json({ nutritionPerServing: nutrition, tagsUpdated: null });
+    }
 
     // Auto-tagging: update ernährung tags based on AI response
     let tagsUpdated = null;

@@ -17,7 +17,7 @@ const SPOON_UNITS = new Set(['el', 'tl', 'prise', 'prisen', 'msp', 'msp.']);
 // Unit words that change with the number ("1 Prise", "2 Prisen").
 const PLURALS: [string, string][] = [
   ['Prise', 'Prisen'], ['Dose', 'Dosen'], ['Zehe', 'Zehen'], ['Packung', 'Packungen'],
-  ['Scheibe', 'Scheiben'], ['Stange', 'Stangen'], ['Glas', 'Gläser'], ['Tasse', 'Tassen'],
+  ['Flasche', 'Flaschen'],  ['Scheibe', 'Scheiben'], ['Stange', 'Stangen'], ['Glas', 'Gläser'], ['Tasse', 'Tassen'],
 ];
 
 /** "1,5" / "1 1/2" / "1½" / "½" / "3/4" → number. */

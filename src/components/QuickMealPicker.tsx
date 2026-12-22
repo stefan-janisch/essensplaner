@@ -43,8 +43,8 @@ export function QuickMealPicker({ date, subtitle, onClose, onSelect, requiredPro
   requiredProteinDensity?: number;
 }) {
   const { quickMeals: allQuickMeals, toggleMealStar, today } = useMealPlan();
-  // ☕ drinks have their own counter in the day header.
-  const quickMeals = useMemo(() => allQuickMeals.filter(m => !m.isDrink), [allQuickMeals]);
+  // ☕ drinks have their own counter in the day header, single ingredients their own dialog.
+  const quickMeals = useMemo(() => allQuickMeals.filter(m => !m.isDrink && !m.isIngredient), [allQuickMeals]);
   const [sort, setSort] = useState<Sort>('default');
   const [fitOnly, setFitOnly] = useState(false);
   const { user } = useAuth();
