@@ -329,18 +329,6 @@ label {
   width: 100%;
   max-width: 400px;
 }
-.auth-title {
-  text-align: center;
-  color: var(--color-primary);
-  margin: 0 0 24px 0;
-  font-size: 28px;
-}
-.auth-tabs {
-  display: flex;
-  gap: 8px;
-  margin-bottom: 24px;
-  justify-content: center;
-}
 .auth-error {
   background: var(--color-danger-light);
   color: var(--color-danger);
@@ -349,30 +337,6 @@ label {
   font-size: 14px;
   margin-bottom: 16px;
   border: 1px solid color-mix(in srgb, var(--color-danger) 35%, transparent);
-}
-.auth-success {
-  background: var(--color-primary-light);
-  color: var(--color-success);
-  border: 1px solid var(--accent-border);
-  border-radius: var(--radius-md);
-  padding: 24px;
-  text-align: center;
-  margin-top: 8px;
-}
-.auth-success p {
-  margin: 0 0 16px 0;
-  font-size: 15px;
-  line-height: 1.5;
-}
-.form-group {
-  margin-bottom: 16px;
-}
-.form-group label {
-  display: block;
-  margin-bottom: 6px;
-}
-.form-group .input {
-  width: 100%;
 }
 
 /* === NAV === */
@@ -1183,78 +1147,11 @@ label {
 }
 .btn-deny:hover { background: var(--fill-danger-hover); }
 
-/* ======================== User Settings ======================== */
-
-.user-settings {
-  /* Fixed to the available width (not sized by content): otherwise a long unbreakable line,
-     e.g. a drink name in the ☕ list, widened the whole page on phones. */
-  width: 100%;
-  min-width: 0;
-  max-width: 750px;
-  margin: 0 auto;
-  padding: 24px 32px;
-}
-
-.user-settings h2 {
-  margin: 0 0 24px;
-  font-size: 22px;
-}
-
-.settings-section {
-  margin-bottom: 24px;
-}
-
-.settings-section h3 {
-  font-size: 16px;
-  margin: 0 0 12px;
-  color: var(--text-h);
-}
-
-.settings-field {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 10px;
-}
-
-.settings-field label {
-  width: 140px;
-  font-size: 14px;
-  color: var(--text);
-  flex-shrink: 0;
-}
-
-.settings-nutrition-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px 16px;
-}
-
 /* Apple Health */
-.health-hint {
-  font-size: 13px;
-  color: var(--text-muted);
-  margin: 0 0 12px;
-}
 
 .health-muted {
   color: var(--text-muted);
   font-weight: normal;
-}
-
-.health-warning {
-  font-size: 13px;
-  color: var(--color-warning);
-  margin: 0 0 12px;
-}
-
-.health-body {
-  margin-top: 12px;
-}
-
-.health-status {
-  font-size: 13px;
-  margin-bottom: 10px;
 }
 
 .health-week-table {
@@ -1287,11 +1184,6 @@ label {
   color: var(--text-muted);
 }
 
-.health-subheading {
-  font-size: 14px;
-  margin: 16px 0 8px;
-}
-
 .health-token-row {
   display: flex;
   align-items: center;
@@ -1320,11 +1212,6 @@ label {
   padding: 4px 6px;
 }
 
-.health-setup {
-  margin-top: 12px;
-  font-size: 13px;
-}
-
 .browser-import-row {
   display: flex;
   align-items: center;
@@ -1342,9 +1229,6 @@ label {
 }
 
 /* Step lists read top to bottom — not centered like the rest of the settings page. */
-#browser-import .health-setup ol {
-  text-align: left;
-}
 
 .browser-import-code {
   width: 100%;
@@ -1354,430 +1238,11 @@ label {
   word-break: break-all;
 }
 
-.health-setup summary {
-  cursor: pointer;
-  font-weight: 600;
-}
-
-.health-setup ol {
-  padding-left: 20px;
-  line-height: 1.5;
-}
-
-.health-setup li {
-  margin-bottom: 6px;
-}
-
-.health-setup code {
-  font-family: var(--mono);
-  font-size: 12px;
-  word-break: break-all;
-}
-
-@media (max-width: 768px) {
-  .user-settings {
-    padding: 16px;
-  }
-
-  .settings-field {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 4px;
-  }
-
-  .settings-field label {
-    width: auto;
-  }
-
-  .settings-nutrition-grid {
-    grid-template-columns: 1fr;
-  }
-}
-
-/* ======================== Nutrition Calculator ======================== */
-
-.settings-tabs {
-  display: flex;
-  gap: 4px;
-  margin-bottom: 24px;
-  border-bottom: 1px solid var(--border-light);
-  padding-bottom: 8px;
-}
-
-.nutrition-calculator {
-  max-width: 100%;
-}
-
-.calc-section {
-  margin-bottom: 24px;
-  padding-bottom: 16px;
-  border-bottom: 1px solid var(--border-light);
-}
-
-.calc-section h4 {
-  margin: 0 0 12px;
-  font-size: 16px;
-  color: var(--text-h);
-}
-
-.calc-form-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px 20px;
-}
-
-.goal-toggles {
-  display: flex;
-  gap: 6px;
-}
-
 /* Results */
-.calc-results {
-  background: var(--surface-0);
-  border: 1px solid var(--border-light);
-  border-radius: var(--radius-md);
-  padding: 20px;
-  margin-bottom: 24px;
-}
-
-.calc-results-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 16px;
-}
-
-.calc-results-header h4 {
-  margin: 0;
-  font-size: 16px;
-}
-
-.calc-formula-badge {
-  font-size: 11px;
-  padding: 2px 8px;
-  background: var(--surface-2);
-  border-radius: 10px;
-  color: var(--text-muted);
-}
-
-.calc-energy-cards {
-  display: flex;
-  gap: 12px;
-  margin-bottom: 20px;
-}
-
-.calc-card {
-  flex: 1;
-  text-align: center;
-  padding: 12px;
-  background: var(--surface-1);
-  border-radius: var(--radius-sm);
-}
-
-.calc-card-accent {
-  background: var(--surface-highlight);
-}
-
-.calc-card-value {
-  font-size: 24px;
-  font-weight: 700;
-  color: var(--text-h);
-}
-
-.calc-card-label {
-  font-size: 11px;
-  color: var(--text-muted);
-  margin-top: 2px;
-}
-
-.calc-macros {
-  display: flex;
-  gap: 20px;
-  align-items: flex-start;
-  margin-bottom: 16px;
-}
-
-.calc-macro-chart {
-  flex-shrink: 0;
-  text-align: center;
-}
 
 .macro-donut {
   width: 120px;
   height: 120px;
-}
-
-.calc-macro-legend {
-  display: flex;
-  gap: 10px;
-  font-size: 11px;
-  margin-top: 8px;
-  justify-content: center;
-}
-
-.calc-macro-legend i {
-  display: inline-block;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  margin-right: 3px;
-}
-
-.calc-macro-table {
-  flex: 1;
-}
-
-.calc-macro-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 6px 0;
-  font-size: 14px;
-}
-
-.calc-macro-row span:first-child {
-  flex: 1;
-}
-
-.calc-macro-row strong {
-  width: 60px;
-  text-align: right;
-}
-
-.calc-macro-kcal {
-  width: 70px;
-  text-align: right;
-  font-size: 12px;
-  color: var(--text-muted);
-}
-
-.calc-extras {
-  border-top: 1px solid var(--border-light);
-  padding-top: 12px;
-}
-
-.calc-extras h5 {
-  margin: 10px 0 6px;
-  font-size: 13px;
-  color: var(--text-muted);
-}
-
-.calc-extra-row {
-  display: flex;
-  justify-content: space-between;
-  font-size: 14px;
-  padding: 4px 0;
-}
-
-.calc-micro-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px 16px;
-  font-size: 13px;
-}
-
-.calc-micro-note {
-  font-size: 12px;
-  color: var(--text-muted);
-  margin: 8px 0 0;
-}
-
-.calc-micro-item {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  cursor: pointer;
-}
-
-.calc-micro-item input[type="checkbox"] {
-  margin: 0;
-}
-
-.calc-supplement-badge {
-  font-size: 10px;
-  padding: 1px 5px;
-  background: var(--surface-2);
-  border-radius: 8px;
-  color: var(--text-muted);
-}
-
-/* Week Editor */
-.week-editor {
-  margin-top: 24px;
-  margin-bottom: 24px;
-}
-
-.week-editor h4 {
-  margin: 0 0 12px;
-  font-size: 16px;
-  color: var(--text-h);
-}
-
-.week-grid {
-  display: grid;
-  grid-template-columns: repeat(7, 1fr);
-  gap: 6px;
-}
-
-.week-day-col {
-  text-align: center;
-}
-
-.week-day-label {
-  font-weight: 600;
-  font-size: 13px;
-  margin-bottom: 6px;
-}
-
-.week-day-toggles {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.week-day-btn {
-  font-size: 10px;
-  padding: 3px 2px;
-  border: 1px solid var(--border-input);
-  border-radius: 4px;
-  background: var(--surface-0);
-  color: var(--text);
-  cursor: pointer;
-  transition: all 0.15s;
-}
-
-.week-day-btn.active {
-  font-weight: 600;
-}
-
-.week-day-values {
-  margin-top: 6px;
-  font-size: 10px;
-  color: var(--text-muted);
-  line-height: 1.4;
-}
-
-.week-day-values span {
-  display: block;
-}
-
-.week-day-hint {
-  font-size: 9px;
-  color: var(--accent);
-  margin-top: 4px;
-  font-style: italic;
-}
-
-.health-callout {
-  background: var(--color-health-bg);
-  border: 1px solid var(--color-health);
-  border-left-width: 4px;
-  border-radius: var(--radius-sm);
-  padding: 10px 14px;
-  margin: 0 0 12px;
-  font-size: 13px;
-  line-height: 1.45;
-  color: var(--text-h);
-}
-
-.health-callout-title {
-  font-size: 14px;
-  font-weight: 700;
-  color: var(--color-health);
-  margin-bottom: 4px;
-}
-
-.week-day-col.week-day-health {
-  padding-bottom: 6px;
-  box-shadow: inset 0 -3px 0 var(--color-health);
-}
-
-.week-day-values .week-day-health-line {
-  color: var(--color-health);
-  font-weight: 600;
-}
-
-/* Weight History */
-.weight-history {
-  margin-top: 24px;
-}
-
-.weight-history h4 {
-  margin: 0 0 12px;
-  font-size: 16px;
-  color: var(--text-h);
-}
-
-.weight-form {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  margin-bottom: 12px;
-  flex-wrap: wrap;
-}
-
-.weight-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 13px;
-}
-
-.weight-table th {
-  text-align: left;
-  padding: 6px 8px;
-  border-bottom: 2px solid var(--border-input);
-  font-weight: 600;
-  color: var(--text);
-}
-
-.weight-table td {
-  padding: 6px 8px;
-  border-bottom: 1px solid var(--border-light);
-}
-
-@media (max-width: 768px) {
-  .calc-form-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .calc-energy-cards {
-    flex-direction: column;
-  }
-
-  .calc-macros {
-    flex-direction: column;
-    align-items: center;
-  }
-
-  .week-grid {
-    grid-template-columns: repeat(7, minmax(0, 1fr));
-    gap: 3px;
-  }
-
-  .week-day-col {
-    min-width: 0;
-  }
-
-  .week-day-btn {
-    font-size: 8px;
-    padding: 2px 1px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .week-day-values {
-    font-size: 8px;
-    overflow-wrap: anywhere;
-  }
-
-  /* Tipps wie „Mehr Kohlenhydrate für Ausdauerleistung“ passen nicht in 7 schmale Spalten. */
-  .week-day-hint {
-    display: none;
-  }
-
-  .calc-micro-grid {
-    grid-template-columns: 1fr;
-  }
 }
 
 /* ======================== Day label (score, kcal/protein coverage) ======================== */
@@ -2583,15 +2048,6 @@ label {
   flex-direction: column;
   gap: 1px;
 }
-.coffee-row-edit {
-  background: none;
-  border: none;
-  padding: 0;
-  font: inherit;
-  text-align: left;
-  color: inherit;
-  cursor: pointer;
-}
 .coffee-row-name {
   font-size: 14px;
   font-weight: 500;
@@ -2601,11 +2057,6 @@ label {
   white-space: nowrap;
 }
 .coffee-row-meta {
-  font-size: 12px;
-  color: var(--text);
-}
-
-.coffee-habit-label {
   font-size: 12px;
   color: var(--text);
 }
@@ -2641,10 +2092,6 @@ label {
 }
 .coffee-stepper-value.is-set {
   color: var(--text-h);
-}
-
-.coffee-settings-list {
-  max-width: 520px;
 }
 
 /* QuickMeal-Fenster: Proteindichte-Filter + Sortierung */
@@ -2742,238 +2189,7 @@ label {
   padding: 2px 8px;
 }
 
-/* ===== Einstellungen: Ernährungsrechner-Struktur ===== */
-.calc-step {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  margin-right: 8px;
-  border-radius: 50%;
-  background: var(--fill-primary);
-  color: #fff;
-  font-size: 12px;
-  font-weight: 700;
-  vertical-align: 2px;
-}
-.calc-step-optional {
-  margin-left: 6px;
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--text);
-  opacity: 0.8;
-}
-.calc-hint {
-  margin: 8px 0 12px;
-  font-size: 13px;
-  line-height: 1.45;
-  color: var(--text);
-}
-.calc-subheading {
-  margin: 16px 0 8px;
-  font-size: 14px;
-  color: var(--text-h);
-}
-
-/* Umschalter „Fester Wochenplan / Flexibel im Plan“ */
-.mode-switch {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-  margin: 12px 0 4px;
-}
-.mode-switch button {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 10px 12px;
-  border: 1.5px solid var(--border-light);
-  border-radius: var(--radius-md);
-  background: var(--surface-0);
-  color: var(--text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition: border-color var(--transition-fast), background var(--transition-fast);
-}
-.mode-switch button strong {
-  font-size: 14px;
-  color: var(--text-h);
-}
-.mode-switch button span {
-  font-size: 12px;
-}
-.mode-switch button.is-active {
-  border-color: var(--color-primary);
-  background: var(--color-primary-light);
-}
-
-/* „So entsteht dein Tagesbedarf“ */
-.energy-overview {
-  margin-bottom: 24px;
-  padding: 14px 16px;
-  border: 1px solid var(--border-light);
-  border-radius: var(--radius-md);
-  background: var(--surface-1);
-  text-align: left;
-}
-.energy-overview-title {
-  margin-bottom: 8px;
-  font-size: 16px;
-  font-weight: 700;
-  color: var(--text-h);
-}
-.energy-overview-modes {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-bottom: 12px;
-}
-.energy-mode {
-  padding: 3px 10px;
-  border-radius: 999px;
-  background: var(--surface-0);
-  border: 1px solid var(--border-light);
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-h);
-  white-space: nowrap;
-}
-.energy-mode.is-off {
-  font-weight: 400;
-  color: var(--text);
-  opacity: 0.75;
-}
-.energy-today {
-  padding: 8px 12px;
-  border-radius: var(--radius-sm);
-  background: var(--surface-0);
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
-}
-.energy-today-head {
-  margin-bottom: 4px;
-  font-weight: 600;
-  color: var(--text-h);
-}
-.energy-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 12px;
-  padding: 3px 0;
-}
-.energy-row small {
-  display: block;
-  font-size: 11px;
-  opacity: 0.8;
-}
-.energy-row-value {
-  flex-shrink: 0;
-  font-weight: 600;
-  color: var(--text-h);
-}
-.energy-row-total {
-  margin-top: 4px;
-  padding-top: 6px;
-  border-top: 1px solid var(--border-light);
-  font-weight: 700;
-  color: var(--text-h);
-}
-.energy-rules {
-  margin: 10px 0 0;
-  padding-left: 18px;
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--text);
-}
-.energy-rules strong {
-  color: var(--text-h);
-}
-
-/* Profil-Tab: berechnete Tagesziele statt ausgegrauter Felder */
-.targets-summary {
-  padding: 12px 14px;
-  border: 1px solid var(--border-light);
-  border-radius: var(--radius-md);
-  background: var(--surface-1);
-}
-.targets-summary-values {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 16px;
-  font-size: 14px;
-  color: var(--text);
-}
-.targets-summary-values strong {
-  font-size: 18px;
-  color: var(--text-h);
-}
-.targets-summary p {
-  margin: 6px 0 10px;
-  font-size: 13px;
-  color: var(--text);
-}
-
-@media (max-width: 480px) {
-  .mode-switch {
-    grid-template-columns: 1fr;
-  }
-}
-
-/* Einstellungen auf dem Handy (Felder stehen dort unter ihrer Beschriftung): Felder und
-   Regler-Zeilen dürfen nie breiter als die Seite werden — sonst ließ sich der
-   Ernährungsrechner seitlich verschieben (445 statt 390 px). */
-@media (max-width: 768px) {
-  .settings-field > .input,
-  .settings-field > div {
-    min-width: 0;
-    max-width: 100%;
-  }
-}
-
 /* ===== Kalorienkonto (Cheat-Days ausgleichen) ===== */
-.calc-bank {
-  margin-top: 16px;
-  padding-top: 12px;
-  border-top: 1px dashed var(--border-light);
-}
-.calc-bank-options {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 8px 16px;
-  font-size: 13px;
-}
-.calc-bank-options label {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.calc-bank-select {
-  width: auto;
-  padding: 3px 6px;
-  font-size: 13px;
-}
-.calc-bank-status,
-.calc-bank-warning {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 6px 10px;
-  margin-top: 10px;
-  font-size: 13px;
-}
-.calc-bank-warning {
-  color: var(--color-warning);
-}
-
-.calc-bank-limited {
-  font-size: 12px;
-  color: var(--color-warning);
-}
 .coffee-row-name.training-row-name {
   white-space: normal;
 }
@@ -3057,23 +2273,6 @@ label {
 }
 
 /* Kalorienkonto: ausklappbarer Plan */
-.calc-bank-plan {
-  margin-top: 10px;
-  text-align: left;
-  font-size: 13px;
-}
-.calc-bank-plan summary {
-  cursor: pointer;
-  font-weight: 600;
-  color: var(--accent);
-  text-align: center;
-}
-.calc-bank-plan-intro,
-.calc-bank-plan-note {
-  margin: 8px 0;
-  font-size: 12px;
-  color: var(--text);
-}
 .calc-bank-plan-table {
   width: 100%;
   border-collapse: collapse;
@@ -3105,15 +2304,6 @@ label {
 .calc-bank-plan-expired {
   color: var(--color-warning);
   white-space: normal;
-}
-.calc-bank-outcome {
-  margin-top: 8px;
-  font-size: 13px;
-  color: var(--color-primary);
-  text-align: center;
-}
-.calc-bank-outcome.is-warning {
-  color: var(--color-warning);
 }
 
 /* Recipe history (RecipeForm „Verlauf“, server/mealRevisions.js) and small hints */

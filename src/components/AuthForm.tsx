@@ -1,27 +1,29 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
+import type { FormEvent } from 'react';
+import { Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.js';
+import plate from '../assets/plate.svg';
+import { Choice } from './SettingsParts';
 
-export const AuthForm: React.FC = () => {
+/** Sign in or create an account; what the app is stands beside it (phone: above). */
+export function AuthForm() {
   const { login, register } = useAuth();
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [successMessage, setSuccessMessage] = useState('');
+  const registering = mode === 'register';
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError('');
     setLoading(true);
-
     try {
-      if (mode === 'login') {
-        await login(email, password);
-      } else {
-        const message = await register(email, password);
-        setSuccessMessage(message);
-      }
+      if (registering) setSuccessMessage(await register(email, password));
+      else await login(email, password);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Ein Fehler ist aufgetreten');
     } finally {
@@ -30,84 +32,46 @@ export const AuthForm: React.FC = () => {
   };
 
   return (
-    <div className="auth-container">
-      <div className="auth-card">
-        <h1 className="auth-title">Essensplaner</h1>
-
-        <div className="auth-tabs">
-          <button
-            className={`pill ${mode === 'login' ? 'pill-active' : ''}`}
-            onClick={() => { setMode('login'); setError(''); }}
-          >
-            Anmelden
-          </button>
-          <button
-            className={`pill ${mode === 'register' ? 'pill-active' : ''}`}
-            onClick={() => { setMode('register'); setError(''); }}
-          >
-            Registrieren
-          </button>
-        </div>
-
+    <main className="auth">
+      <div className="auth-picture">
+        <h1>Essensplaner</h1>
+        <p>Woche planen, Einkaufsliste erstellen, Nährwerte im Blick behalten.</p>
+        <img src={plate} alt="" />
+      </div>
+      <div className="auth-side">
         {successMessage ? (
-          <div className="auth-success">
-            <p>{successMessage}</p>
-            <button
-              className="btn btn-primary"
-              onClick={() => { setSuccessMessage(''); setMode('login'); setError(''); }}
-            >
-              Zurück zur Anmeldung
+          <div className="auth-form">
+            <p role="status">{successMessage}</p>
+            <button type="button" className="btn btn-primary" onClick={() => { setSuccessMessage(''); setMode('login'); setError(''); }}>
+              Zur Anmeldung
             </button>
           </div>
         ) : (
-          <form onSubmit={handleSubmit}>
-            <div className="form-group">
-              <label htmlFor="email">E-Mail</label>
-              <input
-                id="email"
-                className="input"
-                type="email"
-                value={email}
-                onChange={e => setEmail(e.target.value)}
-                required
-                autoComplete="email"
-              />
-            </div>
-
-            <div className="form-group">
+          <form className="auth-form" onSubmit={handleSubmit}>
+            <Choice label="Anmelden oder registrieren" hideLabel value={mode} onChange={v => { setMode(v); setError(''); }}
+              options={[{ value: 'login', label: 'Anmelden' }, { value: 'register', label: 'Registrieren' }]} />
+            <label className="set-field">
+              <span>E-Mail</span>
+              <input className="input" type="email" name="email" value={email} onChange={e => setEmail(e.target.value)} required autoComplete="email" />
+            </label>
+            <div className="set-field">
               <label htmlFor="password">Passwort</label>
-              <input
-                id="password"
-                className="input"
-                type="password"
-                value={password}
-                onChange={e => setPassword(e.target.value)}
-                required
-                minLength={8}
-                autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-              />
-              {mode === 'register' && (
-                <small style={{ color: 'var(--text-muted)', marginTop: '4px', display: 'block' }}>
-                  Mindestens 8 Zeichen
-                </small>
-              )}
+              <span className="auth-password">
+                <input id="password" name="password" className="input" type={showPassword ? 'text' : 'password'} value={password} onChange={e => setPassword(e.target.value)}
+                  required minLength={8} autoComplete={registering ? 'new-password' : 'current-password'} aria-describedby={registering ? 'password-hint' : undefined} />
+                <button type="button" className="icon-btn" onClick={() => setShowPassword(v => !v)} aria-pressed={showPassword} aria-label="Passwort anzeigen" title={showPassword ? 'Passwort verbergen' : 'Passwort anzeigen'}>
+                  {showPassword ? <EyeOff size={20} aria-hidden /> : <Eye size={20} aria-hidden />}
+                </button>
+              </span>
+              {registering && <small id="password-hint">Mindestens 8 Zeichen</small>}
             </div>
-
-            {error && (
-              <div className="auth-error">{error}</div>
-            )}
-
-            <button
-              type="submit"
-              className="btn btn-primary btn-lg"
-              disabled={loading}
-              style={{ width: '100%' }}
-            >
-              {loading ? '...' : mode === 'login' ? 'Anmelden' : 'Registrieren'}
+            {error && <div className="auth-error" role="alert">{error}</div>}
+            <button type="submit" className="btn btn-primary" disabled={loading}>
+              {loading ? 'Einen Moment …' : registering ? 'Konto anlegen' : 'Anmelden'}
             </button>
           </form>
         )}
       </div>
-    </div>
+    </main>
   );
-};
+}

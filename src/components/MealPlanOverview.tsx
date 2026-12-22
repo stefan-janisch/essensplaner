@@ -9,8 +9,8 @@ import { currentPlan, formatDateRange, planDates } from '../utils/planDates';
 import { showToast } from '../utils/toasts';
 import { ActionMenu } from './ActionMenu';
 import { CreatePlanForm } from './CreatePlanForm';
-import { ModalPortal } from './Modal';
 import { PlanScoreBadge } from './PlanScoreBadge';
+import { ConfirmDialog } from './ConfirmDialog';
 import { ShareDialog } from './ShareDialog';
 import type { Meal, MealPlan, MealType, PlanType } from '../types/index.js';
 
@@ -134,29 +134,12 @@ function RenameField({ plan, onDone }: { plan: MealPlan; onDone: (name: string |
 
 function DeletePlanDialog({ plan, onConfirm, onClose }: { plan: MealPlan; onConfirm: () => void; onClose: () => void }) {
   const leaving = plan.isOwner === false;
-  const title = leaving ? 'Plan verlassen?' : 'Plan löschen?';
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
   return (
-    <ModalPortal>
-      <div className="modal-backdrop is-centered" onClick={onClose}>
-        <div className="modal-content small-dialog" role="alertdialog" aria-modal="true" aria-label={title} onClick={e => e.stopPropagation()}>
-          <h2>{title}</h2>
-          <p>
-            {leaving
-              ? <>Du siehst „{plan.name}“ dann nicht mehr. Für die anderen bleibt der Plan bestehen.</>
-              : <>„{plan.name}“ wird endgültig gelöscht{plan.collaborators?.length ? ', auch für alle, mit denen du ihn teilst' : ''}. Deine Rezepte bleiben.</>}
-          </p>
-          <div className="small-dialog-actions">
-            <button type="button" className="btn btn-outline" autoFocus onClick={onClose}>Abbrechen</button>
-            <button type="button" className="btn btn-danger" onClick={onConfirm}>{leaving ? 'Verlassen' : 'Löschen'}</button>
-          </div>
-        </div>
-      </div>
-    </ModalPortal>
+    <ConfirmDialog title={leaving ? 'Plan verlassen?' : 'Plan löschen?'} confirmLabel={leaving ? 'Verlassen' : 'Löschen'} onConfirm={onConfirm} onClose={onClose}>
+      {leaving
+        ? <>Du siehst „{plan.name}“ dann nicht mehr. Für die anderen bleibt der Plan bestehen.</>
+        : <>„{plan.name}“ wird endgültig gelöscht{plan.collaborators?.length ? ', auch für alle, mit denen du ihn teilst' : ''}. Deine Rezepte bleiben.</>}
+    </ConfirmDialog>
   );
 }
 

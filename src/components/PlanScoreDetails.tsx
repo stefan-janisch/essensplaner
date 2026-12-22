@@ -107,8 +107,7 @@ function KcalDetail({ score, targetsFor, profile, activity, sport }: {
         </>
       ) : (
         <div className="chip-detail-note plan-score-muted">
-          Für die Gewichtsprognose fehlt der Gesamtumsatz — leg dazu in den Einstellungen ein
-          Ernährungsprofil an (Ernährungsrechner).
+          Für die Gewichtsprognose fehlt dein Verbrauch. Der Ernährungsrechner in den Einstellungen berechnet ihn.
         </div>
       )}
 

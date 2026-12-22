@@ -77,6 +77,9 @@
   --head-ink: #f3f6ec;
   --head-dim: #b9c8a9;
 
+  /* The chosen one of a few values (Choice): lies on --surface-2 and is lighter in both modes */
+  --choice-on: #ffffff;
+
   /* Surfaces: 1 = page, 0 = card on it, 2 = tracks, hovers, table heads */
   --surface-0: #ffffff;
   --surface-1: #f5f6f1;
@@ -187,6 +190,7 @@
     --surface-0: #1c2117;
     --surface-1: #12150f;
     --surface-2: #2a3023;
+    --choice-on: #475040;
     --surface-drop: #26331d;
     --surface-highlight: #26331d;
 

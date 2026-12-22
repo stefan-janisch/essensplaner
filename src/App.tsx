@@ -14,6 +14,7 @@ import { CookFromPantry } from './components/CookFromPantry';
 import { PlanViewLayout } from './components/PlanViewLayout';
 import { AdminPanel } from './components/AdminPanel';
 import { UserSettings } from './components/UserSettings';
+import { NutritionCalculator } from './components/NutritionCalculator';
 import { MonthlyNutritionReport } from './components/MonthlyNutritionReport';
 import { useIsMobile } from './hooks/useIsMobile';
 import { api } from './api/client';
@@ -25,6 +26,7 @@ import './styles/controls.css';
 import './styles/plan.css';
 import './styles/recipes.css';
 import './styles/pages.css';
+import './styles/settings.css';
 import { UpdateBanner } from './components/UpdateBanner';
 import { TimerDock } from './components/TimerDock';
 import { ToastHost } from './components/ToastHost';
@@ -34,7 +36,7 @@ import { ShoppingList } from './components/ShoppingList';
 import { currentPlan } from './utils/planDates';
 
 /** `shopping` and `more` are pages of the phone; on the desktop the list belongs to the plan. */
-export type AppView = 'overview' | 'planner' | 'recipes' | 'cook' | 'menuplan' | 'admin' | 'settings' | 'bericht' | 'shopping' | 'more';
+export type AppView = 'overview' | 'planner' | 'recipes' | 'cook' | 'menuplan' | 'admin' | 'settings' | 'calculator' | 'bericht' | 'shopping' | 'more';
 const PLAN_VIEWS: AppView[] = ['overview', 'planner', 'menuplan', 'shopping'];
 
 /** Desktop navigation. The phone has the bar at the bottom instead (MobileNav). */
@@ -56,7 +58,7 @@ function AppHeader({ currentView, onNavigate }: { currentView: AppView; onNaviga
         ))}
       </nav>
       <nav className="app-nav">
-        <button type="button" aria-current={currentView === 'settings' ? 'page' : undefined} title={user?.email} onClick={() => onNavigate('settings')}>
+        <button type="button" aria-current={currentView === 'settings' || currentView === 'calculator' ? 'page' : undefined} title={user?.email} onClick={() => onNavigate('settings')}>
           <User size={18} aria-hidden /> Einstellungen
         </button>
       </nav>
@@ -208,6 +210,7 @@ function parseHash(hash: string): { view: AppView; planId?: number; reportMonth?
   if (hash === '#kochen') return { view: 'cook' };
   if (hash === '#admin') return { view: 'admin' };
   if (hash === '#einstellungen') return { view: 'settings' };
+  if (hash === '#rechner') return { view: 'calculator' };
   if (hash === '#mehr') return { view: 'more' };
   if (hash.startsWith('#einkauf')) return { view: 'shopping', planId: parseInt(hash.split('/')[1]) || undefined };
   if (hash.startsWith('#bericht')) {
@@ -226,7 +229,7 @@ function parseHash(hash: string): { view: AppView; planId?: number; reportMonth?
 }
 
 function AuthenticatedAppInner() {
-  const { selectPlan, state, activePlan, today, isLoading } = useMealPlan();
+  const { selectPlan, state, activePlan, today, isLoading, error: loadError } = useMealPlan();
   const isMobile = useIsMobile();
   // Before the view state: it clears its #rezept-import= hash, which then reads #rezepte.
   const { browserImport, browserImportError, closeBrowserImport, dismissBrowserImportError } = useBrowserImport();
@@ -239,6 +242,7 @@ function AuthenticatedAppInner() {
     else if (v === 'cook') window.location.hash = '#kochen';
     else if (v === 'bericht') window.location.hash = '#bericht';
     else if (v === 'settings') window.location.hash = '#einstellungen';
+    else if (v === 'calculator') window.location.hash = '#rechner';
     else if (v === 'admin') window.location.hash = '#admin';
     else if (v === 'more') window.location.hash = '#mehr';
     else if (v === 'shopping') window.location.hash = planId ? `#einkauf/${planId}` : '#einkauf';
@@ -276,7 +280,12 @@ function AuthenticatedAppInner() {
     setStarting(false);
   }, [starting, isLoading, isMobile, state.plans, today]);
 
+  /** Where „back“ in the calculator leads: „Mehr“ on the phone links to it too. */
+  const [calculatorFrom, setCalculatorFrom] = useState<AppView>('settings');
   const navigate = useCallback((v: AppView) => {
+    if (v === 'calculator') setCalculatorFrom(isMobile && view === 'more' ? 'more' : 'settings');
+    // Another page starts at its top, not where the last one was scrolled to.
+    if (v !== view) window.scrollTo(0, 0);
     // The tabs of the phone lead to the plan that is open anywhere in the app.
     const plan = activePlan && !activePlan.archived ? activePlan : currentPlan(state.plans, today);
     if (v === 'planner') {
@@ -285,7 +294,7 @@ function AuthenticatedAppInner() {
       if (plan && plan.id !== activePlan?.id) selectPlan(plan.id);
       setView('shopping', plan?.id);
     } else setView(v);
-  }, [activePlan, state.plans, today, openPlan, selectPlan, setView]);
+  }, [activePlan, state.plans, today, openPlan, selectPlan, setView, view, isMobile]);
 
   const plansRef = useRef(state.plans);
   plansRef.current = state.plans;
@@ -379,8 +388,15 @@ function AuthenticatedAppInner() {
         <div className="plan-view-mobile"><ShoppingList key={activePlan?.id} page /></div>
       ) : view === 'overview' || view === 'more' ? (
         <MealPlanOverview onOpenPlan={openPlan} />
+      ) : (view === 'settings' || view === 'calculator') && (isLoading || loadError) ? (
+        /* Both start from the saved values: shown before they are here, a change would overwrite them. */
+        <main className="set-page" aria-busy={isLoading}>
+          {loadError && <p className="empty-hint">Deine Einstellungen konnten nicht geladen werden. Lade die Seite neu.</p>}
+        </main>
       ) : view === 'settings' ? (
-        <UserSettings />
+        <UserSettings onOpenCalculator={() => navigate('calculator')} />
+      ) : view === 'calculator' ? (
+        <NutritionCalculator onBack={() => navigate(calculatorFrom)} />
       ) : view === 'admin' ? (
         <AdminPanel />
       ) : view === 'recipes' ? (

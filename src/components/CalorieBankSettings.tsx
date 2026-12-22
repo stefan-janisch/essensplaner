@@ -1,6 +1,9 @@
+import { useState } from 'react';
 import { format, parseISO } from 'date-fns';
 import { de } from 'date-fns/locale';
 import { useMealPlan } from '../context/MealPlanContext';
+import { Choice, SwitchLine } from './SettingsParts';
+import { ConfirmDialog } from './ConfirmDialog';
 import type { CalorieBank, CalorieBankDay, CalorieBankSettings as Settings } from '../utils/calorieBank';
 
 const fmt = (n: number) => Math.round(n).toLocaleString('de-DE');
@@ -38,11 +41,11 @@ function BankPlan({ bank, bulk, settings }: { bank: CalorieBank; bulk: boolean; 
   const anyLimited = rows.some(r => r.limited);
 
   return (
-    <details className="calc-bank-plan">
+    <details className="set-details">
       <summary>{example ? 'So wirken deine Einstellungen (Beispiel)' : 'Plan für die nächsten Tage'}</summary>
-      <p className="calc-bank-plan-intro">
+      <p className="set-hint">
         {example
-          ? <>Gerade ist nichts offen. Beispiel: gestern {fmt(EXAMPLE_KCAL)} kcal {bulk ? 'zu wenig' : 'über dem Ziel'}.</>
+          ? <>Beispiel: gestern {fmt(EXAMPLE_KCAL)} kcal {bulk ? 'zu wenig' : 'über dem Ziel'}.</>
           : <>Angenommen, du triffst jedes Tagesziel. Neue Abweichungen ändern den Plan.</>}
         {paying.length > 0 && <> Ausgleich an {paying.length} {paying.length === 1 ? 'Tag' : 'Tagen'}, letzter Tag {fmtDay(paying[paying.length - 1].date)}</>}
         {expired > 0 && expiredOn && <> Am {fmtDay(expiredOn)} verfallen {fmt(expired)} kcal (älter als {settings.windowDays} Tage).</>}
@@ -69,7 +72,7 @@ function BankPlan({ bank, bulk, settings }: { bank: CalorieBank; bulk: boolean; 
         </tbody>
       </table>
       {anyLimited && bank.floorKcal && (
-        <p className="calc-bank-plan-note">↧ begrenzt durch die Untergrenze von {fmt(bank.floorKcal)} kcal (90 % des Grundumsatzes).</p>
+        <p className="set-hint">↧ begrenzt durch die Untergrenze von {fmt(bank.floorKcal)} kcal (90 % des Grundumsatzes).</p>
       )}
     </details>
   );
@@ -82,82 +85,66 @@ export function CalorieBankSettings() {
   const todayCorrection = calorieBank?.correctionFor(today) ?? 0;
   const todayDetail = calorieBank?.detailFor(today);
 
-  // Every option shows what it would lead to — for the open balance, or the example cheat day.
+  const [confirmReset, setConfirmReset] = useState(false);
+
+  // What the settings lead to — for the open balance, or the example cheat day.
   const exampleExtra = calorieBank && calorieBank.balance <= 0 ? EXAMPLE_KCAL : 0;
   const current = calorieBank ? outcomeOf(calorieBank, s, exampleExtra) : null;
-  const select = <K extends 'windowDays' | 'spreadDays' | 'maxPerDay'>(key: K, options: Settings[K][], unit: string) => (
-    <select className="input calc-bank-select" value={s[key]}
-      onChange={e => setCalorieBankSettings({ [key]: Number(e.target.value) } as Partial<Settings>)}>
-      {options.map(o => {
-        const out = calorieBank ? outcomeOf(calorieBank, { ...s, [key]: o }, exampleExtra) : null;
-        const note = !out ? '' : out.expired > 0 ? ` · ${fmt(out.expired)} verfallen` : ' · ✓';
-        return <option key={o} value={o}>{o} {unit}{note}</option>;
-      })}
-    </select>
-  );
 
   return (
-    <div className="calc-bank">
-      <label className="settings-field" style={{ flexDirection: 'row', alignItems: 'center', gap: '8px', cursor: 'pointer', marginBottom: 0 }}>
-        <input type="checkbox" checked={s.enabled} onChange={e => setCalorieBankSettings({ enabled: e.target.checked })} />
-        <span>Cheat-Days ausgleichen</span>
-      </label>
-      <p className="calc-hint">
+    <>
+      <SwitchLine label={bulk ? 'An den nächsten Tagen nachholen' : 'An den nächsten Tagen einsparen'} checked={s.enabled} onChange={enabled => setCalorieBankSettings({ enabled })} />
+      <p className="set-hint">
         {bulk
-          ? 'Isst du an einem Tag deutlich weniger als geplant, bekommen die nächsten Tage etwas mehr – bis die Lücke geschlossen ist.'
-          : 'Isst du an einem Tag mehr als geplant, sinkt das Ziel der nächsten Tage etwas – bis der Überschuss abgebaut ist. Protein bleibt gleich.'}
-        {' '}Es zählt, was im Plan steht. Tage mit weniger als 2 Mahlzeiten gelten als unvollständig und zählen nicht.
+          ? 'Isst du an einem Tag deutlich weniger als geplant, bekommen die nächsten Tage etwas mehr, bis die Lücke geschlossen ist.'
+          : 'Isst du an einem Tag mehr als geplant, sinkt das Ziel der nächsten Tage etwas, bis der Überschuss abgebaut ist. Protein bleibt gleich.'}
+        {' '}Es zählt, was im Plan steht. Tage mit weniger als 2 Mahlzeiten zählen nicht.
       </p>
 
       {s.enabled && (
         <>
           {!nutritionLogEnabled && (
-            <div className="calc-bank-warning">
-              Braucht das Nährwert-Log (Einstellungen → Allgemein).
-              <button type="button" className="btn btn-muted btn-sm" onClick={() => setNutritionLogEnabled(true)}>Jetzt aktivieren</button>
+            <div className="set-status is-warning">
+              Dafür muss die App deine Nährwerte mitschreiben.
+              <button type="button" className="btn btn-outline btn-sm" onClick={() => setNutritionLogEnabled(true)}>Jetzt einschalten</button>
             </div>
           )}
-          <div className="calc-bank-options">
-            <label>Zeitraum {select('windowDays', [14, 28], 'Tage')}</label>
-            <label>Ausgleich über {select('spreadDays', [3, 5, 7, 14], 'Tage')}</label>
-            <label>höchstens {select('maxPerDay', [200, 300, 400], 'kcal/Tag')}</label>
-          </div>
+          <Choice label="Verteilt auf" value={s.spreadDays} options={([3, 5, 7, 14] as const).map(d => ({ value: d as Settings['spreadDays'], label: `${d} Tage` }))}
+            onChange={spreadDays => setCalorieBankSettings({ spreadDays })} />
+          <Choice label="Höchstens am Tag" value={s.maxPerDay} options={([200, 300, 400] as const).map(k => ({ value: k as Settings['maxPerDay'], label: `${k} kcal` }))}
+            onChange={maxPerDay => setCalorieBankSettings({ maxPerDay })} />
+          <Choice label="Berücksichtigt werden die letzten" value={s.windowDays} options={([14, 28] as const).map(d => ({ value: d as Settings['windowDays'], label: `${d} Tage` }))}
+            onChange={windowDays => setCalorieBankSettings({ windowDays })} />
           {current && (calorieBank!.balance > 0 || exampleExtra > 0) && (
-            <div className={`calc-bank-outcome${current.expired > 0 ? ' is-warning' : ''}`}>
-              {exampleExtra > 0 && <>Beispiel +{fmt(EXAMPLE_KCAL)} kcal: </>}
-              {current.expired > 0
-                ? <>⚠ Mit diesen Einstellungen verfallen <strong>{fmt(current.expired)} kcal</strong></>
-                : <>✓ Mit diesen Einstellungen wird alles ausgeglichen</>}
-              {current.lastDay && <> · {current.days} {current.days === 1 ? 'Tag' : 'Tage'}, bis {fmtDay(current.lastDay)}</>}
+            <p className={`set-status${current.expired > 0 ? ' is-warning' : ''}`}>
+              {exampleExtra > 0 && <>Beispiel mit {fmt(EXAMPLE_KCAL)} kcal {bulk ? 'zu wenig' : 'zu viel'}: </>}
+              {current.expired > 0 ? <>So verfallen <b>{fmt(current.expired)} kcal</b>.</> : <>Alles wird ausgeglichen</>}
+              {current.expired <= 0 && (current.lastDay ? <>, an {current.days} {current.days === 1 ? 'Tag' : 'Tagen'} bis {fmtDay(current.lastDay)}</> : '.')}
+            </p>
+          )}
+          {calorieBank && calorieBank.balance > 0 && (
+            <div className="set-status">
+              <span>
+                Offen: <b>{bulk ? '−' : '+'}{fmt(calorieBank.balance)} kcal</b>
+                {calorieBank.since && <> seit {fmtDay(calorieBank.since)}</>}
+                {todayCorrection !== 0 && <>, heute <b>{todayCorrection > 0 ? '+' : '−'}{fmt(Math.abs(todayCorrection))} kcal</b></>}
+                {todayDetail?.limited && (
+                  <> (begrenzt durch die Untergrenze{todayDetail.floorKcal ? ` von ${fmt(todayDetail.floorKcal)} kcal` : ''}, {fmt(todayDetail.planned - todayDetail.applied)} kcal bleiben offen)</>
+                )}
+              </span>
+              <button type="button" className="btn btn-outline btn-sm" onClick={() => setConfirmReset(true)}>Zurücksetzen</button>
             </div>
           )}
-          {calorieBank && (
-            <div className="calc-bank-status">
-              {calorieBank.balance > 0 ? (
-                <>
-                  <span>
-                    Offen: <strong>{bulk ? '−' : '+'}{fmt(calorieBank.balance)} kcal</strong>
-                    {calorieBank.since && <> seit {format(parseISO(calorieBank.since), 'EEEEEE dd.MM.', { locale: de })}</>}
-                    {todayCorrection !== 0 && <> · heute <strong>{todayCorrection > 0 ? '+' : '−'}{fmt(Math.abs(todayCorrection))} kcal</strong></>}
-                    {todayDetail?.limited && (
-                      <span className="calc-bank-limited">
-                        {' '}(begrenzt durch Untergrenze{todayDetail.floorKcal ? ` ${fmt(todayDetail.floorKcal)} kcal` : ''} – {fmt(todayDetail.planned - todayDetail.applied)} kcal bleiben offen)
-                      </span>
-                    )}
-                  </span>
-                  <button type="button" className="btn btn-ghost btn-sm"
-                    onClick={() => { if (confirm('Offenen Betrag loslassen? Tage bis gestern zählen dann nicht mehr.')) setCalorieBankSettings({ resetAt: today }); }}>
-                    Zurücksetzen
-                  </button>
-                </>
-              ) : (
-                <span>Nichts offen ✓</span>
-              )}
-            </div>
-          )}
+          {calorieBank && calorieBank.balance <= 0 && <p className="set-hint">Gerade ist nichts offen.</p>}
           {calorieBank && <BankPlan bank={calorieBank} bulk={bulk} settings={s} />}
         </>
       )}
-    </div>
+      {confirmReset && (
+        <ConfirmDialog title="Offenen Betrag loslassen?" confirmLabel="Zurücksetzen" onClose={() => setConfirmReset(false)}
+          onConfirm={() => { setConfirmReset(false); setCalorieBankSettings({ resetAt: today }); }}>
+          Die Tage bis gestern zählen dann nicht mehr für den Ausgleich.
+        </ConfirmDialog>
+      )}
+    </>
   );
 }

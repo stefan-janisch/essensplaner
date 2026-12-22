@@ -1,0 +1,157 @@
+/* Settings, nutrition calculator (SettingsParts.tsx) and sign-in.
+   #root centres text and hands down a line height of 26px, hence the explicit values. */
+
+.set-page { width: 100%; max-width: 1224px; margin: 0 auto; padding: 28px 32px 48px; font-size: 15px; line-height: 1.4; text-align: left; }
+.set-head { display: flex; align-items: center; gap: 8px; min-height: 44px; margin-bottom: 18px; }
+.set-head > .icon-btn { margin-left: -10px; }
+.set-page p { margin: 0; }
+
+/* Cards and rows */
+.set-group { min-width: 0; }
+.set-group > h3 { margin: 0 4px 9px; font-size: 19px; line-height: 1.25; color: var(--text-h); }
+.set-group + .set-group, .set-columns > div + div, .target-card + .set-group { margin-top: 24px; }
+.set-card, .target-card { overflow: clip; border: 1px solid var(--border-light); border-radius: var(--radius-lg); background: var(--surface-0); }
+.set-row { display: flex; align-items: center; gap: 13px; width: 100%; min-height: 62px; padding: 9px 16px; border: 0; background: none; color: var(--text); font: inherit; text-align: left; }
+button.set-row { cursor: pointer; }
+button.set-row:hover, .target-main:is(button):hover { background: var(--surface-1); }
+.set-card > * + * { border-top: 1px solid var(--border-light); }
+.set-row > svg:first-child { flex: none; color: var(--accent); }
+.set-text { flex: 1; min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; overflow-wrap: anywhere; }
+button.set-text { min-height: 44px; cursor: pointer; }
+button.set-text:hover strong { text-decoration: underline; text-underline-offset: 3px; }
+.set-text strong { display: block; font-weight: 600; color: var(--text-h); }
+.set-text small { display: block; font-size: 13.5px; line-height: 1.4; color: var(--text-muted); }
+.set-chevron { flex: none; color: var(--text-muted); transition: transform var(--transition-fast); }
+[aria-expanded="true"] > .set-chevron { transform: rotate(180deg); }
+.set-row > select.input { width: auto; max-width: 48%; }
+.set-row > progress { width: 96px; accent-color: var(--fill-primary); }
+.set-row > .stepper { flex: none; }
+:is(.set-row, .target-main, .calc-day, .calc-micros button, .choice button, .set-text):focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; }
+
+/* What opens below a row */
+.set-body { display: grid; gap: 14px; padding: 4px 18px 20px 49px; }
+.set-body > .btn, .set-body > .link-btn { justify-self: start; }
+.set-body > * { min-width: 0; }
+.set-hint { font-size: 13.5px; line-height: 1.45; color: var(--text-muted); }
+.set-page .set-note { margin-bottom: 18px; padding: 12px 16px; border-radius: var(--radius-md); background: var(--surface-highlight); color: var(--text-h); }
+.set-status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 10px 13px; border-radius: 9px; background: var(--surface-1); font-size: 14px; line-height: 1.45; color: var(--text-h); }
+.set-status.is-warning { background: var(--tint-mid); }
+.set-status > .btn { margin-left: auto; }
+p.set-status { display: block; }
+.set-details { font-size: 14px; line-height: 1.5; }
+.set-details > summary { padding: 4px 0; font-weight: 600; color: var(--text-link); cursor: pointer; }
+.set-details > :not(summary) { margin-top: 8px; }
+.set-details :is(ul, ol) { margin-bottom: 0; padding-left: 20px; }
+.set-details li + li { margin-top: 5px; }
+.set-details b { color: var(--text-h); }
+.set-switch-line { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 36px; color: var(--text-h); cursor: pointer; }
+
+/* Fields */
+.set-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; gap: 12px; }
+.set-field { display: grid; gap: 5px; min-width: 0; font-size: 14px; line-height: 1.35; color: var(--text); text-align: left; }
+.set-field .input { width: 100%; min-height: 44px; font-size: 16px; }
+.set-field > label { color: inherit; font-size: inherit; }
+.set-field small { font-size: 13px; color: var(--text-muted); }
+.set-number { position: relative; display: block; }
+.set-number .input { padding-right: 52px; font-variant-numeric: tabular-nums; }
+.set-number em { position: absolute; top: 50%; right: 12px; transform: translateY(-50%); font-style: normal; color: var(--text-muted); pointer-events: none; }
+.choice { display: flex; padding: 3px; border-radius: 11px; background: var(--surface-2); }
+.choice button { flex: 1; min-width: 0; min-height: 40px; padding: 4px 6px; border: 0; border-radius: 8px; background: none; color: var(--text); font: inherit; font-size: 14.5px; font-weight: 600; line-height: 1.2; cursor: pointer; }
+.choice button:hover { color: var(--text-h); }
+.choice button[aria-pressed="true"] { background: var(--choice-on); color: var(--text-h); box-shadow: var(--shadow-sm); }
+.set-range { display: grid; gap: 3px; color: var(--text); }
+.set-range > span, .set-range > small { display: flex; justify-content: space-between; gap: 12px; }
+.set-range b { color: var(--text-h); }
+.set-range > small { font-size: 13px; color: var(--text-muted); }
+.set-range input { width: 100%; height: 34px; margin: 0; accent-color: var(--fill-primary); }
+
+/* Target of the day */
+.target-main { display: block; width: 100%; padding: 18px 20px 20px; border: 0; background: none; color: var(--text); font: inherit; text-align: left; }
+button.target-main { cursor: pointer; }
+.target-caption { display: flex; align-items: center; justify-content: space-between; font-weight: 600; line-height: 1.4; }
+.target-kcal { display: block; margin: 6px 0 16px; font: 650 48px/1 var(--heading); font-variant-numeric: lining-nums tabular-nums; color: var(--text-h); }
+.target-kcal small { font: 600 17px/1 var(--sans); color: var(--text); }
+.macro-bar, .macro-bar-values b { display: block; }
+.macro-bar-track { display: flex; gap: 2px; height: 12px; overflow: hidden; border-radius: 99px; }
+.macro-bar-track i { display: block; transition: width var(--transition-fast); }
+.macro-bar-values { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 10px; margin-top: 9px; font-size: 13.5px; line-height: 1.35; }
+.macro-bar-values b { font-size: 17px; color: var(--text-h); font-variant-numeric: tabular-nums; }
+.target-sum { padding: 6px 20px 14px; border-top: 1px solid var(--border-light); }
+.target-sum > div { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; padding: 9px 0; }
+.target-sum > div + div { border-top: 1px solid var(--border-light); }
+.target-sum small { display: block; font-size: 13px; color: var(--text-muted); }
+.target-sum > div > b { flex: none; font-size: 17px; color: var(--text-h); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.target-sum .set-details { margin-top: 6px; }
+
+/* The week: kind of day and what it allows */
+.calc-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; padding: 14px; }
+.calc-day { display: grid; justify-items: center; align-content: start; gap: 6px; padding: 10px 2px; border: 0; border-radius: var(--radius-md); background: none; color: var(--text); font: inherit; font-size: 13px; line-height: 1.3; text-align: center; }
+button.calc-day { cursor: pointer; }
+button.calc-day:hover { background: var(--surface-2); }
+.calc-day strong { font-size: 14px; color: var(--text-h); }
+.calc-day.is-today { background: var(--surface-1); }
+.calc-day.is-today strong { color: var(--text-primary); text-decoration: underline; text-underline-offset: 3px; }
+.calc-day-icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--surface-2); }
+.is-strength > .calc-day-icon { background: var(--fill-primary); color: #fff; }
+.is-cardio > .calc-day-icon { background: var(--color-primary-light); color: var(--text-primary); box-shadow: inset 0 0 0 2px var(--accent); }
+.calc-day-values b { display: block; font-size: 15px; color: var(--text-h); font-variant-numeric: tabular-nums; }
+.set-page .calc-week-key { display: none; flex-wrap: wrap; gap: 6px 16px; padding: 0 16px 12px; border: 0; font-size: 13px; }
+.calc-week-key span { display: inline-flex; align-items: center; gap: 5px; }
+.set-page .calc-week-average { padding: 12px 18px 14px; line-height: 1.5; }
+.calc-week-average b { color: var(--text-h); }
+.calc-micros { display: flex; flex-wrap: wrap; gap: 8px; }
+.calc-micros button { min-height: 40px; padding: 4px 13px; border: 1px solid var(--border-input); border-radius: 999px; background: none; color: var(--text); font: inherit; font-size: 14px; line-height: 1.25; cursor: pointer; }
+.calc-micros b { color: var(--text-h); }
+.calc-micros button[aria-pressed="true"] { border-color: var(--accent); background: var(--color-primary-light); color: var(--text-primary); }
+.calc-micros button[aria-pressed="true"] b { color: inherit; }
+.calc-folds { display: grid; gap: 16px; }
+
+@media (min-width: 769px) {
+  .set-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 24px; }
+  .set-columns > div + div { margin-top: 0; }
+  .target-card { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); }
+  .target-card > .target-main { padding: 24px 26px; }
+  .target-card > .target-sum { align-self: stretch; display: flex; flex-direction: column; justify-content: center; padding: 12px 26px 16px; border-top: 0; border-left: 1px solid var(--border-light); }
+}
+@media (min-width: 1000px) { .calc-folds { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; } }
+@media (min-width: 769px) and (max-width: 1400px) { .set-page { max-width: none; padding-inline: 24px; } }
+@media (max-width: 768px) {
+  .set-page { padding: 14px 16px 32px; }
+  .set-head { margin-bottom: 12px; }
+  .set-head .page-title { font-size: 26px; }
+  .set-body { padding: 2px 16px 18px; }
+  .set-row { padding-inline: 14px; }
+  .target-main { padding: 16px 16px 18px; }
+  .target-sum { padding: 4px 16px 12px; }
+  .calc-week { gap: 2px; padding: 10px 6px; }
+  .calc-day { font-size: 12px; }
+  .calc-day-icon { width: 36px; height: 36px; }
+  .calc-day-type { display: none; }
+  .calc-day-values b { font-size: 13.5px; }
+  .set-page .calc-week-key { display: flex; }
+}
+
+/* Sign-in: what this is on the left (phone: above), the form beside it */
+.auth { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); min-height: 100dvh; font-size: 15px; line-height: 1.45; text-align: left; }
+.auth-picture { position: relative; display: flex; flex-direction: column; overflow: clip; padding: clamp(36px, 7vh, 72px) clamp(32px, 5vw, 72px) 0; background: var(--head); color: var(--head-dim); }
+.auth-picture h1 { margin: 0; font-size: clamp(40px, 4.6vw, 62px); line-height: 1.1; letter-spacing: 0; color: var(--head-ink); }
+.auth-picture p { max-width: 34ch; margin: 10px 0 0; font-size: 18px; }
+.auth-picture img { display: block; width: min(620px, 108%); margin: auto auto 0; }
+.auth-side { display: grid; place-items: center; padding: 32px; }
+.auth-form { display: grid; gap: 16px; width: min(400px, 100%); }
+.auth-form p { margin: 0; }
+.auth-form .btn { min-height: 50px; font-size: 16px; }
+.auth-form .choice { margin-bottom: 4px; }
+.auth-password { position: relative; display: block; }
+.auth-password .input { padding-right: 50px; }
+.auth-password .icon-btn { position: absolute; top: 2px; right: 3px; }
+@media (max-width: 768px) {
+  .auth { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
+  .auth-picture { height: 290px; padding: calc(26px + env(safe-area-inset-top, 0px)) 22px 0; }
+  .auth-picture h1 { font-size: 34px; }
+  .auth-picture p { margin-top: 6px; font-size: 16px; }
+  .auth-picture img { flex: none; width: 340px; margin: 14px auto 0; }
+  .auth-side { place-items: start center; padding: 26px 20px calc(30px + env(safe-area-inset-bottom, 0px)); }
+}
+/* The strip under the clock of the installed app belongs to the dark picture here */
+:root:has(.auth) .status-strip { background-color: var(--head); }

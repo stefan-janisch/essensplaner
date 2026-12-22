@@ -16,7 +16,7 @@ export function Stepper({ value, onChange, min = 1, max = 99, unit, label }: {
   label: string;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
-  const set = (n: number) => { if (Number.isFinite(n) && n > 0) onChange(Math.min(max, n)); };
+  const set = (n: number) => { if (Number.isFinite(n) && (n > 0 || n === min)) onChange(Math.min(max, n)); };
   const commit = () => {
     if (draft !== null && draft.trim()) set(parseFloat(draft.replace(',', '.')));
     setDraft(null);

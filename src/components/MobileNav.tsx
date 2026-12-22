@@ -6,7 +6,7 @@ const TABS: { view: AppView; label: string; icon: LucideIcon; views: AppView[] }
   { view: 'planner', label: 'Plan', icon: CalendarDays, views: ['planner', 'menuplan', 'overview'] },
   { view: 'shopping', label: 'Einkauf', icon: ShoppingBasket, views: ['shopping'] },
   { view: 'recipes', label: 'Rezepte', icon: BookOpen, views: ['recipes'] },
-  { view: 'more', label: 'Mehr', icon: Ellipsis, views: ['more', 'cook', 'bericht', 'settings', 'admin'] },
+  { view: 'more', label: 'Mehr', icon: Ellipsis, views: ['more', 'cook', 'bericht', 'settings', 'calculator', 'admin'] },
 ];
 
 /** The phone's navigation: a bar at the bottom, the same on every page (MorePage has the rest). */

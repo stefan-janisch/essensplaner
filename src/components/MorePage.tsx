@@ -1,6 +1,6 @@
 import { format, parseISO } from 'date-fns';
 import { de } from 'date-fns/locale';
-import { CalendarDays, ChartColumn, ChevronRight, LogOut, Refrigerator, Settings, Users } from 'lucide-react';
+import { Calculator, CalendarDays, ChartColumn, ChevronRight, LogOut, Refrigerator, Settings, Users } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { AppView } from '../App';
 import { useAuth } from '../context/AuthContext';
@@ -19,7 +19,7 @@ function Row({ icon: Icon, label, detail, onClick }: { icon: LucideIcon; label: 
 /** „Mehr“ on the phone: everything without a place in the bottom bar. */
 export function MorePage({ onNavigate }: { onNavigate: (view: AppView) => void }) {
   const { user, logout } = useAuth();
-  const { state, pantryStaples, freshIngredients, today } = useMealPlan();
+  const { state, pantryStaples, freshIngredients, today, nutritionProfile, todayTargets } = useMealPlan();
   const stock = pantryStaples.length + freshIngredients.length;
   const archived = state.plans.filter(p => p.archived).length;
 
@@ -32,7 +32,8 @@ export function MorePage({ onNavigate }: { onNavigate: (view: AppView) => void }
         <Row icon={CalendarDays} label="Alle Pläne" detail={`${state.plans.length - archived} aktiv${archived ? `, ${archived} im Archiv` : ''}`} onClick={() => onNavigate('overview')} />
       </div>
       <div className="more-group">
-        <Row icon={Settings} label="Einstellungen" detail="Portionen, Ziele, Kaffee" onClick={() => onNavigate('settings')} />
+        <Row icon={Calculator} label="Ernährungsrechner" detail={nutritionProfile ? `heute ${todayTargets.kcal.toLocaleString('de-DE')} kcal` : 'Ziele berechnen lassen'} onClick={() => onNavigate('calculator')} />
+        <Row icon={Settings} label="Einstellungen" detail="Portionen, Kaffee, Rezepte" onClick={() => onNavigate('settings')} />
         {user?.isAdmin && <Row icon={Users} label="Admin" onClick={() => onNavigate('admin')} />}
       </div>
       <div className="more-group">

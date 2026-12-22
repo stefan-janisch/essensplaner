@@ -188,6 +188,9 @@ const COFFEE_SAVE_DELAY_MS = 400;
 /** Longest calorie bank window offered in the settings. */
 const BANK_MAX_WINDOW_DAYS = 28;
 
+/** Settings save at once and without a word — so a save that failed must not stay unnoticed. */
+const settingNotSaved = () => showToast({ text: 'Einstellung nicht gespeichert', detail: 'Bitte prüfe die Verbindung und ändere sie noch einmal.' }, 7000);
+
 export const MealPlanProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [state, setState] = useState<MealPlanState>({
     plans: [],
@@ -313,7 +316,7 @@ export const MealPlanProvider: React.FC<{ children: ReactNode }> = ({ children }
     try {
       await api.put('/api/settings', { defaultServings: servings });
     } catch {
-      console.error('Failed to save default servings');
+      settingNotSaved();
     }
   }, []);
 
@@ -322,7 +325,7 @@ export const MealPlanProvider: React.FC<{ children: ReactNode }> = ({ children }
     try {
       await api.put('/api/settings', { nutritionTargets: targets });
     } catch {
-      console.error('Failed to save nutrition targets');
+      settingNotSaved();
     }
   }, []);
 
@@ -331,7 +334,7 @@ export const MealPlanProvider: React.FC<{ children: ReactNode }> = ({ children }
     try {
       await api.put('/api/settings', { mealsPerDay: n });
     } catch {
-      console.error('Failed to save meals per day');
+      settingNotSaved();
     }
   }, []);
 
@@ -340,7 +343,7 @@ export const MealPlanProvider: React.FC<{ children: ReactNode }> = ({ children }
     try {
       await api.put('/api/settings', { nutritionProfile: profile });
     } catch {
-      console.error('Failed to save nutrition profile');
+      settingNotSaved();
     }
   }, []);
 
@@ -349,7 +352,7 @@ export const MealPlanProvider: React.FC<{ children: ReactNode }> = ({ children }
     try {
       await api.put('/api/settings', { useOptimalPortions: v });
     } catch {
-      console.error('Failed to save optimal portions setting');
+      settingNotSaved();
     }
   }, []);
 
@@ -358,7 +361,7 @@ export const MealPlanProvider: React.FC<{ children: ReactNode }> = ({ children }
     try {
       await api.put('/api/settings', { nutritionLogEnabled: v });
     } catch {
-      console.error('Failed to save nutrition log setting');
+      settingNotSaved();
     }
   }, []);
 
@@ -367,7 +370,7 @@ export const MealPlanProvider: React.FC<{ children: ReactNode }> = ({ children }
     try {
       await api.put('/api/settings', { healthEnabled: v });
     } catch {
-      console.error('Failed to save Apple Health setting');
+      settingNotSaved();
     }
   }, []);
 
@@ -376,7 +379,7 @@ export const MealPlanProvider: React.FC<{ children: ReactNode }> = ({ children }
     try {
       await api.put('/api/settings', { healthActiveFactor: v });
     } catch {
-      console.error('Failed to save Apple Health factor');
+      settingNotSaved();
     }
   }, []);
 
@@ -451,6 +454,7 @@ export const MealPlanProvider: React.FC<{ children: ReactNode }> = ({ children }
       await api.put('/api/settings', { flexibleSportEnabled: v });
     } catch {
       setFlexibleSportEnabledLocal(!v);
+      settingNotSaved();
     }
   }, []);
 
@@ -481,7 +485,7 @@ export const MealPlanProvider: React.FC<{ children: ReactNode }> = ({ children }
       const saved = await api.put<{ calorieBank?: CalorieBankSettings }>('/api/settings', { calorieBank: patch });
       if (saved.calorieBank) setCalorieBankSettingsLocal(saved.calorieBank);
     } catch {
-      console.error('Failed to save calorie bank settings');
+      settingNotSaved();
     }
   }, []);
 
@@ -532,7 +536,7 @@ export const MealPlanProvider: React.FC<{ children: ReactNode }> = ({ children }
     try {
       await api.put('/api/settings', { defaultRecipeSort: v });
     } catch {
-      console.error('Failed to save default recipe sort');
+      settingNotSaved();
     }
   }, []);
 
@@ -541,7 +545,7 @@ export const MealPlanProvider: React.FC<{ children: ReactNode }> = ({ children }
     try {
       await api.put('/api/settings', { pantryStaples: items });
     } catch {
-      console.error('Failed to save pantry staples');
+      settingNotSaved();
     }
   }, []);
 
@@ -550,7 +554,7 @@ export const MealPlanProvider: React.FC<{ children: ReactNode }> = ({ children }
     try {
       await api.put('/api/settings', { freshIngredients: items });
     } catch {
-      console.error('Failed to save fresh ingredients');
+      settingNotSaved();
     }
   }, []);
 

@@ -1,12 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { format, parseISO } from 'date-fns';
 import { de } from 'date-fns/locale';
-import { Coffee } from 'lucide-react';
+import { Coffee, Plus } from 'lucide-react';
 import { useMealPlan } from '../context/MealPlanContext';
 import type { CoffeeHabitItem, Meal, MealPlanEntry } from '../types/index.js';
 import { ModalPortal } from './Modal';
 import { QuickMealForm } from './QuickMealDialog';
 import { DayPopover } from './DayPopover';
+import { SettingRow, SettingsGroup } from './SettingsParts';
+import { Stepper } from './Stepper';
+import { showToast } from '../utils/toasts';
 
 const isCup = (e: MealPlanEntry, date: string) => !!e.personal && e.mealType === 'drinks' && e.date === date;
 
@@ -136,7 +139,6 @@ export function CoffeeSettings() {
   const drinks = useOrderedDrinks();
   const [draft, setDraft] = useState<CoffeeHabitItem[] | null>(null);
   const [editing, setEditing] = useState<Meal | 'new' | null>(null);
-  const [saving, setSaving] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
 
@@ -149,11 +151,11 @@ export function CoffeeSettings() {
     setDraft(next);
     clearTimeout(timer.current);
     timer.current = setTimeout(async () => {
-      setSaving(true);
       try {
         await setCoffeeHabit(next);
+      } catch {
+        showToast({ text: 'Gewohnheit nicht gespeichert', detail: 'Bitte prüfe die Verbindung.' });
       } finally {
-        setSaving(false);
         setDraft(null);
       }
     }, HABIT_SAVE_DELAY_MS);
@@ -165,40 +167,22 @@ export function CoffeeSettings() {
   }, { cups: 0, kcal: 0 });
 
   return (
-    <div className="settings-section">
-      <h3>☕ Kaffee</h3>
-      <p style={{ fontSize: '13px', color: 'var(--text-muted)', margin: '0 0 10px' }}>
-        Getränke für den ☕-Zähler im Plan. Die tägliche Gewohnheit wird ab heute automatisch eingeplant
-        und zählt nur für dich. Einzelne Tage änderst du im Plan über ☕. Änderungen hier ersetzen die
-        noch nicht angepassten kommenden Tage.
-      </p>
-      {drinks.length > 0 && (
-        <ul className="coffee-list coffee-settings-list">
-          {drinks.map(d => (
-            <li key={d.id} className="coffee-row">
-              <button type="button" className="coffee-row-text coffee-row-edit" onClick={() => setEditing(d)} title="Bearbeiten">
-                <span className="coffee-row-name">{d.name} <span aria-hidden>✎</span></span>
-                {d.nutritionPerServing && (
-                  <span className="coffee-row-meta">
-                    {Math.round(d.nutritionPerServing.kcal)} kcal · {Math.round(d.nutritionPerServing.protein)} g Protein pro Tasse
-                  </span>
-                )}
-              </button>
-              <span className="coffee-habit-label">täglich</span>
-              <CoffeeStepper value={countOf(d.id)} label={`${d.name} täglich`} onChange={n => change(d.id, n)} />
-            </li>
-          ))}
-        </ul>
-      )}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginTop: '8px', flexWrap: 'wrap' }}>
-        <button className="btn btn-muted btn-sm" onClick={() => setEditing('new')}>＋ Getränk anlegen</button>
-        <span style={{ fontSize: '13px', color: 'var(--text-muted)' }}>
-          {saving ? 'Speichere…' : perDay.cups > 0
-            ? `Gewohnheit: ${perDay.cups} pro Tag · ${Math.round(perDay.kcal)} kcal`
-            : 'Keine Gewohnheit eingestellt'}
-        </span>
-      </div>
+    <SettingsGroup title="Kaffee am Tag">
+      {drinks.map(d => (
+        <div key={d.id} className="set-row">
+          <Coffee size={20} aria-hidden />
+          <button type="button" className="set-text" onClick={() => setEditing(d)} title="Getränk bearbeiten">
+            <strong>{d.name}</strong>
+            {d.nutritionPerServing && <small>{Math.round(d.nutritionPerServing.kcal)} kcal, {Math.round(d.nutritionPerServing.protein)} g Protein</small>}
+          </button>
+          <Stepper label={`${d.name} am Tag`} value={countOf(d.id)} min={0} max={20} onChange={n => change(d.id, Math.round(n))} />
+        </div>
+      ))}
+      <SettingRow icon={Plus} label="Getränk anlegen" onClick={() => setEditing('new')}
+        detail={perDay.cups > 0
+          ? `${perDay.cups} am Tag mit ${Math.round(perDay.kcal)} kcal, ab heute eingeplant und nur für dich gezählt`
+          : 'Was du hier einstellst, wird ab heute eingeplant und zählt nur für dich'} />
       {editing && <DrinkEditorModal meal={editing === 'new' ? undefined : editing} onClose={() => setEditing(null)} />}
-    </div>
+    </SettingsGroup>
   );
 }
