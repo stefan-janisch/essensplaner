@@ -10,7 +10,7 @@ const NO_FILTERS: RecipeFilters = {
 };
 
 export const PREP_TIMES = [15, 30, 60];
-export const TOTAL_TIMES = [30, 60, 90];
+export const TOTAL_TIMES = [15, 30, 60, 90];
 export const PROTEIN_STEPS = [20, 30, 40];
 export const RATING_CHOICES: { value: number; label: string }[] = [
   { value: 3, label: 'ab 3 Sterne' },
