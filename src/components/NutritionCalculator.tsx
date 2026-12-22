@@ -11,6 +11,7 @@ import { kgPerMonth } from '../utils/weightProjection';
 import type { NutritionProfile, DayType, WeekDayTypes, CalculatedNutrition } from '../types/index.js';
 import { MICRO_REFERENCES, getMicroReference, normalizeSupplementedMicros } from '../utils/microReference';
 import type { MicroKeyName } from '../utils/microReference';
+import { MACRO_COLORS } from '../utils/nutritionColors';
 import { DEFAULT_NUTRITION_PROFILE } from '../types/index.js';
 
 const ACTIVITY_LABELS = {
@@ -24,7 +25,7 @@ const INTENSITY_LABELS = { light: 'Leicht', moderate: 'Moderat', intense: 'Inten
 const GOAL_LABELS = { bulk: 'Aufbau', maintain: 'Erhaltung', cut: 'Abnehmen' } as const;
 const DAY_LABELS: Record<string, string> = { mon: 'Mo', tue: 'Di', wed: 'Mi', thu: 'Do', fri: 'Fr', sat: 'Sa', sun: 'So' };
 const DAY_TYPE_LABELS: Record<DayType, string> = { strength: 'Kraft', cardio: 'Ausdauer', rest: 'Ruhe' };
-const DAY_TYPE_COLORS: Record<DayType, string> = { strength: '#4dabf7', cardio: '#51cf66', rest: '#dee2e6' };
+const DAY_TYPE_COLORS: Record<DayType, string> = { strength: 'var(--macro-protein)', cardio: 'var(--mark-good)', rest: 'var(--mark-open)' };
 const WEEK_DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
 
 const monthlyWeightChangeKg = (dailyKcal: number) => Math.abs(kgPerMonth(dailyKcal));
@@ -57,14 +58,14 @@ function MacroDonut({ protein, carbs, fat }: { protein: number; carbs: number; f
 
   return (
     <svg viewBox="0 0 100 100" className="macro-donut">
-      <circle cx={cx} cy={cy} r={r} fill="none" stroke="#e9ecef" strokeWidth="14" />
-      <circle cx={cx} cy={cy} r={r} fill="none" stroke="#ff6b6b" strokeWidth="14"
+      <circle cx={cx} cy={cy} r={r} fill="none" stroke="var(--surface-2)" strokeWidth="14" />
+      <circle cx={cx} cy={cy} r={r} fill="none" stroke={MACRO_COLORS.fat} strokeWidth="14"
         strokeDasharray={`${fLen} ${circumference - fLen}`}
         strokeDashoffset={0} transform="rotate(-90 50 50)" />
-      <circle cx={cx} cy={cy} r={r} fill="none" stroke="#ffd43b" strokeWidth="14"
+      <circle cx={cx} cy={cy} r={r} fill="none" stroke={MACRO_COLORS.carbs} strokeWidth="14"
         strokeDasharray={`${cLen} ${circumference - cLen}`}
         strokeDashoffset={-fLen} transform="rotate(-90 50 50)" />
-      <circle cx={cx} cy={cy} r={r} fill="none" stroke="#4dabf7" strokeWidth="14"
+      <circle cx={cx} cy={cy} r={r} fill="none" stroke={MACRO_COLORS.protein} strokeWidth="14"
         strokeDasharray={`${pLen} ${circumference - pLen}`}
         strokeDashoffset={-(fLen + cLen)} transform="rotate(-90 50 50)" />
     </svg>
@@ -115,9 +116,9 @@ function ResultsPanel({ calc: base, profile, today, activity, sport, onToggleSup
         <div className="calc-macro-chart">
           <MacroDonut protein={calc.proteinKcal} carbs={calc.carbsKcal} fat={calc.fatKcal} />
           <div className="calc-macro-legend">
-            <span><i style={{ background: '#4dabf7' }} /> Protein</span>
-            <span><i style={{ background: '#ffd43b' }} /> Kohlenhydrate</span>
-            <span><i style={{ background: '#ff6b6b' }} /> Fett</span>
+            <span><i style={{ background: MACRO_COLORS.protein }} /> Protein</span>
+            <span><i style={{ background: MACRO_COLORS.carbs }} /> Kohlenhydrate</span>
+            <span><i style={{ background: MACRO_COLORS.fat }} /> Fett</span>
           </div>
         </div>
         <div className="calc-macro-table">
@@ -225,7 +226,7 @@ function WeekEditor({ profile, calc, activity, onChange }: {
                   <button
                     key={t}
                     className={`week-day-btn ${dt === t ? 'active' : ''}`}
-                    style={{ borderColor: dt === t ? DAY_TYPE_COLORS[t] : undefined, background: dt === t ? DAY_TYPE_COLORS[t] + '22' : undefined }}
+                    style={{ borderColor: dt === t ? DAY_TYPE_COLORS[t] : undefined, background: dt === t ? `color-mix(in srgb, ${DAY_TYPE_COLORS[t]} 15%, transparent)` : undefined }}
                     onClick={() => onChange({ ...profile.weekDayTypes, [day]: t })}
                   >
                     {DAY_TYPE_LABELS[t]}

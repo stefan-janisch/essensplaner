@@ -1,10 +1,12 @@
 import { useState, useEffect, useMemo } from 'react';
+import type { CSSProperties } from 'react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useMealPlan } from '../context/MealPlanContext';
 import { api } from '../api/client';
 import { buildMonthlyReport } from '../utils/monthlyReport';
 import type { NutritionLogEntry, MicroStatus } from '../utils/monthlyReport';
-import type { NutrientStatus } from '../utils/nutritionColors';
-import { COLOR_HEX } from '../utils/nutritionColors';
+import type { NutrientColor, NutrientStatus } from '../utils/nutritionColors';
+import { COLOR_MARK, COLOR_TEXT, MACRO_COLORS } from '../utils/nutritionColors';
 import { formatProteinDensity, getScoreColor } from '../utils/nutritionScore';
 import { formatValue } from '../utils/displayFormat';
 import { TODAY_COUNTS_FROM_HOUR } from '../utils/dayStatus';
@@ -34,10 +36,13 @@ function shiftMonth(month: string, delta: number): string {
 }
 
 const MACRO_RING = [
-  { key: 'protein', label: 'Protein', color: '#4dabf7', kcalPerG: 4 },
-  { key: 'carbs', label: 'Kohlenh.', color: '#ffd43b', kcalPerG: 4 },
-  { key: 'fat', label: 'Fett', color: '#ff6b6b', kcalPerG: 9 },
+  { key: 'protein', label: 'Protein', color: MACRO_COLORS.protein, kcalPerG: 4 },
+  { key: 'carbs', label: 'Kohlenh.', color: MACRO_COLORS.carbs, kcalPerG: 4 },
+  { key: 'fat', label: 'Fett', color: MACRO_COLORS.fat, kcalPerG: 9 },
 ] as const;
+/** Colour of the dot behind a key figure (pages.css, .report-card-num). */
+const dot = (color: NutrientColor) => ({ '--dot': COLOR_MARK[color] }) as CSSProperties;
+
 type MacroGrams = { protein: number; carbs: number; fat: number };
 
 /** Share of the macro kcal per macro (0–1). By energy, not grams — fat has 9 kcal/g. */
@@ -111,13 +116,15 @@ function Bar({ label, actual, target, percent, color, unit, supplemented }:
   const width = (Math.min(BAR_SCALE, Math.max(0, percent)) / BAR_SCALE) * 100;
   return (
     <div className="report-bar-row" title={supplemented ? 'Supplementiert — wird nicht als Mangel gewertet' : undefined}>
-      <span className="report-bar-label">{label}{supplemented && <span className="report-supplement-tag">💊</span>}</span>
+      <span className="report-bar-label">{label}{supplemented && <span className="report-supplement-tag">ergänzt</span>}</span>
       <div className="report-bar-track">
-        <div className="report-bar-fill" style={{ width: `${width}%`, background: supplemented ? COLOR_HEX.gray : COLOR_HEX[color as keyof typeof COLOR_HEX] }} />
+        <div className="report-bar-fill" style={{ width: `${width}%`, background: supplemented ? COLOR_MARK.gray : COLOR_MARK[color as keyof typeof COLOR_MARK] }} />
         <div className="report-bar-target-mark" style={{ left: `${(100 / BAR_SCALE) * 100}%` }} aria-hidden />
         {percent > BAR_SCALE && <span className="report-bar-overflow" aria-hidden>›</span>}
       </div>
-      <span className="report-bar-value">{formatValue(actual)} <span className="report-bar-target">/ {formatValue(target)}{unit && ` ${unit}`}</span> · {percent}%</span>
+      <span className="report-bar-value">
+        <span className="report-bar-abs">{formatValue(actual)} von {formatValue(target)}{unit && ` ${unit}`}</span> <strong>{percent} %</strong>
+      </span>
     </div>
   );
 }
@@ -184,13 +191,13 @@ export function MonthlyNutritionReport({ month: initialMonth }: { month?: string
       <div className="report-header">
         <h2 className="page-title">Nährstoff-Bericht</h2>
         <div className="report-month-nav">
-          <button className="btn btn-ghost btn-sm" onClick={() => setMonth(shiftMonth(month, -1))} title="Vorheriger Monat">◀</button>
-          <select className="input report-month-select" value={month} onChange={e => setMonth(e.target.value)}>
+          <button type="button" className="icon-btn" onClick={() => setMonth(shiftMonth(month, -1))} aria-label="Vorheriger Monat" title="Vorheriger Monat"><ChevronLeft size={20} aria-hidden /></button>
+          <select className="input report-month-select" aria-label="Monat" value={month} onChange={e => setMonth(e.target.value)}>
             {(months.includes(month) ? months : [month, ...months]).map(m => (
               <option key={m} value={m}>{monthLabel(m)}</option>
             ))}
           </select>
-          <button className="btn btn-ghost btn-sm" onClick={() => setMonth(shiftMonth(month, 1))} disabled={isCurrent} title="Nächster Monat">▶</button>
+          <button type="button" className="icon-btn" onClick={() => setMonth(shiftMonth(month, 1))} disabled={isCurrent} aria-label="Nächster Monat" title="Nächster Monat"><ChevronRight size={20} aria-hidden /></button>
         </div>
       </div>
 
@@ -213,78 +220,79 @@ export function MonthlyNutritionReport({ month: initialMonth }: { month?: string
         </div>
       ) : (
         <>
-          {/* Heatmap — first: the month at a glance */}
-          <section className="report-section report-section-lead">
-            <h3>Tagesübersicht</h3>
-            <div className="report-heatmap">
-              {WEEKDAY_LABELS.map(d => <div key={d} className="report-heat-weekday">{d}</div>)}
-              {/* Calendar layout, one row per week: blanks before the 1st up to its weekday (Mo = 0). */}
-              {report.heatmap.length > 0 && Array.from(
-                { length: (new Date(report.heatmap[0].date).getUTCDay() + 6) % 7 },
-                (_, i) => <div key={`blank-${i}`} />,
-              )}
-              {report.heatmap.map(h => (
-                <div key={h.date} className="report-heat-cell" title={h.score !== null ? `${h.date} · Tages-Score ${h.score}` : h.date}
-                  style={{ background: h.color === 'gray' ? COLOR_HEX.gray : COLOR_HEX[h.color] }}>
-                  {Number(h.date.slice(-2))}
-                </div>
-              ))}
-            </div>
-            <div className="report-heat-legend">
-              <span><i style={{ background: COLOR_HEX.green }} />Score ≥ 70</span>
-              <span><i style={{ background: COLOR_HEX.yellow }} />Score 40–69</span>
-              <span><i style={{ background: COLOR_HEX.red }} />Score &lt; 40</span>
-              <span><i style={{ background: COLOR_HEX.gray }} />keine Daten</span>
-            </div>
-          </section>
+          <div className="report-lead">
+            {/* The month at a glance */}
+            <section className="report-section">
+              <h3>Tagesübersicht</h3>
+              <div className="report-heatmap">
+                {WEEKDAY_LABELS.map(d => <div key={d} className="report-heat-weekday">{d}</div>)}
+                {/* Calendar layout, one row per week: blanks before the 1st up to its weekday (Mo = 0). */}
+                {report.heatmap.length > 0 && Array.from(
+                  { length: (new Date(report.heatmap[0].date).getUTCDay() + 6) % 7 },
+                  (_, i) => <div key={`blank-${i}`} />,
+                )}
+                {report.heatmap.map(h => (
+                  <div key={h.date} className={`report-heat-cell is-${h.color}`}
+                    title={h.score !== null ? `${h.date} · Tages-Score ${h.score}` : `${h.date} · keine Daten`}>
+                    {Number(h.date.slice(-2))}
+                  </div>
+                ))}
+              </div>
+              <div className="report-heat-legend">
+                <span><i className="is-green" />Score ≥ 70</span>
+                <span><i className="is-yellow" />Score 40–69</span>
+                <span><i className="is-red" />Score &lt; 40</span>
+              </div>
+            </section>
 
-          {/* Key figures */}
-          <div className="report-cards">
-            <div className="report-card" title="Durchschnitt der Tages-Scores aller geloggten Tage">
-              <div className="report-card-num" style={report.avgScore !== null ? { color: COLOR_HEX[getScoreColor(report.avgScore)] } : undefined}>
-                {report.avgScore ?? '–'}
+            {/* Key figures */}
+            <div className="report-cards">
+              <div className="report-card" title="Durchschnitt der Tages-Scores aller geloggten Tage">
+                <div className="report-card-num" style={report.avgScore !== null ? dot(getScoreColor(report.avgScore)) : undefined}>
+                  {report.avgScore ?? '–'}
+                </div>
+                <div className="report-card-label">Ø Tages-Score</div>
+                <div className="report-card-meta">aus {report.daysWithData} von {report.daysInMonth} Tagen</div>
               </div>
-              <div className="report-card-label">Ø Tages-Score</div>
-              <div className="report-card-meta">aus {report.daysWithData} von {report.daysInMonth} Tagen</div>
-            </div>
-            {report.energy ? (
-              <>
-                <div className="report-card"
-                  title={`Ø Zufuhr ${fmtInt(report.energy.avgIntake)} kcal − Ø Verbrauch ${fmtInt(report.energy.avgBurn)} kcal (Apple Health, Trainings bzw. Profil – wie die Tagesziele)`}>
-                  <div className="report-card-num" style={{ color: COLOR_HEX[report.energy.color] }}>
-                    {fmtSignedInt(report.energy.balance)}<span className="report-card-sub">kcal/Tag</span>
+              {report.energy ? (
+                <>
+                  <div className="report-card"
+                    title={`Ø Zufuhr ${fmtInt(report.energy.avgIntake)} kcal − Ø Verbrauch ${fmtInt(report.energy.avgBurn)} kcal (Apple Health, Trainings bzw. Profil – wie die Tagesziele)`}>
+                    <div className="report-card-num" style={dot(report.energy.color)}>
+                      {fmtSignedInt(report.energy.balance)}<span className="report-card-sub">kcal/Tag</span>
+                    </div>
+                    <div className="report-card-label">{report.energy.balance <= 0 ? 'Ø Kaloriendefizit' : 'Ø Kalorienüberschuss'}</div>
+                    {report.energy.planned !== 0 && (
+                      <div className="report-card-meta">geplant {fmtSignedInt(report.energy.planned)}</div>
+                    )}
                   </div>
-                  <div className="report-card-label">{report.energy.balance <= 0 ? 'Ø Kaloriendefizit' : 'Ø Kalorienüberschuss'}</div>
-                  {report.energy.planned !== 0 && (
-                    <div className="report-card-meta">geplant {fmtSignedInt(report.energy.planned)}</div>
-                  )}
-                </div>
-                <div className="report-card" title={`Modellrechnung: ${KCAL_PER_KG.toLocaleString('de-DE')} kcal ≈ 1 kg, ${DAYS_PER_MONTH} Tage – hochgerechnet aus den geloggten Tagen`}>
-                  <div className="report-card-num" style={{ color: COLOR_HEX[report.energy.color] }}>
-                    {fmtSignedKg(report.energy.kgPerMonth)}<span className="report-card-sub">kg</span>
+                  <div className="report-card" title={`Modellrechnung: ${KCAL_PER_KG.toLocaleString('de-DE')} kcal ≈ 1 kg, ${DAYS_PER_MONTH} Tage – hochgerechnet aus den geloggten Tagen`}>
+                    <div className="report-card-num" style={dot(report.energy.color)}>
+                      {fmtSignedKg(report.energy.kgPerMonth)}<span className="report-card-sub">kg</span>
+                    </div>
+                    <div className="report-card-label">Prognose pro Monat</div>
+                    <div className="report-card-meta">bei diesem Schnitt</div>
                   </div>
-                  <div className="report-card-label">Prognose pro Monat</div>
-                  <div className="report-card-meta">bei diesem Schnitt</div>
+                </>
+              ) : (
+                <>
+                  <div className="report-card">
+                    <div className="report-card-num">{report.loggedMeals}</div>
+                    <div className="report-card-label">geloggte Mahlzeiten</div>
+                  </div>
+                  <div className="report-card">
+                    <div className="report-card-num">{Math.round(report.microCoverage * 100)} %</div>
+                    <div className="report-card-label">mit Mikro-Daten</div>
+                  </div>
+                </>
+              )}
+              <div className="report-card" title="Durchschnittliches Protein pro 100 kcal an den geloggten Tagen">
+                <div className="report-card-num" style={dot(report.proteinDensity >= report.targetProteinDensity ? 'green' : 'yellow')}>
+                  {formatProteinDensity(report.proteinDensity)}
                 </div>
-              </>
-            ) : (
-              <>
-                <div className="report-card">
-                  <div className="report-card-num">{report.loggedMeals}</div>
-                  <div className="report-card-label">geloggte Mahlzeiten</div>
-                </div>
-                <div className="report-card">
-                  <div className="report-card-num">{Math.round(report.microCoverage * 100)}%</div>
-                  <div className="report-card-label">mit Mikro-Daten</div>
-                </div>
-              </>
-            )}
-            <div className="report-card" title="Durchschnittliches Protein pro 100 kcal an den geloggten Tagen">
-              <div className="report-card-num" style={{ color: report.proteinDensity >= report.targetProteinDensity ? COLOR_HEX.green : COLOR_HEX.yellow }}>
-                {formatProteinDensity(report.proteinDensity)}
+                <div className="report-card-label">g Protein/100 kcal</div>
+                <div className="report-card-meta">nötig ≥ {formatProteinDensity(report.targetProteinDensity)}</div>
               </div>
-              <div className="report-card-label">g Protein/100 kcal</div>
-              <div className="report-card-meta">nötig ≥ {formatProteinDensity(report.targetProteinDensity)}</div>
             </div>
           </div>
           <p className="report-muted report-note">
@@ -302,7 +310,7 @@ export function MonthlyNutritionReport({ month: initialMonth }: { month?: string
                 {report.deficiencies.map(d => (
                   <li key={d.key}>
                     <span className="report-def-name">{d.label}</span>
-                    <span className="report-def-pct" style={{ color: COLOR_HEX.red }}>{d.percent}% des Ziels</span>
+                    <span className="report-def-pct" style={{ color: COLOR_TEXT.red }}>{d.percent} % des Ziels</span>
                     {d.hint && <span className="report-def-hint">{d.hint}</span>}
                     {report.topFoods[d.key]?.length ? (
                       <span className="report-def-top">Top-Quellen: {report.topFoods[d.key].map(f => f.name).join(', ')}</span>
@@ -323,9 +331,7 @@ export function MonthlyNutritionReport({ month: initialMonth }: { month?: string
                 ))}
                 <div className="report-bars-legend">Strich = Ziel (100 %), Balken reichen bis 150 %. Kalorien grün bei 90–110 % – dein Tagesziel enthält das Defizit schon.</div>
               </div>
-              <div className="report-donut-wrap">
-                <MacroRing actual={report.donut} target={report.donutTarget} />
-              </div>
+              <MacroRing actual={report.donut} target={report.donutTarget} />
             </div>
           </section>
 
@@ -334,7 +340,7 @@ export function MonthlyNutritionReport({ month: initialMonth }: { month?: string
             <h3>Mikronährstoffe (Ø/Tag vs. Referenz)</h3>
             {!report.microDataSufficient && (
               <div className="report-banner report-banner-warn">
-                Nur {Math.round(report.microCoverage * 100)}% der Mahlzeiten haben Mikrodaten – die Mikrowerte sind untererfasst und werden nicht als Mängel gewertet. Tipp: Mikro-Backfill ausführen.
+                Nur {Math.round(report.microCoverage * 100)} % der Mahlzeiten haben Mikrodaten – die Mikrowerte sind untererfasst und werden nicht als Mängel gewertet. Tipp: Mikro-Backfill ausführen.
               </div>
             )}
             <div className={`report-bars report-micro-bars${report.microDataSufficient ? '' : ' report-dimmed'}`}>

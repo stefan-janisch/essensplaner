@@ -24,6 +24,7 @@ import './App.css';
 import './styles/controls.css';
 import './styles/plan.css';
 import './styles/recipes.css';
+import './styles/pages.css';
 import { UpdateBanner } from './components/UpdateBanner';
 import { TimerDock } from './components/TimerDock';
 import { ToastHost } from './components/ToastHost';
@@ -316,7 +317,7 @@ function AuthenticatedAppInner() {
       <>
         {nav}
         <div style={{ display: 'flex', justifyContent: 'center', padding: '48px 16px' }}>
-          <div style={{ maxWidth: '440px', width: '100%', background: 'var(--surface, #fff)', border: '1px solid var(--border, #e5e7eb)', borderRadius: '12px', padding: '24px', textAlign: 'center' }}>
+          <div style={{ maxWidth: '440px', width: '100%', background: 'var(--surface-0)', border: '1px solid var(--border)', borderRadius: '12px', padding: '24px', textAlign: 'center' }}>
             <h2 style={{ margin: '0 0 12px', fontSize: '18px' }}>Einladung zu einem geteilten Plan</h2>
             <p style={{ margin: '0 0 8px', lineHeight: 1.5 }}>
               {invite.ownerEmail
@@ -345,7 +346,7 @@ function AuthenticatedAppInner() {
         </div>
       )}
       {importResult === 'confirm' && (
-        <div style={{ padding: '12px 32px', textAlign: 'center', fontSize: '14px', display: 'flex', gap: '12px', justifyContent: 'center', alignItems: 'center', flexWrap: 'wrap', borderBottom: '1px solid var(--border, #e5e7eb)' }}>
+        <div style={{ padding: '12px 32px', textAlign: 'center', fontSize: '14px', display: 'flex', gap: '12px', justifyContent: 'center', alignItems: 'center', flexWrap: 'wrap', borderBottom: '1px solid var(--border)' }}>
           <span>Geteiltes Rezept <strong>„{pendingMealName}“</strong> in deine Rezepte übernehmen?</span>
           <button type="button" className="btn btn-primary" onClick={confirmImport}>Übernehmen</button>
           <button type="button" className="btn btn-muted" onClick={cancelImport}>Verwerfen</button>

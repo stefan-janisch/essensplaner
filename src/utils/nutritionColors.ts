@@ -2,12 +2,22 @@ import type { NutritionInfo, NutritionTargets } from '../types/index.js';
 
 export type NutrientColor = 'green' | 'yellow' | 'red';
 
-export const COLOR_HEX: Record<NutrientColor | 'gray', string> = {
-  green: '#51cf66',
-  yellow: '#ffa94d',
-  red: '#ff6b6b',
-  gray: '#ced4da',
+/** Bars, dots, borders. As text they are too light: COLOR_TEXT. */
+export const COLOR_MARK: Record<NutrientColor | 'gray', string> = {
+  green: 'var(--mark-good)',
+  yellow: 'var(--mark-mid)',
+  red: 'var(--mark-bad)',
+  gray: 'var(--mark-open)',
 };
+
+/** The same scale for numbers and words (≥ 4.5:1 on every surface, light and dark). */
+export const COLOR_TEXT: Record<NutrientColor, string> = {
+  green: 'var(--score-text-green)',
+  yellow: 'var(--score-text-yellow)',
+  red: 'var(--score-text-red)',
+};
+
+export const MACRO_COLORS = { protein: 'var(--macro-protein)', carbs: 'var(--macro-carbs)', fat: 'var(--macro-fat)' } as const;
 
 export const NUTRITION_KEYS: (keyof NutritionInfo)[] = ['kcal', 'protein', 'carbs', 'fat', 'fiber', 'sugar'];
 

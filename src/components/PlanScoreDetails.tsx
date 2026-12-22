@@ -1,6 +1,6 @@
 import { format, parseISO } from 'date-fns';
 import { de } from 'date-fns/locale';
-import { COLOR_HEX } from '../utils/nutritionColors';
+import { COLOR_MARK, COLOR_TEXT } from '../utils/nutritionColors';
 import type { NutrientColor } from '../utils/nutritionColors';
 import { MICRO_REFERENCES, getMicroReference, getSupplementedMicros } from '../utils/microReference';
 import { getDayEnergy } from '../utils/nutritionCalculator';
@@ -76,7 +76,7 @@ function KcalDetail({ score, targetsFor, profile, activity, sport }: {
       <Row
         label="Ø Abweichung vom Ziel"
         value={fmtSigned(vsTarget, 'kcal/Tag')}
-        color={Math.abs(vsTarget) < 100 ? COLOR_HEX.green : vsTarget > 0 ? COLOR_HEX.red : COLOR_HEX.yellow}
+        color={Math.abs(vsTarget) < 100 ? COLOR_TEXT.green : vsTarget > 0 ? COLOR_TEXT.red : COLOR_TEXT.yellow}
       />
 
       {balance !== null && kgMonth !== null ? (
@@ -86,12 +86,12 @@ function KcalDetail({ score, targetsFor, profile, activity, sport }: {
           <Row
             label={balance < 0 ? 'Ø Defizit' : 'Ø Überschuss'}
             value={fmtSigned(balance, 'kcal/Tag')}
-            color={balance < 0 ? COLOR_HEX.green : COLOR_HEX.red}
+            color={balance < 0 ? COLOR_TEXT.green : COLOR_TEXT.red}
           />
           <Row
             label="Rechnerisch pro Monat"
             value={fmtKg(kgMonth)}
-            color={kgMonth < 0 ? COLOR_HEX.green : COLOR_HEX.red}
+            color={kgMonth < 0 ? COLOR_TEXT.green : COLOR_TEXT.red}
           />
           <div className="chip-detail-note plan-score-muted">
             Modellrechnung: {KCAL_PER_KG.toLocaleString('de-DE')} kcal ≈ 1 kg Körpergewicht, {DAYS_PER_MONTH} Tage,
@@ -159,7 +159,7 @@ function MicroDetail({ score, profile }: { score: PlanScore; profile: NutritionP
             <span
               style={{
                 width: `${Math.min(100, r.percent)}%`,
-                background: r.supplemented ? 'var(--border-light)' : COLOR_HEX[r.color],
+                background: r.supplemented ? 'var(--border-light)' : COLOR_MARK[r.color],
               }}
             />
           </span>
@@ -168,7 +168,7 @@ function MicroDetail({ score, profile }: { score: PlanScore; profile: NutritionP
           </span>
           <span
             className="chip-detail-micro-pct"
-            style={{ color: r.supplemented ? undefined : COLOR_HEX[r.color] }}
+            style={{ color: r.supplemented ? undefined : COLOR_TEXT[r.color] }}
           >
             {r.percent} %
           </span>
@@ -211,13 +211,13 @@ function MacroDetail({ macroKey, score, targetsFor }: {
       <Row
         label="Ø Abweichung"
         value={fmtSigned(avg - avgTarget, unit)}
-        color={counts.green >= n / 2 ? COLOR_HEX.green : COLOR_HEX.yellow}
+        color={counts.green >= n / 2 ? COLOR_TEXT.green : COLOR_TEXT.yellow}
       />
       <div className="chip-detail-sep" />
       <div className="chip-detail-days">
         {perDay.map(d => (
           <span key={d.date} className="chip-detail-day" title={`${fmtDay(d.date)}: ${d.percent} %`}>
-            <span className="chip-detail-day-dot" style={{ background: COLOR_HEX[d.color] }} />
+            <span className="chip-detail-day-dot" style={{ background: COLOR_MARK[d.color] }} />
             {format(parseISO(d.date), 'EEEEEE', { locale: de })}
           </span>
         ))}

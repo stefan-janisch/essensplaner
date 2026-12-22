@@ -6,7 +6,7 @@ import { useMealPlan } from '../context/MealPlanContext';
 import { usePlanScore, useScoringInputs } from '../hooks/usePlanScore';
 import { calculatePlanScore, optimizePlan } from '../utils/dayScore';
 import type { PlanDayScore, PlanScore, ServingChange, TargetsForDate } from '../utils/dayScore';
-import { COLOR_HEX } from '../utils/nutritionColors';
+import { COLOR_MARK } from '../utils/nutritionColors';
 import type { MealPlan } from '../types/index.js';
 import { DayScoreBreakdown } from './DayCell';
 import { ModalPortal } from './Modal';
@@ -159,7 +159,7 @@ function PlanScoreDialog({ plan, score, onClose }: { plan: MealPlan; score: Plan
                   key={a.key}
                   type="button"
                   className={`plan-score-chip${clickable ? ' plan-score-chip-clickable' : ''}${isOpen ? ' plan-score-chip-open' : ''}`}
-                  style={{ borderColor: COLOR_HEX[a.color] }}
+                  style={{ borderColor: COLOR_MARK[a.color] }}
                   onClick={clickable ? () => setOpenChip(isOpen ? null : a.key) : undefined}
                   disabled={!clickable}
                   title={clickable ? `${a.label}: Details anzeigen` : undefined}

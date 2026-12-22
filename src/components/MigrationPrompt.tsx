@@ -22,7 +22,7 @@ export const MigrationPrompt: React.FC = () => {
     <div className="auth-container">
       <div className="auth-card">
         <h2>Lokale Daten gefunden</h2>
-        <p style={{ color: 'var(--text-p)', marginBottom: '16px' }}>
+        <p style={{ color: 'var(--text)', marginBottom: '16px' }}>
           Es wurden bestehende Mahlzeiten und Pläne in deinem Browser gefunden.
           Möchtest du diese auf den Server hochladen?
         </p>

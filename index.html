@@ -8,7 +8,9 @@
     <link rel="apple-touch-icon" sizes="152x152" href="/apple-touch-icon-152x152.png?v=3" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <meta name="theme-color" content="#ffffff" />
+    <!-- = --surface-1: on the phone the page starts right below the status bar -->
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f5f6f1" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#12150f" />
     <!-- Home-Screen-Start ohne Safari-Leiste. Das Manifest reicht ab iOS 16.4, die
          apple-Metatags decken ältere Versionen ab. -->
     <meta name="mobile-web-app-capable" content="yes" />

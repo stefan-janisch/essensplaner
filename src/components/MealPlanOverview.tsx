@@ -1,396 +1,299 @@
-import React, { useState, useMemo, useEffect } from 'react';
-import { DateRange, type RangeKeyDict } from 'react-date-range';
-import 'react-date-range/dist/styles.css';
-import 'react-date-range/dist/theme/default.css';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
+import { format, parseISO } from 'date-fns';
 import { de } from 'date-fns/locale';
-import { format } from 'date-fns';
+import { Archive, ArchiveRestore, LogOut, Pencil, Plus, Search, Share2, Trash2, X } from 'lucide-react';
 import { useMealPlan } from '../context/MealPlanContext';
-import { useIsMobile } from '../hooks/useIsMobile';
-import { ShareDialog } from './ShareDialog';
+import { useScoringInputs } from '../hooks/usePlanScore';
+import { currentPlan, formatDateRange, planDates } from '../utils/planDates';
+import { showToast } from '../utils/toasts';
+import { ActionMenu } from './ActionMenu';
+import { CreatePlanForm } from './CreatePlanForm';
+import { ModalPortal } from './Modal';
 import { PlanScoreBadge } from './PlanScoreBadge';
-import type { MealPlan, PlanType } from '../types/index.js';
+import { ShareDialog } from './ShareDialog';
+import type { Meal, MealPlan, MealType, PlanType } from '../types/index.js';
 
-interface MealPlanOverviewProps {
-  onOpenPlan: (planId: number, planType?: PlanType) => void;
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
+/** The archive starts with the latest ones: every row loads its plan for photos and score. */
+const ARCHIVE_ROWS = 6;
+/** Whose photo stands for a day: the main meals first. */
+const PHOTO_ORDER: MealType[] = ['dinner', 'lunch', 'food', 'breakfast', 'snacks', 'misc'];
+
+/** The planned meals of a plan (or of one of its days), main meals first, each recipe once. */
+function plannedMeals(plan: MealPlan, mealsById: Map<string, Meal>, date?: string): Meal[] {
+  const entries = (plan.entries ?? [])
+    .filter(e => !e.personal && e.mealType !== 'drinks' && (!date || e.date === date))
+    .sort((a, b) => PHOTO_ORDER.indexOf(a.mealType) - PHOTO_ORDER.indexOf(b.mealType));
+  return [...new Set(entries.map(e => e.mealId))].map(id => mealsById.get(id)).filter((m): m is Meal => !!m);
 }
 
-export const MealPlanOverview: React.FC<MealPlanOverviewProps> = ({ onOpenPlan }) => {
-  const { state, createPlan, deletePlan, leavePlan, selectPlan, renamePlan, archivePlan, refreshPlans, loadPlanDetails } = useMealPlan();
-  const isMobile = useIsMobile();
-  const [showCreate, setShowCreate] = useState(false);
-  const [createType, setCreateType] = useState<'weekly' | 'menu'>('weekly');
-  const [planName, setPlanName] = useState('');
-  const [selectionRange, setSelectionRange] = useState({
-    startDate: new Date(),
-    endDate: new Date(),
-    key: 'selection',
-  });
-  const [hasSelected, setHasSelected] = useState(false);
-  const [creating, setCreating] = useState(false);
-  const [deleteConfirmId, setDeleteConfirmId] = useState<number | null>(null);
-  const [shareDialogPlan, setShareDialogPlan] = useState<MealPlan | null>(null);
-  const [renamingId, setRenamingId] = useState<number | null>(null);
-  const [renameValue, setRenameValue] = useState('');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [showArchived, setShowArchived] = useState(false);
+/** „22. bis 28. Dezember, 14 Mahlzeiten, geteilt mit 1 Person“ */
+function planMeta(plan: MealPlan, today: string): string {
+  const count = plan.entries ? plan.entries.filter(e => !e.personal).length : plan.entryCount ?? 0;
+  const people = plan.collaborators?.length ?? 0;
+  return [
+    plan.startDate && plan.endDate && formatDateRange(plan.startDate, plan.endDate, today),
+    plan.planType === 'menu'
+      ? (plan.courses ? `Menü mit ${plan.courses.length} ${plan.courses.length === 1 ? 'Gang' : 'Gängen'}` : 'Menüplan')
+      : count === 0 ? 'noch leer' : `${count} ${count === 1 ? 'Mahlzeit' : 'Mahlzeiten'}`,
+    plan.isOwner === false
+      ? `geteilt von ${plan.ownerEmail ?? 'jemand anderem'}`
+      : people > 0 && `geteilt mit ${people} ${people === 1 ? 'Person' : 'Personen'}`,
+  ].filter(Boolean).join(', ');
+}
 
-  const activePlans = useMemo(() =>
-    state.plans.filter(p => !p.archived),
-    [state.plans]
-  );
+interface PlanItemProps {
+  plan: MealPlan;
+  today: string;
+  /** The plan's name, or the field to rename it. */
+  name: ReactNode;
+  menu: ReactNode;
+  onOpen: () => void;
+}
 
-  const archivedPlans = useMemo(() =>
-    state.plans.filter(p => p.archived),
-    [state.plans]
-  );
+/** The running (or next) plan: one picture per day. */
+function CurrentPlanCard({ plan, today, name, menu, onOpen }: PlanItemProps) {
+  const { mealsById } = useScoringInputs(plan);
+  const daysRef = useRef<HTMLOListElement>(null);
+  const loaded = !!plan.entries;
 
-  const filterPlans = (plans: MealPlan[]) => {
-    if (!searchQuery.trim()) return plans;
-    const q = searchQuery.toLowerCase();
-    return plans.filter(p =>
-      p.name.toLowerCase().includes(q) ||
-      p.startDate?.includes(q) ||
-      p.endDate?.includes(q) ||
-      p.ownerEmail?.toLowerCase().includes(q)
-    );
-  };
-
-  // Plan scores need entries — load them for visible weekly plans that have any.
-  const scoreablePlanIds = useMemo(() =>
-    [...activePlans, ...(showArchived ? archivedPlans : [])]
-      .filter(p => p.planType !== 'menu' && !p.entries && (p.entryCount ?? 0) > 0)
-      .map(p => p.id)
-      .join(','),
-    [activePlans, archivedPlans, showArchived]
-  );
+  // Phone: the days scroll sideways, today comes into view.
   useEffect(() => {
-    if (scoreablePlanIds) loadPlanDetails(scoreablePlanIds.split(',').map(Number));
-  }, [scoreablePlanIds, loadPlanDetails]);
-
-  const filteredActive = filterPlans(activePlans);
-  const filteredArchived = filterPlans(archivedPlans);
-
-  const handleSelect = (ranges: RangeKeyDict) => {
-    const sel = ranges.selection;
-    if (sel.startDate && sel.endDate) {
-      setSelectionRange({ startDate: sel.startDate, endDate: sel.endDate, key: 'selection' });
-      setHasSelected(true);
-    }
-  };
-
-  const handleCreate = async () => {
-    if (createType === 'weekly' && !hasSelected) return;
-    setCreating(true);
-    try {
-      if (createType === 'menu') {
-        const defaultName = planName || `Menü ${format(new Date(), 'dd.MM.yy')}`;
-        const newPlanId = await createPlan(defaultName, null, null, 'menu');
-        setPlanName('');
-        setShowCreate(false);
-        onOpenPlan(newPlanId, 'menu');
-      } else {
-        const defaultName = planName || `Plan ${format(selectionRange.startDate, 'dd.MM.yy')}`;
-        const newPlanId = await createPlan(defaultName, selectionRange.startDate, selectionRange.endDate);
-        setPlanName('');
-        setHasSelected(false);
-        setSelectionRange({ startDate: new Date(), endDate: new Date(), key: 'selection' });
-        setShowCreate(false);
-        onOpenPlan(newPlanId);
-      }
-    } catch (err) {
-      alert(err instanceof Error ? err.message : 'Fehler beim Erstellen');
-    } finally {
-      setCreating(false);
-    }
-  };
-
-  const handleDelete = async (plan: MealPlan) => {
-    try {
-      if (plan.isOwner === false) {
-        await leavePlan(plan.id);
-      } else {
-        await deletePlan(plan.id);
-      }
-      setDeleteConfirmId(null);
-    } catch (err) {
-      alert(err instanceof Error ? err.message : 'Fehler');
-    }
-  };
-
-  const handleRename = async (planId: number) => {
-    const trimmed = renameValue.trim();
-    if (trimmed && trimmed !== state.plans.find(p => p.id === planId)?.name) {
-      await renamePlan(planId, trimmed);
-    }
-    setRenamingId(null);
-  };
-
-  const handleOpenPlan = (plan: MealPlan) => {
-    selectPlan(plan.id);
-    onOpenPlan(plan.id, plan.planType);
-  };
-
-  const planInfo = (plan: MealPlan) => {
-    if (plan.planType === 'menu') {
-      const courseCount = plan.courses?.length;
-      if (courseCount != null) return `${courseCount} Gänge`;
-      return 'Menüplan';
-    }
-    // ☕ Personal coffee entries are no meals (the server's entryCount leaves them out too).
-    const count = plan.entries ? plan.entries.filter(e => !e.personal).length : plan.entryCount ?? '?';
-    return `${count} ${count === 1 ? 'Mahlzeit' : 'Mahlzeiten'} geplant`;
-  };
-
-  const renderPlanCard = (plan: MealPlan) => (
-    <div key={plan.id} className="card" style={{ padding: '20px', textAlign: 'center', cursor: 'pointer', ...(plan.planType === 'menu' ? { borderColor: 'var(--color-success, #4caf50)' } : {}) }} onClick={() => handleOpenPlan(plan)}>
-      <div style={{ marginBottom: '12px' }}>
-        {renamingId === plan.id ? (
-          <input
-            className="input"
-            value={renameValue}
-            onChange={e => setRenameValue(e.target.value)}
-            onBlur={() => handleRename(plan.id)}
-            onKeyDown={e => { if (e.key === 'Enter') handleRename(plan.id); if (e.key === 'Escape') setRenamingId(null); }}
-            onClick={e => e.stopPropagation()}
-            autoFocus
-            style={{ fontSize: '18px', fontWeight: 700, padding: '2px 6px', width: '100%', textAlign: 'center' }}
-          />
-        ) : (
-          <h3
-            style={{ margin: 0, color: 'var(--text-h)', fontSize: '18px', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
-          >
-            {plan.name}
-            {plan.isOwner !== false && (
-              <span
-                style={{ fontSize: '14px', opacity: 0.5, cursor: 'pointer' }}
-                onClick={(e) => { e.stopPropagation(); setRenamingId(plan.id); setRenameValue(plan.name); }}
-                title="Klicken zum Umbenennen"
-              >&#9998;</span>
-            )}
-          </h3>
-        )}
-        {(plan.isOwner === false || (plan.collaborators && plan.collaborators.length > 0)) && (
-          <div style={{ marginTop: '4px' }}>
-            <span style={{
-              fontSize: '11px',
-              padding: '2px 8px',
-              borderRadius: '10px',
-              background: 'var(--accent-bg)',
-              color: 'var(--accent)',
-              fontWeight: 500,
-            }}>
-              {plan.isOwner === false ? 'Geteilt mit dir' : `Geteilt (${plan.collaborators!.length})`}
-            </span>
-          </div>
-        )}
-      </div>
-
-      {plan.startDate && plan.endDate && (
-        <div style={{ fontSize: '14px', color: 'var(--text)', marginBottom: '8px' }}>
-          {plan.startDate.slice(8)}.{plan.startDate.slice(5,7)}.{plan.startDate.slice(2,4)} bis {plan.endDate.slice(8)}.{plan.endDate.slice(5,7)}.{plan.endDate.slice(2,4)}
-        </div>
-      )}
-
-      {plan.isOwner === false && plan.ownerEmail && (
-        <div style={{ fontSize: '13px', color: 'var(--text)', marginBottom: '8px' }}>
-          Von: {plan.ownerEmail}
-        </div>
-      )}
-
-      {plan.collaborators && plan.collaborators.length > 0 && (
-        <div style={{ fontSize: '13px', color: 'var(--text)', marginBottom: '8px' }}>
-          {plan.collaborators.length} Mitglied{plan.collaborators.length !== 1 ? 'er' : ''}
-        </div>
-      )}
-
-      <div style={{ fontSize: '13px', color: 'var(--text)', marginBottom: '16px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}>
-        {planInfo(plan)}
-        <PlanScoreBadge plan={plan} />
-      </div>
-
-      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', justifyContent: 'center' }} onClick={e => e.stopPropagation()}>
-        {plan.isOwner !== false && (
-          <button className="btn btn-accent btn-sm" onClick={() => setShareDialogPlan(plan)}>
-            Teilen
-          </button>
-        )}
-        <button
-          className="btn btn-muted btn-sm"
-          onClick={() => archivePlan(plan.id, !plan.archived)}
-        >
-          {plan.archived ? 'Wiederherstellen' : 'Archivieren'}
-        </button>
-        {deleteConfirmId === plan.id ? (
-          <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
-            <span style={{ color: 'var(--color-danger)', fontSize: '13px', fontWeight: 500 }}>Sicher?</span>
-            <button className="btn btn-danger btn-sm" onClick={() => handleDelete(plan)}>
-              Ja
-            </button>
-            <button className="btn btn-muted btn-sm" onClick={() => setDeleteConfirmId(null)}>
-              Nein
-            </button>
-          </div>
-        ) : (
-          <button
-            className="btn btn-danger btn-sm"
-            onClick={() => setDeleteConfirmId(plan.id)}
-          >
-            {plan.isOwner === false ? 'Verlassen' : 'Löschen'}
-          </button>
-        )}
-      </div>
-    </div>
-  );
+    const strip = daysRef.current;
+    const day = strip?.querySelector<HTMLElement>('.is-today');
+    if (strip && day) strip.scrollLeft = day.offsetLeft - (strip.clientWidth - day.offsetWidth) / 2;
+  }, [loaded]);
 
   return (
-    <div className="plan-overview-container" style={{ padding: '24px 32px', width: '85%', margin: '0 auto' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px', gap: '12px', flexWrap: 'wrap' }}>
-        <h2 className="page-title">Essenspläne</h2>
-        <div style={{ display: 'flex', gap: '12px', alignItems: 'center', flex: isMobile ? '1 1 100%' : undefined }}>
-          <input
-            className="input"
-            type="text"
-            placeholder="Pläne suchen..."
-            value={searchQuery}
-            onChange={e => setSearchQuery(e.target.value)}
-            style={{ width: isMobile ? undefined : '200px', flex: isMobile ? 1 : undefined }}
-          />
-          <button className="btn btn-primary" onClick={() => setShowCreate(true)} style={{ whiteSpace: 'nowrap' }}>
-            + Neuer Plan
-          </button>
+    <section className="po-now">
+      <div className="po-now-head">
+        <div className="po-now-title">
+          <h3>{name}</h3>
+          <p>{planMeta(plan, today)} <PlanScoreBadge plan={plan} /></p>
         </div>
+        <button type="button" className="btn btn-primary" onClick={onOpen}>Plan öffnen</button>
+        {menu}
+      </div>
+      <ol className="po-days" ref={daysRef} onClick={onOpen}>
+        {planDates(plan).map(date => {
+          const meals = plannedMeals(plan, mealsById, date);
+          const photos = meals.filter(m => m.photoUrl).slice(0, 2);
+          return (
+            <li key={date} className={date === today ? 'is-today' : undefined} title={meals.map(m => m.name).join(', ') || undefined}>
+              <span>{date === today ? 'Heute' : format(parseISO(date), 'EEEEEE d.', { locale: de })}</span>
+              <div className={`po-day-photo${meals.length === 0 ? ' is-empty' : ''}`}>
+                {photos.map(m => <img key={m.id} src={`${API_URL}${m.photoUrl}`} alt={m.name} loading="lazy" />)}
+                {meals.length > 0 && photos.length === 0 && <div className="recipe-card-photo-placeholder" aria-hidden />}
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+}
+
+function PlanRow({ plan, today, name, menu, onOpen }: PlanItemProps) {
+  const { mealsById } = useScoringInputs(plan);
+  const photos = plannedMeals(plan, mealsById).filter(m => m.photoUrl).slice(0, 5);
+  return (
+    <li className="po-row" onClick={onOpen}>
+      <div className="po-row-text">
+        {name}
+        <p>{planMeta(plan, today)}</p>
+      </div>
+      {photos.length > 0 && (
+        <div className="po-row-photos" aria-hidden>
+          {photos.map(m => <img key={m.id} src={`${API_URL}${m.photoUrl}`} alt="" loading="lazy" />)}
+        </div>
+      )}
+      <PlanScoreBadge plan={plan} />
+      {menu}
+    </li>
+  );
+}
+
+function RenameField({ plan, onDone }: { plan: MealPlan; onDone: (name: string | null) => void }) {
+  const [value, setValue] = useState(plan.name);
+  // Enter and Escape close the field, which blurs it: only the first of the two counts.
+  const done = useRef(false);
+  const finish = (name: string | null) => {
+    if (done.current) return;
+    done.current = true;
+    onDone(name);
+  };
+  return (
+    <input className="input po-rename" aria-label="Name des Plans" autoFocus value={value}
+      onClick={e => e.stopPropagation()}
+      onChange={e => setValue(e.target.value)}
+      onBlur={() => finish(value)}
+      onKeyDown={e => { if (e.key === 'Enter') finish(value); if (e.key === 'Escape') finish(null); }} />
+  );
+}
+
+function DeletePlanDialog({ plan, onConfirm, onClose }: { plan: MealPlan; onConfirm: () => void; onClose: () => void }) {
+  const leaving = plan.isOwner === false;
+  const title = leaving ? 'Plan verlassen?' : 'Plan löschen?';
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  return (
+    <ModalPortal>
+      <div className="modal-backdrop is-centered" onClick={onClose}>
+        <div className="modal-content small-dialog" role="alertdialog" aria-modal="true" aria-label={title} onClick={e => e.stopPropagation()}>
+          <h2>{title}</h2>
+          <p>
+            {leaving
+              ? <>Du siehst „{plan.name}“ dann nicht mehr. Für die anderen bleibt der Plan bestehen.</>
+              : <>„{plan.name}“ wird endgültig gelöscht{plan.collaborators?.length ? ', auch für alle, mit denen du ihn teilst' : ''}. Deine Rezepte bleiben.</>}
+          </p>
+          <div className="small-dialog-actions">
+            <button type="button" className="btn btn-outline" autoFocus onClick={onClose}>Abbrechen</button>
+            <button type="button" className="btn btn-danger" onClick={onConfirm}>{leaving ? 'Verlassen' : 'Löschen'}</button>
+          </div>
+        </div>
+      </div>
+    </ModalPortal>
+  );
+}
+
+/** Plans page: the current plan with its days, the others and the archive as rows. */
+export function MealPlanOverview({ onOpenPlan }: { onOpenPlan: (planId: number, planType?: PlanType) => void }) {
+  const { state, today, deletePlan, leavePlan, selectPlan, renamePlan, archivePlan, refreshPlans, loadPlanDetails } = useMealPlan();
+  const [showCreate, setShowCreate] = useState(false);
+  const [search, setSearch] = useState('');
+  const [showAllArchived, setShowAllArchived] = useState(false);
+  const [renamingId, setRenamingId] = useState<number | null>(null);
+  const [sharing, setSharing] = useState<MealPlan | null>(null);
+  const [deleting, setDeleting] = useState<MealPlan | null>(null);
+
+  const query = search.trim().toLowerCase();
+  const { now, others, archived, archivedCount } = useMemo(() => {
+    const matches = (p: MealPlan) => !query || [p.name, p.startDate, p.endDate, p.ownerEmail].some(v => v?.toLowerCase().includes(query));
+    const active = state.plans.filter(p => !p.archived);
+    const current = currentPlan(active, today);
+    const old = state.plans.filter(p => p.archived);
+    return {
+      now: current && matches(current) ? current : null,
+      others: active.filter(p => p !== current && matches(p)),
+      archived: old.filter(matches),
+      archivedCount: old.length,
+    };
+  }, [state.plans, today, query]);
+  const shownArchived = showAllArchived || query ? archived : archived.slice(0, ARCHIVE_ROWS);
+
+  // Photos and scores need the entries of a plan: load them for what is on screen.
+  const missingIds = [now, ...others, ...shownArchived]
+    .filter((p): p is MealPlan => !!p && !p.entries && (p.entryCount ?? 0) > 0)
+    .map(p => p.id).join(',');
+  useEffect(() => {
+    if (missingIds) loadPlanDetails(missingIds.split(',').map(Number));
+  }, [missingIds, loadPlanDetails]);
+
+  const attempt = async (action: () => Promise<void>, failed: string) => {
+    try { await action(); }
+    catch (err) { showToast({ text: failed, detail: err instanceof Error ? err.message : undefined }); }
+  };
+
+  const setArchived = (plan: MealPlan, value: boolean) => attempt(async () => {
+    await archivePlan(plan.id, value);
+    showToast({
+      text: value ? `„${plan.name}“ archiviert` : `„${plan.name}“ wiederhergestellt`,
+      action: { label: 'Rückgängig', onClick: () => { attempt(() => archivePlan(plan.id, !value), 'Das hat nicht geklappt.'); } },
+    }, 8000);
+  }, value ? 'Der Plan konnte nicht archiviert werden.' : 'Der Plan konnte nicht wiederhergestellt werden.');
+
+  const rename = (plan: MealPlan, name: string | null) => {
+    setRenamingId(null);
+    const trimmed = name?.trim();
+    if (trimmed && trimmed !== plan.name) attempt(() => renamePlan(plan.id, trimmed), 'Der Plan konnte nicht umbenannt werden.');
+  };
+
+  const confirmDelete = (plan: MealPlan) => {
+    setDeleting(null);
+    attempt(() => (plan.isOwner === false ? leavePlan(plan.id) : deletePlan(plan.id)),
+      plan.isOwner === false ? 'Du konntest den Plan nicht verlassen.' : 'Der Plan konnte nicht gelöscht werden.');
+  };
+
+  const itemProps = (plan: MealPlan): PlanItemProps => {
+    const own = plan.isOwner !== false;
+    const open = () => { selectPlan(plan.id); onOpenPlan(plan.id, plan.planType); };
+    return {
+      plan,
+      today,
+      onOpen: open,
+      name: renamingId === plan.id
+        ? <RenameField plan={plan} onDone={name => rename(plan, name)} />
+        : <button type="button" className="po-name" onClick={e => { e.stopPropagation(); open(); }}>{plan.name}</button>,
+      // The menu hangs in a portal, but React still bubbles its clicks to the row.
+      menu: (
+        <div className="po-menu" onClick={e => e.stopPropagation()}>
+          <ActionMenu label={`Aktionen für „${plan.name}“`} items={[
+            own && { label: 'Teilen', icon: Share2, onSelect: () => setSharing(plan) },
+            own && { label: 'Umbenennen', icon: Pencil, onSelect: () => setRenamingId(plan.id) },
+            { label: plan.archived ? 'Wiederherstellen' : 'Archivieren', icon: plan.archived ? ArchiveRestore : Archive, onSelect: () => { setArchived(plan, !plan.archived); } },
+            { label: own ? 'Löschen' : 'Verlassen', icon: own ? Trash2 : LogOut, danger: true, separator: true, onSelect: () => setDeleting(plan) },
+          ]} />
+        </div>
+      ),
+    };
+  };
+  const rows = (plans: MealPlan[]) => <ul className="po-list">{plans.map(p => <PlanRow key={p.id} {...itemProps(p)} />)}</ul>;
+
+  return (
+    <div className="po">
+      <div className="po-head">
+        <h2 className="page-title">Essenspläne</h2>
+        <div className="search-field">
+          <Search size={18} aria-hidden />
+          <input type="search" value={search} onChange={e => setSearch(e.target.value)} placeholder="Pläne suchen" aria-label="Pläne suchen" enterKeyHint="search" />
+          {search && <button type="button" onClick={() => setSearch('')} aria-label="Suche löschen"><X size={16} aria-hidden /></button>}
+        </div>
+        <button type="button" className="btn btn-primary" onClick={() => setShowCreate(true)}><Plus size={18} aria-hidden /> Neuer Plan</button>
       </div>
 
       {showCreate && (
-        <div className="panel" style={{ marginBottom: '24px' }}>
-          <h3 style={{ margin: '0 0 16px 0', textAlign: 'center' }}>Neuen Plan erstellen</h3>
-
-          <div style={{ display: 'flex', justifyContent: 'center', gap: '8px', marginBottom: '16px' }}>
-            <button
-              className={`btn btn-sm ${createType === 'weekly' ? 'btn-primary' : 'btn-muted'}`}
-              onClick={() => setCreateType('weekly')}
-            >
-              Essensplan
-            </button>
-            <button
-              className={`btn btn-sm ${createType === 'menu' ? 'btn-primary' : 'btn-muted'}`}
-              onClick={() => setCreateType('menu')}
-            >
-              Menüplan
-            </button>
-          </div>
-
-          <div style={{ display: 'flex', gap: '24px', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center' }}>
-            {createType === 'weekly' && (
-              <div className="date-range-picker-wrapper">
-                <DateRange
-                  ranges={[selectionRange]}
-                  onChange={handleSelect}
-                  locale={de}
-                  months={isMobile ? 1 : 2}
-                  direction="horizontal"
-                  showDateDisplay={false}
-                  rangeColors={['var(--accent)']}
-                  color="var(--accent)"
-                />
-              </div>
-            )}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', minWidth: '200px', justifyContent: 'center', alignItems: 'center' }}>
-              <div className="form-group" style={{ marginBottom: 0 }}>
-                <label>Name</label>
-                <input
-                  className="input"
-                  type="text"
-                  placeholder={createType === 'menu' ? 'Menüname (optional)' : 'Planname (optional)'}
-                  value={planName}
-                  onChange={e => setPlanName(e.target.value)}
-                  style={{ width: '100%' }}
-                />
-              </div>
-              {createType === 'weekly' && hasSelected && (
-                <div style={{ fontSize: '14px', color: 'var(--text)' }}>
-                  {format(selectionRange.startDate, 'dd.MM.yyyy')} — {format(selectionRange.endDate, 'dd.MM.yyyy')}
-                </div>
-              )}
-              {createType === 'menu' && (
-                <div style={{ fontSize: '13px', color: 'var(--text)', textAlign: 'center' }}>
-                  Startet mit 3 Gängen (weitere können hinzugefügt werden)
-                </div>
-              )}
-              <div style={{ display: 'flex', gap: '8px', marginTop: '8px' }}>
-                <button
-                  className="btn btn-primary"
-                  onClick={handleCreate}
-                  disabled={(createType === 'weekly' && !hasSelected) || creating}
-                >
-                  {creating ? '...' : 'Erstellen'}
-                </button>
-                <button className="btn btn-muted" onClick={() => { setShowCreate(false); setHasSelected(false); setPlanName(''); setCreateType('weekly'); }}>
-                  Abbrechen
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
+        <CreatePlanForm onCancel={() => setShowCreate(false)}
+          onCreated={(id, type) => { setShowCreate(false); onOpenPlan(id, type); }} />
       )}
 
-      {state.plans.length === 0 && !showCreate ? (
-        <div className="panel" style={{ textAlign: 'center', padding: '40px' }}>
-          <p style={{ color: 'var(--text)', marginBottom: '16px' }}>
-            Du hast noch keine Essenspläne. Erstelle deinen ersten Plan!
-          </p>
-          <button className="btn btn-primary btn-lg" onClick={() => setShowCreate(true)}>
-            + Neuer Plan
-          </button>
+      {state.plans.length === 0 ? !showCreate && (
+        <div className="empty-hint">
+          <p>Du hast noch keine Essenspläne. Erstelle deinen ersten Plan!</p>
+          <button type="button" className="btn btn-primary btn-lg" onClick={() => setShowCreate(true)}><Plus size={18} aria-hidden /> Neuer Plan</button>
         </div>
       ) : (
         <>
-          {filteredActive.length > 0 ? (
-            <div className="plan-cards-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: '16px' }}>
-              {filteredActive.map(renderPlanCard)}
-            </div>
-          ) : activePlans.length > 0 && searchQuery.trim() ? (
-            <div style={{ textAlign: 'center', padding: '24px', color: 'var(--text)' }}>
-              Keine aktiven Pläne gefunden für "{searchQuery}"
-            </div>
-          ) : null}
-
-          {archivedPlans.length > 0 && (
-            <div style={{ marginTop: '32px' }}>
-              <button
-                className="btn btn-ghost"
-                onClick={() => setShowArchived(!showArchived)}
-                style={{ marginBottom: '12px', fontSize: '16px', fontWeight: 600, color: 'var(--text)' }}
-              >
-                {showArchived ? '\u25BC' : '\u25B6'} Archiv ({archivedPlans.length})
-              </button>
-              {showArchived && (
-                filteredArchived.length > 0 ? (
-                  <div className="plan-cards-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: '16px', opacity: 0.75 }}>
-                    {filteredArchived.map(renderPlanCard)}
-                  </div>
-                ) : searchQuery.trim() ? (
-                  <div style={{ textAlign: 'center', padding: '24px', color: 'var(--text)' }}>
-                    Keine archivierten Pläne gefunden für "{searchQuery}"
-                  </div>
-                ) : null
+          {now && <CurrentPlanCard {...itemProps(now)} />}
+          {others.length > 0 && (
+            <>
+              {now && <h3 className="po-sub">Weitere Pläne</h3>}
+              {rows(others)}
+            </>
+          )}
+          {archived.length > 0 && (
+            <>
+              <h3 className="po-sub">Archiv <small>{archivedCount} {archivedCount === 1 ? 'Plan' : 'Pläne'}</small></h3>
+              {rows(shownArchived)}
+              {shownArchived.length < archived.length && (
+                <button type="button" className="link-btn po-more" onClick={() => setShowAllArchived(true)}>Alle {archived.length} anzeigen</button>
               )}
-            </div>
+            </>
+          )}
+          {query && !now && others.length === 0 && archived.length === 0 && (
+            <p className="empty-hint">Kein Plan passt zu „{search.trim()}“.</p>
           )}
         </>
       )}
 
-      {shareDialogPlan && (
-        <ShareDialog
-          planId={shareDialogPlan.id}
-          collaborators={shareDialogPlan.collaborators || []}
-          onClose={() => setShareDialogPlan(null)}
-          onCollaboratorRemoved={() => {
-            refreshPlans();
-            setShareDialogPlan(null);
-          }}
-        />
+      {sharing && (
+        <ShareDialog planId={sharing.id} collaborators={sharing.collaborators || []} onClose={() => setSharing(null)}
+          onCollaboratorRemoved={() => { refreshPlans(); setSharing(null); }} />
       )}
+      {deleting && <DeletePlanDialog plan={deleting} onConfirm={() => confirmDelete(deleting)} onClose={() => setDeleting(null)} />}
     </div>
   );
-};
+}

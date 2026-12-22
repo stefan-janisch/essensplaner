@@ -50,10 +50,10 @@ export function SharedMealView({
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh', background: 'var(--bg)' }}>
-      <div style={{ background: 'var(--fill-accent)', padding: '10px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <span style={{ color: 'white', fontWeight: 700, fontSize: '16px' }}>Essensplaner</span>
-        <a href="/" style={{ color: 'rgba(255,255,255,.85)', fontSize: '13px', textDecoration: 'none' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh', background: 'var(--surface-1)' }}>
+      <div style={{ background: 'var(--head)', padding: '10px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <span style={{ color: 'var(--head-ink)', fontFamily: 'var(--heading)', fontWeight: 650, fontSize: '20px' }}>Essensplaner</span>
+        <a href="/" style={{ color: 'var(--head-dim)', fontSize: '13px', textDecoration: 'none' }}>
           {isAuthenticated ? 'Zur App →' : 'Anmelden →'}
         </a>
       </div>

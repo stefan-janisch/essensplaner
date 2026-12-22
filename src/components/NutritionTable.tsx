@@ -2,7 +2,7 @@ import { useState, useMemo } from 'react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { useMealPlan } from '../context/MealPlanContext';
 import type { Meal, NutritionInfo, MicroNutrients } from '../types/index.js';
-import { getNutrientColor, COLOR_HEX, calculateOptimalMultiplier, getPerMealTargets } from '../utils/nutritionColors';
+import { getNutrientColor, COLOR_MARK, calculateOptimalMultiplier, getPerMealTargets } from '../utils/nutritionColors';
 import { MICRO_REFERENCES, getMicroReference } from '../utils/microReference';
 import { formatValue } from '../utils/displayFormat';
 import { formatPortionWeight, PORTION_WEIGHT_TITLE } from '../utils/portionWeight';
@@ -122,7 +122,7 @@ export function NutritionTable({ meal, date, onApplyRecommendation }: NutritionT
                 <td>{formatValue(scaled[key])} {unit}</td>
                 <td className="nutrition-bar">
                   <span className="nutrition-bar-track" aria-hidden>
-                    <span className="nutrition-bar-fill" style={{ width: `${Math.min(percent, 200) / 2}%`, backgroundColor: COLOR_HEX[getNutrientColor(percent, key)] }} />
+                    <span className="nutrition-bar-fill" style={{ width: `${Math.min(percent, 200) / 2}%`, backgroundColor: COLOR_MARK[getNutrientColor(percent, key)] }} />
                   </span>
                 </td>
                 <td>{percent} %</td>

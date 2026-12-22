@@ -3,7 +3,7 @@
 /* Head (PlanHeader.tsx) */
 .plan-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 18px; line-height: 1.35; text-align: left; }
 .plan-head-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 14px; min-width: 0; }
-.plan-head-title h2 { margin: 0; font-size: 26px; font-weight: 700; line-height: 1.2; letter-spacing: -0.01em; color: var(--text-h); }
+.plan-head-title h2 { margin: 0; font-size: 28px; line-height: 1.2; }
 .plan-head-title p { margin: 0; font-size: 15px; }
 .plan-head-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-left: auto; }
 .persons-form-hint { margin: 0 0 12px; font-size: 14px; line-height: 1.45; }
@@ -13,15 +13,15 @@
 button.plan-score-badge { cursor: pointer; }
 button.plan-score-badge:hover { text-decoration: underline; text-underline-offset: 3px; }
 .plan-score-popup { padding: 20px 24px 24px; line-height: 1.45; text-align: left; }
-.plan-score-popup-title { font-size: 21px; font-weight: 700; line-height: 1.3; color: var(--text-h); }
-.plan-score-popup-title .plan-score-muted { font-weight: 400; }
+.plan-score-popup-title { font: 650 23px/1.25 var(--heading); font-variant-numeric: lining-nums; color: var(--text-h); }
+.plan-score-popup-title .plan-score-muted { font: 400 14px/1.25 var(--sans); }
 .plan-score-muted { font-size: 13.5px; }
 .plan-score-section-title { font-size: 16px; font-weight: 700; letter-spacing: 0; text-transform: none; color: var(--text-h); }
 .plan-score-chip { min-height: 32px; border: 1px solid var(--border-light); border-radius: 999px; padding: 4px 11px; font-size: 13.5px; }
 .plan-score-protein { font-size: 14px; line-height: 1.5; }
 
 .plan-head.is-mobile { flex-wrap: nowrap; gap: 4px; margin-bottom: 8px; }
-.plan-switch { display: inline-flex; align-items: center; gap: 6px; min-width: 0; min-height: 44px; margin-right: auto; padding: 0 6px 0 4px; border: 0; border-radius: 8px; background: none; color: var(--text-h); font: inherit; font-size: 18px; font-weight: 700; line-height: 1.3; cursor: pointer; }
+.plan-switch { display: inline-flex; align-items: center; gap: 6px; min-width: 0; min-height: 44px; margin-right: auto; padding: 0 6px 0 4px; border: 0; border-radius: 8px; background: none; color: var(--text-h); font: 650 20px/1.25 var(--heading); font-variant-numeric: lining-nums; cursor: pointer; }
 .plan-switch-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .plan-switch > svg { flex: none; color: var(--text); }
 
@@ -38,7 +38,7 @@ button.plan-score-badge:hover { text-decoration: underline; text-underline-offse
 .plan-meal { position: relative; border-radius: 10px; background: var(--color-primary-light); line-height: 1.35; }
 .plan-meal + .plan-meal { margin-top: 6px; }
 .plan-meal-main { padding: 10px 12px; border-radius: 10px; cursor: grab; touch-action: manipulation; }
-.plan-meal-name { padding: 0; border: 0; background: none; color: var(--text-h); font: inherit; font-size: 15px; font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; hyphens: auto; cursor: pointer; }
+.plan-meal-name { padding: 0; border: 0; background: none; color: var(--text-h); font: 600 16px/1.22 var(--heading); font-variant-numeric: lining-nums; overflow-wrap: anywhere; hyphens: auto; cursor: pointer; }
 .plan-meal-name:hover { text-decoration: underline; text-underline-offset: 3px; }
 .plan-meal-name svg { margin-right: 4px; vertical-align: -2px; color: var(--color-primary); }
 .plan-meal-meta { display: block; margin: 2px auto 0; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--text); font: inherit; font-size: 13px; line-height: 1.4; cursor: pointer; }
@@ -72,7 +72,7 @@ button.plan-score-badge:hover { text-decoration: underline; text-underline-offse
 }
 
 /* Day (DayCell.tsx): grey bars until the day is finished */
-.day-cell { display: flex; flex-direction: column; align-items: center; gap: 6px; line-height: 1.35; }
+.day-cell { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; line-height: 1.35; }
 .day-cell-name { font-size: 15px; color: var(--text); }
 .day-cell-name strong { font-weight: 700; color: var(--text-h); }
 .day-bars { display: flex; flex-direction: column; gap: 5px; width: 100%; max-width: 170px; padding: 3px 4px; border: 0; border-radius: 6px; background: none; color: var(--text); font: inherit; cursor: pointer; }
@@ -116,18 +116,21 @@ button.plan-score-badge:hover { text-decoration: underline; text-underline-offse
 .visual-plan-grid { display: grid; grid-template-columns: 148px repeat(4, minmax(0, 1fr)); gap: 10px; }
 .visual-plan-grid-header-cell { border-bottom-width: 1px; font-size: 14px; line-height: 1.4; letter-spacing: 0; text-transform: none; }
 .visual-day-label { display: flex; align-items: center; justify-content: center; min-height: 100%; }
-.visual-meal-slot-empty { background: var(--surface-0); }
 button.visual-meal-card-title { width: 100%; border-width: 1px 0 0; font: inherit; cursor: pointer; }
-.visual-meal-card-title > span { font-size: 13px; }
+.visual-meal-card-title > span { font: 600 15px/1.18 var(--heading); font-variant-numeric: lining-nums; }
 .visual-meal-card.is-cooked .visual-meal-card-photo img { filter: saturate(0.5); opacity: 0.75; }
 .visual-meal-cooked { position: absolute; top: 8px; left: 8px; display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 999px; background: rgba(255, 255, 255, 0.92); color: #2f5a1c; font-size: 12.5px; font-weight: 600; line-height: 1.2; }
 .visual-meal-card-overlay-row.is-end { justify-content: flex-end; }
 /* Left: the ⋯ button sits in the right corner. */
 .visual-meal-card-overflow-badge { left: 8px; right: auto; min-height: 24px; font-size: 13px; }
 .visual-meal-card.is-cooked + .visual-meal-card-overflow-badge { top: 38px; }
+/* Note: top right on the photo, never over the recipe's name; makes room for ⋯ while that shows. */
+.visual-meal-slot-note-badge { top: 8px; right: 8px; width: 26px; height: 26px; background: rgba(20, 24, 16, 0.7); transition: right var(--transition-fast); }
+.visual-meal-slot:is(:hover, :focus-within) .visual-meal-card ~ .visual-meal-slot-note-badge { right: 46px; }
+@media (hover: none) { .visual-meal-card ~ .visual-meal-slot-note-badge { right: 46px; } }
 .visual-meal-slot .slot-actions .slot-add { flex: 0 0 calc(100% - 24px); }
-.visual-meal-card-icon-btn { width: 34px; height: 34px; padding: 0; background: rgba(20, 18, 24, 0.6); }
-.visual-meal-card-chip { padding: 4px 10px; background: rgba(20, 18, 24, 0.65); font-size: 12.5px; }
+.visual-meal-card-icon-btn { width: 34px; height: 34px; padding: 0; background: rgba(20, 24, 16, 0.6); }
+.visual-meal-card-chip { padding: 4px 10px; background: rgba(20, 24, 16, 0.65); font-size: 12.5px; }
 
 /* „Zusätzlich einkaufen“ */
 .plan-extras { margin-top: 16px; padding: 14px 16px; border: 1px solid var(--border-light); border-radius: var(--radius-lg); background: var(--surface-0); line-height: 1.35; text-align: left; }
@@ -160,8 +163,8 @@ button.visual-meal-card-title { width: 100%; border-width: 1px 0 0; font: inheri
 .day-strip .is-active i.is-planned { background: #fff; }
 .day-cell.is-page { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 16px; text-align: left; }
 .day-cell.is-page > * { grid-column: 1; }
-.day-cell.is-page .day-cell-name { grid-column: 1 / -1; font-size: 23px; line-height: 1.25; }
-.day-cell.is-page .day-cell-name span { font-weight: 700; color: var(--text-h); }
+.day-cell.is-page .day-cell-name { grid-column: 1 / -1; font: 650 25px/1.2 var(--heading); font-variant-numeric: lining-nums; }
+.day-cell.is-page .day-cell-name :is(strong, span) { font-weight: inherit; color: var(--text-h); }
 .day-cell.is-page .day-bars { grid-row: 2; max-width: none; margin-left: -4px; padding: 6px 4px; }
 .day-cell.is-page .day-bar { font-size: 14px; }
 .day-cell.is-page .day-bar-track { height: 8px; }
@@ -172,7 +175,7 @@ button.visual-meal-card-title { width: 100%; border-width: 1px 0 0; font: inheri
 
 .mobile-slot { margin-top: 10px; line-height: 1.35; text-align: left; }
 .mobile-slot-head { display: flex; align-items: center; justify-content: space-between; }
-.mobile-slot-head h3 { margin: 0; font-size: 14px; font-weight: 700; line-height: 1.3; color: var(--text); }
+.mobile-slot-head h3 { margin: 0; font: 700 14px/1.3 var(--sans); color: var(--text); }
 .mobile-slot-head .icon-btn { width: 40px; height: 34px; }
 .mobile-slot .slot-note { text-align: left; font-size: 14px; }
 .mobile-slot-add { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 48px; border: 1px dashed var(--border-input); border-radius: 12px; background: none; color: var(--text-link); font: inherit; font-size: 15px; font-weight: 600; line-height: 1.2; cursor: pointer; }
@@ -183,7 +186,7 @@ button.visual-meal-card-title { width: 100%; border-width: 1px 0 0; font: inheri
 .mobile-meal-thumb { flex: none; width: 60px; height: 60px; overflow: hidden; border-radius: 8px; }
 .mobile-meal-thumb img { width: 100%; height: 100%; object-fit: cover; }
 .mobile-meal-text { min-width: 0; font-size: 14px; }
-.mobile-meal-text strong { display: block; font-size: 16px; line-height: 1.3; color: var(--text-h); overflow-wrap: anywhere; }
+.mobile-meal-text strong { display: block; font: 600 17px/1.22 var(--heading); font-variant-numeric: lining-nums; color: var(--text-h); overflow-wrap: anywhere; }
 .mobile-meal-text strong svg { margin-right: 4px; vertical-align: -2px; color: var(--color-primary); }
 .mobile-meal-servings { display: flex; align-items: center; gap: 6px; }
 .mobile-meal.is-cooked .mobile-meal-thumb { opacity: 0.6; }
@@ -202,7 +205,7 @@ button.visual-meal-card-title { width: 100%; border-width: 1px 0 0; font: inheri
   .meal-table.is-plan th:first-child { width: 148px; }
   .meal-table.is-plan td.meal-day { padding: 10px 6px; }
   .visual-plan-grid { grid-template-columns: 124px repeat(4, minmax(0, 1fr)); gap: 6px; }
-  .plan-head-title h2 { font-size: 23px; }
+  .plan-head-title h2 { font-size: 25px; }
   .visual-day-label .day-finish svg { display: none; }
   .visual-day-label .day-finish { padding: 3px 4px; white-space: nowrap; }
   .recipe-side .recipe-row { gap: 10px; }
