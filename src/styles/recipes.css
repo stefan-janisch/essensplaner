@@ -193,6 +193,15 @@ button.recipe-view-comment:hover { border-left-color: var(--color-primary); colo
 .slot-picker td button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .slot-picker td i { font-size: 18px; font-style: normal; line-height: 1; color: var(--text-link); }
 
+/* Two columns: the ingredients stay in view while the steps scroll; a list longer than the window
+   scrolls on its own. The body is a size container, so the height follows the real room below the
+   head (a long title takes two lines): 100cqh = body without its 24 + 32px padding, 12px gap above
+   and below. `top` counts from inside that padding, hence negative. Needs `align-items: start` on
+   the grid: a stretched column has no room to stick. */
+@media (min-width: 769px) {
+  .recipe-view-body { container-type: size; }
+  .recipe-detail-grid.has-steps .recipe-detail-ingredients { position: sticky; top: -12px; max-height: calc(100cqh + 32px); margin: 0 -14px 0 -4px; padding: 0 14px 0 4px; overflow-y: auto; scrollbar-width: thin; }
+}
 @media (min-width: 769px) and (max-width: 900px) {
   .recipe-view-intro.has-photo { grid-template-columns: minmax(0, 1fr) minmax(0, 300px); gap: 24px; }
   .recipe-view-figures { gap: 12px 20px; }
