@@ -8,6 +8,7 @@ import { shoppingNameKey } from '../utils/shoppingListAggregator';
 import { personsForDate } from '../utils/dayPersons';
 import { plannedAmount, servingsForAmount, toIngredientAmount } from '../utils/planIngredient';
 import { currentPlan } from '../utils/planDates';
+import { planPortionFactor, scalePlan, toBaseServings } from '../utils/planPortions';
 import { deferWithUndo } from '../utils/deferredDelete';
 import { showToast } from '../utils/toasts';
 import { DEFAULT_SORT_BY } from '../utils/mealFilters';
@@ -119,6 +120,8 @@ interface MealPlanContextType {
   deletePlan: (planId: number) => Promise<void>;
   renamePlan: (planId: number, name: string) => Promise<void>;
   updatePlanServings: (planId: number, servings: number) => Promise<void>;
+  /** „Für große Esser“: factor on every recipe of the plan (utils/planPortions.ts). */
+  updatePlanPortionFactor: (planId: number, factor: number) => Promise<void>;
   archivePlan: (planId: number, archived: boolean) => Promise<void>;
   resetMealPlan: () => Promise<void>;
   joinSharedPlan: (token: string) => Promise<number>;
@@ -151,7 +154,10 @@ interface MealPlanContextType {
   downloadMealPhotoFromUrl: (mealId: string, url: string) => Promise<void>;
 
   // Entry operations (multi-meal slots)
-  /** `servingsOverride` (total servings for the plan's persons) replaces the default/🎯 portion. */
+  /**
+   * `servingsOverride` (total servings for the plan's persons, before the plan's `portionFactor`)
+   * replaces the default/🎯 portion.
+   */
   addMealToSlot: (date: string, mealType: MealType, mealId: string, servingsOverride?: number) => void;
   /**
    * A single ingredient („Semmelknödel“, 6 Stück) for a slot; with `entry` it replaces that planned
@@ -160,6 +166,7 @@ interface MealPlanContextType {
   savePlanIngredient: (date: string, mealType: MealType, item: { name: string; amount: number; unit: string }, entry?: MealPlanEntry) => Promise<void>;
   removeEntry: (entryId: number) => void;
   toggleEntryEnabled: (entryId: number) => void;
+  /** `servings` as shown, i.e. with the plan's `portionFactor`. */
   updateEntryServings: (entryId: number, servings: number) => void;
   moveEntry: (entryId: number, toDate: string, toMealType: MealType) => void;
   toggleSlotDisabled: (date: string, mealType: MealType) => void;
@@ -283,7 +290,23 @@ export const MealPlanProvider: React.FC<{ children: ReactNode }> = ({ children }
     load();
   }, []);
 
+  // In here plans carry the stored portions; components get `shownPlans` / `shownPlan`, whose
+  // entries include „Für große Esser“ (utils/planPortions.ts).
   const activePlan = state.plans.find(p => p.id === state.activePlanId) ?? null;
+  const scaledPlans = React.useMemo(() => {
+    const quick = new Map(quickMeals.map(m => [m.id, m]));
+    const cache = new WeakMap<MealPlan, MealPlan>();
+    return (plan: MealPlan) => {
+      let scaled = cache.get(plan);
+      if (!scaled) {
+        scaled = scalePlan(plan, id => quick.get(id) ?? plan.sharedMeals?.find(m => m.id === id));
+        cache.set(plan, scaled);
+      }
+      return scaled;
+    };
+  }, [quickMeals]);
+  const shownPlans = React.useMemo(() => state.plans.map(scaledPlans), [state.plans, scaledPlans]);
+  const shownPlan = shownPlans.find(p => p.id === state.activePlanId) ?? null;
 
   // Merge user's own meals with shared meals from active plan for lookups
   const allMealsForActivePlan = React.useMemo(() => {
@@ -496,8 +519,10 @@ export const MealPlanProvider: React.FC<{ children: ReactNode }> = ({ children }
   }, []);
 
   // The bank reads the nutrition log of its window. Past days change when meals are entered or
-  // edited afterwards, so the log is refetched (debounced) whenever the active plan's entries change.
+  // edited afterwards, so the log is refetched (debounced) whenever the active plan's entries or
+  // the size of its portions change.
   const bankEntriesKey = activePlan?.entries;
+  const bankPortionFactor = planPortionFactor(activePlan);
   useEffect(() => {
     if (!calorieBankSettings.enabled || !nutritionLogEnabled) { setBankLogs([]); return; }
     // Always the longest window, so the settings can preview the other option too.
@@ -506,7 +531,7 @@ export const MealPlanProvider: React.FC<{ children: ReactNode }> = ({ children }
       api.get<NutritionLogEntry[]>(`/api/nutrition-logs?since=${since}`).then(setBankLogs).catch(() => setBankLogs([]));
     }, 1200);
     return () => clearTimeout(timer);
-  }, [calorieBankSettings.enabled, nutritionLogEnabled, today, bankEntriesKey]);
+  }, [calorieBankSettings.enabled, nutritionLogEnabled, today, bankEntriesKey, bankPortionFactor]);
 
   const baseTargetsFor = useCallback(
     (date: string) => resolveDayTargets(/^\d{4}-\d{2}-\d{2}$/.test(date) ? date : today, nutritionProfile, nutritionTargets, activity, sport),
@@ -632,6 +657,21 @@ export const MealPlanProvider: React.FC<{ children: ReactNode }> = ({ children }
       plans: prev.plans.map(p => p.id === planId ? { ...p, defaultServings: servings } : p),
     }));
   }, []);
+
+  const updatePlanPortionFactor = useCallback(async (planId: number, factor: number) => {
+    const set = (portionFactor: number) => setState(prev => ({
+      ...prev,
+      plans: prev.plans.map(p => p.id === planId ? { ...p, portionFactor } : p),
+    }));
+    const before = planPortionFactor(state.plans.find(p => p.id === planId));
+    set(factor);
+    try {
+      await api.put<MealPlan>(`/api/plans/${planId}`, { portionFactor: factor });
+    } catch {
+      set(before);
+      settingNotSaved();
+    }
+  }, [state.plans]);
 
   const archivePlan = useCallback(async (planId: number, archived: boolean) => {
     await api.put<MealPlan>(`/api/plans/${planId}`, { archived });
@@ -1102,14 +1142,16 @@ export const MealPlanProvider: React.FC<{ children: ReactNode }> = ({ children }
 
   const updateEntryServings = useCallback((entryId: number, servings: number) => {
     if (!state.activePlanId) return;
+    const isScaled = shownPlan?.entries?.find(e => e.id === entryId)?.baseServings !== undefined;
+    const stored = toBaseServings(servings, isScaled ? planPortionFactor(shownPlan) : 1);
     // Optimistic
     updateActivePlanEntries(entries =>
-      entries.map(e => e.id === entryId ? { ...e, servings } : e)
+      entries.map(e => e.id === entryId ? { ...e, servings: stored } : e)
     );
-    api.put(`/api/plans/${state.activePlanId}/entries/${entryId}`, { servings }).catch(err => {
+    api.put(`/api/plans/${state.activePlanId}/entries/${entryId}`, { servings: stored }).catch(err => {
       console.error('Update entry servings failed:', err);
     });
-  }, [state.activePlanId, updateActivePlanEntries]);
+  }, [state.activePlanId, shownPlan, updateActivePlanEntries]);
 
   const savePlanIngredient = useCallback(async (date: string, mealType: MealType, item: { name: string; amount: number; unit: string }, entry?: MealPlanEntry) => {
     const { amount, unit } = toIngredientAmount(item.amount, item.unit);
@@ -1425,16 +1467,16 @@ export const MealPlanProvider: React.FC<{ children: ReactNode }> = ({ children }
   // Build a compatibility layer: the old state shape for components that read state.entries etc.
   // Its meals are what the recipe views list — hidden woks stay out (ownRecipes has them).
   const compatState: MealPlanState = React.useMemo(() => ({
-    plans: state.plans,
+    plans: shownPlans,
     activePlanId: state.activePlanId,
     meals: visibleMeals,
-  }), [state.plans, state.activePlanId, visibleMeals]);
+  }), [shownPlans, state.activePlanId, visibleMeals]);
 
   return (
     <MealPlanContext.Provider
       value={{
         state: compatState,
-        activePlan,
+        activePlan: shownPlan,
         allMealsForActivePlan,
         ownRecipes: state.meals,
         quickMeals,
@@ -1496,6 +1538,7 @@ export const MealPlanProvider: React.FC<{ children: ReactNode }> = ({ children }
         deletePlan,
         renamePlan,
         updatePlanServings,
+        updatePlanPortionFactor,
         archivePlan,
         resetMealPlan,
         joinSharedPlan,

@@ -29,7 +29,7 @@ export function useMealCellItemActions({ entry, meal }: UseMealCellItemActionsPr
     removeEntry(entry.id);
     showToast({
       text: `„${meal.name}“ aus dem Plan genommen`,
-      action: { label: 'Rückgängig', onClick: () => addMealToSlot(entry.date, entry.mealType, entry.mealId, entry.servings) },
+      action: { label: 'Rückgängig', onClick: () => addMealToSlot(entry.date, entry.mealType, entry.mealId, entry.baseServings ?? entry.servings) },
     }, 6000);
   };
 

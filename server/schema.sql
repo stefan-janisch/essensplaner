@@ -122,6 +122,8 @@ CREATE TABLE IF NOT EXISTS meal_plans (
   end_date TEXT,
   archived INTEGER NOT NULL DEFAULT 0,
   default_servings INTEGER,
+  -- „Für große Esser“: factor on the portions of every planned recipe (src/utils/planPortions.ts).
+  portion_factor REAL NOT NULL DEFAULT 1,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_meal_plans_user_id ON meal_plans(user_id);

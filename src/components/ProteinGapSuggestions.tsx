@@ -3,6 +3,7 @@ import { useMealPlan } from '../context/MealPlanContext';
 import { boosterSuggestions, proteinGap, requiredDensity } from '../utils/proteinPlanning';
 import { formatProteinDensity } from '../utils/nutritionScore';
 import { personsForDate } from '../utils/dayPersons';
+import { mealPortionFactor, toBaseServings } from '../utils/planPortions';
 import type { NutritionInfo, NutritionTargets } from '../types/index.js';
 
 const formatMultiplier = (m: number) => `${m.toLocaleString('de-DE', { maximumFractionDigits: 2 })}×`;
@@ -59,7 +60,9 @@ export function ProteinGapSuggestions({ date, totals, targets }: {
                 title={`${formatMultiplier(s.multiplier)} Portion pro Person in die Snack-Spalte`}
                 onClick={e => {
                   e.stopPropagation();
-                  addMealToSlot(date, 'snacks', s.meal.id, Math.round(persons * s.multiplier * 10) / 10);
+                  // The booster fills the gap exactly, so „Für große Esser“ must not come on top.
+                  addMealToSlot(date, 'snacks', s.meal.id,
+                    toBaseServings(Math.round(persons * s.multiplier * 10) / 10, mealPortionFactor(activePlan, 'snacks', s.meal)));
                 }}
               >
                 + Snack

@@ -1,12 +1,13 @@
 import { useMemo, useRef, useState } from 'react';
 import {
-  Archive, ArrowLeft, CalendarDays, ChevronDown, Ellipsis, EllipsisVertical, Gauge, List, Printer, Share2, ShoppingBasket, Target, Users, X,
+  Archive, ArrowLeft, CalendarDays, ChevronDown, Drumstick, Ellipsis, EllipsisVertical, Gauge, List, Printer, Share2, ShoppingBasket, Target, Users, X,
 } from 'lucide-react';
 import { useMealPlan } from '../context/MealPlanContext';
 import { useIsMobile } from '../hooks/useIsMobile';
 import { useVisualMode } from '../hooks/useVisualMode';
 import { usePlanScore } from '../hooks/usePlanScore';
 import { formatDateRange, planDates } from '../utils/planDates';
+import { BIG_EATER_FACTOR, PORTION_FACTORS, planPortionFactor, portionFactorLabel } from '../utils/planPortions';
 import { showToast } from '../utils/toasts';
 import type { MealPlan } from '../types/index.js';
 import { ActionMenu } from './ActionMenu';
@@ -14,6 +15,7 @@ import { DayPopover } from './DayPopover';
 import { MenuCardDialog } from './MenuCardDialog';
 import { ModalPortal } from './Modal';
 import { PlanScoreBadge, PlanScorePopup } from './PlanScoreBadge';
+import { Choice } from './SettingsParts';
 import { ShareDialog } from './ShareDialog';
 import { Stepper } from './Stepper';
 
@@ -35,12 +37,18 @@ function usePlanStatus(plan: MealPlan | null): string {
 }
 
 function PersonsForm({ plan }: { plan: MealPlan }) {
-  const { defaultServings, updatePlanServings } = useMealPlan();
+  const { defaultServings, updatePlanServings, updatePlanPortionFactor } = useMealPlan();
   return (
     <>
       <p className="persons-form-hint">Gilt für alle Tage des Plans. Für einzelne Tage tippst du beim Datum auf die Personen.</p>
       <Stepper label="Personen im Plan" value={plan.defaultServings ?? defaultServings} max={50}
         onChange={n => updatePlanServings(plan.id, Math.max(1, Math.round(n)))} />
+      <div className="persons-form-size">
+        <Choice label="Für große Esser" value={planPortionFactor(plan)}
+          options={PORTION_FACTORS.map(f => ({ value: f, label: portionFactorLabel(f) || 'Normal' }))}
+          onChange={f => updatePlanPortionFactor(plan.id, f)} />
+        <small>Mehr von jedem Rezept, beim Einkaufen, beim Kochen und in den Nährwerten. QuickMeals, einzelne Zutaten, Getränke und Extras bleiben gleich.</small>
+      </div>
     </>
   );
 }
@@ -55,7 +63,7 @@ export function PlanHeader({ onBack, onOpenPlan, onShowShopping }: {
   onOpenPlan: (plan: MealPlan) => void;
   onShowShopping: () => void;
 }) {
-  const { activePlan, state, today, defaultServings, useOptimalPortions, setUseOptimalPortions, archivePlan, refreshPlans } = useMealPlan();
+  const { activePlan, state, today, defaultServings, useOptimalPortions, setUseOptimalPortions, updatePlanPortionFactor, archivePlan, refreshPlans } = useMealPlan();
   const isMobile = useIsMobile();
   const [visualMode, setVisualMode] = useVisualMode();
   const [showScore, setShowScore] = useState(false);
@@ -69,6 +77,8 @@ export function PlanHeader({ onBack, onOpenPlan, onShowShopping }: {
   const plan = activePlan;
   const isMenu = plan.planType === 'menu';
   const persons = plan.defaultServings ?? defaultServings;
+  const factor = planPortionFactor(plan);
+  const personsText = [personsLabel(persons), portionFactorLabel(factor)].filter(Boolean).join(' ');
   const dates = plan.startDate && plan.endDate ? formatDateRange(plan.startDate, plan.endDate, today) : '';
 
   const archive = async () => {
@@ -78,9 +88,14 @@ export function PlanHeader({ onBack, onOpenPlan, onShowShopping }: {
   };
 
   const menuItems = [
-    isMobile && { label: personsLabel(persons), icon: Users, hint: 'für alle Tage des Plans', onSelect: () => setShowPersons(true) },
+    isMobile && { label: personsText, icon: Users, hint: 'für alle Tage des Plans', onSelect: () => setShowPersons(true) },
     isMobile && isMenu && { label: 'Menükarte drucken', icon: Printer, hint: 'schön gesetzt auf einer Seite A4', onSelect: () => setShowCard(true) },
     !isMenu && { label: 'Plan auswerten', icon: Gauge, hint: 'Score, Nährwerte und Portionen optimieren', onSelect: () => setShowScore(true) },
+    {
+      label: 'Für große Esser', icon: Drumstick, checked: factor > 1,
+      hint: `${portionFactorLabel(factor > 1 ? factor : BIG_EATER_FACTOR).slice(1)} mehr kochen und einkaufen`,
+      onSelect: () => updatePlanPortionFactor(plan.id, factor > 1 ? 1 : BIG_EATER_FACTOR),
+    },
     { label: 'Passende Portionsgrößen', icon: Target, hint: 'beim Hinzufügen an dein Ziel anpassen', checked: useOptimalPortions, onSelect: () => setUseOptimalPortions(!useOptimalPortions) },
     plan.isOwner !== false && { label: 'Teilen', icon: Share2, separator: true, onSelect: () => setShowShare(true) },
     { label: 'Archivieren', icon: Archive, separator: plan.isOwner === false, onSelect: archive },
@@ -151,10 +166,10 @@ export function PlanHeader({ onBack, onOpenPlan, onShowShopping }: {
       <PlanScoreBadge plan={plan} onOpen={() => setShowScore(true)} />
       <div className="plan-head-actions">
         <button ref={personsRef} type="button" className="btn btn-outline" aria-haspopup="dialog" aria-expanded={showPersons} onClick={() => setShowPersons(v => !v)}>
-          <Users size={17} aria-hidden /> {personsLabel(persons)}
+          <Users size={17} aria-hidden /> {personsText}
         </button>
         {showPersons && (
-          <DayPopover anchorRef={personsRef} onClose={() => setShowPersons(false)} label="Personen im Plan" estimatedHeight={150}>
+          <DayPopover anchorRef={personsRef} onClose={() => setShowPersons(false)} label="Personen im Plan" estimatedHeight={290}>
             <PersonsForm plan={plan} />
           </DayPopover>
         )}

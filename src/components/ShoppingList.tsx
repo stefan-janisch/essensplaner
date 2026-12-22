@@ -13,6 +13,7 @@ import {
 import type { AggregatedIngredient, ShoppingRange, UnitConversionResult } from '../utils/shoppingListAggregator';
 import { pantryMatcher } from '../utils/shoppingPantry';
 import { formatDateRange } from '../utils/planDates';
+import { planPortionFactor, portionFactorLabel } from '../utils/planPortions';
 import { ActionMenu } from './ActionMenu';
 
 /**
@@ -96,6 +97,7 @@ export const ShoppingList: React.FC<{ page?: boolean; expanded?: boolean; onExpa
     setRangeChoice({ planId, value: r && r.from === firstDay && r.to === lastDay ? null : r });
 
   const entries = activePlan?.entries;
+  const planExtra = portionFactorLabel(planPortionFactor(activePlan));
   const extras = activePlan?.extras;
   const rangeFrom = range?.from;
   const rangeTo = range?.to;
@@ -187,7 +189,7 @@ export const ShoppingList: React.FC<{ page?: boolean; expanded?: boolean; onExpa
     // The print window shares the app's origin: every value (ingredient names can come from
     // shared recipes of other users) must be escaped before it goes into document.write.
     // A slip for the pen: two columns, a box to tick per line.
-    const sub = [activePlan?.name, range ? fmtRange(range) : null].filter(Boolean).join(', ');
+    const sub = [activePlan?.name, range ? fmtRange(range) : null, planExtra && `${planExtra} für große Esser`].filter(Boolean).join(', ');
     const html = `<!DOCTYPE html>
 <html lang="de">
   <head>
@@ -333,6 +335,7 @@ export const ShoppingList: React.FC<{ page?: boolean; expanded?: boolean; onExpa
               {exportList.length} {exportList.length === 1 ? 'Zutat' : 'Zutaten'}
               {doneCount > 0 && `, ${doneCount} abgehakt`}
               {page && activePlan && `, ${activePlan.name}`}
+              {planExtra && `, ${planExtra} für große Esser`}
               {isMerging && (
                 <span className="shop-merging">
                   <LoaderCircle size={13} className="shop-spin" aria-hidden /> Einheiten werden zusammengerechnet

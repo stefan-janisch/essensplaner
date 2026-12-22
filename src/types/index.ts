@@ -311,7 +311,10 @@ export type MealPlanEntry = {
   date: string; // ISO format YYYY-MM-DD
   mealType: MealType;
   mealId: string;
+  /** Portions cooked — from the context already with the plan's `portionFactor`. */
   servings: number;
+  /** Stored portions of an entry scaled by `portionFactor` (utils/planPortions.ts); unset otherwise. */
+  baseServings?: number;
   enabled: boolean;
   /**
    * ☕ Personal entry (coffee, meal type 'drinks' on a plan day): only visible to its user and
@@ -364,6 +367,8 @@ export type MealPlan = {
   endDate: string | null;
   archived?: boolean;
   defaultServings?: number;
+  /** „Für große Esser“: every recipe is cooked this much bigger (1, 1.25, 1.5). */
+  portionFactor?: number;
   entries: MealPlanEntry[];
   extras: ExtraItem[];
   disabledSlots?: DisabledSlot[];

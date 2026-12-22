@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
  * Offline checks for the state of a plan day (src/utils/dayStatus.ts: when is a day finished?), the
- * plan score over finished days (src/utils/dayScore.ts) and the recipe filters
- * (src/utils/mealFilters.ts). Compiles the TS modules with tsc into a temp folder, then runs plain
+ * plan score over finished days (src/utils/dayScore.ts), „Für große Esser“ (src/utils/planPortions.ts,
+ * steps in step with the server) and the recipe filters (src/utils/mealFilters.ts). Compiles the TS modules with tsc into a temp folder, then runs plain
  * assertions.
  * Usage: node scripts/test-plan-status.js
  */
@@ -22,7 +22,7 @@ const check = (label, fn) => {
 
 try {
   execFileSync(join(root, 'node_modules/.bin/tsc'), [
-    'src/utils/dayStatus.ts', 'src/utils/dayScore.ts', 'src/utils/mealFilters.ts',
+    'src/utils/dayStatus.ts', 'src/utils/dayScore.ts', 'src/utils/mealFilters.ts', 'src/utils/planPortions.ts',
     '--outDir', out, '--target', 'es2022', '--module', 'es2022', '--moduleResolution', 'bundler', '--skipLibCheck',
   ], { cwd: root, stdio: 'inherit' });
   // tsc keeps the extensionless imports Vite resolves; Node needs ".js".
@@ -39,6 +39,7 @@ try {
   const { dayState, openMeals } = await load('dayStatus');
   const { calculatePlanScore } = await load('dayScore');
   const { filterMeals } = await load('mealFilters');
+  const { PORTION_FACTORS, mealPortionFactor, portionFactorLabel, scalePlan, toBaseServings } = await load('planPortions');
 
   // --- When is a day finished? ---
   const D = '2026-12-22';
@@ -89,6 +90,45 @@ try {
     assert.deepEqual([s.score, s.color, s.openDays.length], [null, 'gray', 2]);
   });
 
+  // --- „Für große Esser“: recipes get bigger, the rest stays as entered ---
+  const entry = (id, over = {}) => ({ id, date: D, mealType: 'lunch', mealId: 'm', servings: 4, enabled: true, ...over });
+  const mealOf = id => (id === 'quick' ? { isQuick: true } : {});
+  const plan = (portionFactor, planEntries) => ({ id: 1, name: 'P', startDate: D, endDate: D, extras: [], portionFactor, entries: planEntries });
+  const shown = (portionFactor, over) => scalePlan(plan(portionFactor, [entry(1, over)]), mealOf).entries[0];
+  for (const [label, actual, expected] of [
+    ['4 portions +25 %', shown(1.25).servings, 5],
+    ['4 portions +50 %', shown(1.5).servings, 6],
+    ['stored portions stay known', shown(1.25).baseServings, 4],
+    ['course of a menu', shown(1.25, { date: 'course_3', mealType: 'food' }).servings, 5],
+    ['QuickMeal', shown(1.25, { mealId: 'quick' }).servings, 4],
+    ['coffee', shown(1.25, { mealType: 'drinks', personal: true }).servings, 4],
+    ['drink of a menu', shown(1.25, { mealType: 'drinks' }).servings, 4],
+    ['„Zusätzlich einkaufen“', shown(1.25, { date: '_extras', mealType: 'misc' }).servings, 4],
+    ['unscaled entries carry no stored portions', shown(1.25, { mealId: 'quick' }).baseServings, undefined],
+    ['label', portionFactorLabel(1.25), '+25 %'],
+    ['label: normal', portionFactorLabel(1), ''],
+    ['booster in the snacks', mealPortionFactor({ portionFactor: 1.5 }, 'snacks', {}), 1.5],
+  ]) check(`big eaters: ${label}`, () => assert.equal(actual, expected));
+  check('big eaters: a plan without the factor stays the same object', () => {
+    for (const p of [plan(1, [entry(1)]), plan(undefined, [entry(1)])]) assert.equal(scalePlan(p, mealOf), p);
+  });
+  check('big eaters: portions typed in come back unchanged', () => {
+    for (const f of PORTION_FACTORS) {
+      for (const n of [0.5, 0.8, 1, 1.3, 2, 3.75, 5, 7, 10, 22]) assert.equal(shown(f, { servings: toBaseServings(n, f) }).servings, n, `${n} at ${f}`);
+    }
+  });
+  check('big eaters: the day counts what is eaten', () => {
+    const kcal = f => {
+      const p = scalePlan(plan(f, meals('lunch', 'dinner')), mealOf);
+      return calculatePlanScore(p.entries, new Map([['m', dish]]), () => targets, {}, () => 1, D, D).days[0].totals.kcal;
+    };
+    assert.deepEqual([kcal(1), kcal(1.25)], [2000, 2500]);
+  });
+  check('big eaters: the server accepts the same steps', () => {
+    const steps = readFileSync(join(root, 'server/routes/plans.js'), 'utf8').match(/const PORTION_FACTORS = (\[[^\]]*\])/)?.[1];
+    assert.deepEqual(JSON.parse(steps), PORTION_FACTORS);
+  });
+
   // --- Recipe filters ---
   const none = { favorites: false, category: '', tags: [], maxPrepTime: null, maxTotalTime: null, rating: null, minProtein: null };
   const list = [
@@ -116,4 +156,4 @@ try {
 }
 
 if (failed) { console.error(`${failed} check(s) failed`); process.exit(1); }
-console.log('Plan status, plan score and recipe filters OK');
+console.log('Plan status, plan score, big eaters and recipe filters OK');

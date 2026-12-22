@@ -18,6 +18,7 @@ import { personsForDate } from '../utils/dayPersons';
 import { formatMinutes, formatValue } from '../utils/displayFormat';
 import { canConvertToGrams } from '../utils/ingredientGrams';
 import { groupBySection } from '../utils/ingredientSections';
+import { planPortionFactor, portionFactorLabel } from '../utils/planPortions';
 import { formatPortionWeight, portionWeightTitle } from '../utils/portionWeight';
 import { formatIngredientAmount, hasQuantityMarkers } from '../utils/recipeQuantities';
 import { showToast } from '../utils/toasts';
@@ -142,6 +143,9 @@ function RecipeDetailContent({ meal: openedMeal, servings, entryId, entryDate, o
   const planned = (activePlan?.entries || []).filter(e => e.mealId === meal.id && e.enabled);
   const plannedServings = planned.reduce((sum, e) => sum + e.servings, 0);
   const canBatchCook = planned.length >= 2 && plannedServings > baseServings;
+  // „Für große Esser“ is part of the entry's portions — say so, or they look like a mistake.
+  const planExtra = activePlan?.entries?.find(e => e.id === entryId)?.baseServings !== undefined
+    ? portionFactorLabel(planPortionFactor(activePlan)) : '';
   const showsAllPlanned = Math.abs(displayServings - plannedServings) < 0.01;
 
   const applyServings = (n: number) => {
@@ -408,6 +412,7 @@ function RecipeDetailContent({ meal: openedMeal, servings, entryId, entryDate, o
               <div className="recipe-servings">
                 <Stepper value={displayServings} onChange={applyServings} unit={Math.abs(displayServings - 1) < 0.01 ? 'Portion' : 'Portionen'} label="Portionen" />
                 {weight && <span className="recipe-servings-weight" title={portionWeightTitle(meal, displayServings)}><Scale size={15} aria-hidden /> {Math.abs(displayServings - 1) < 0.01 ? weight : `zusammen ${weight}`}</span>}
+                {planExtra && <span className="recipe-servings-extra">inklusive {planExtra.slice(1)} für große Esser</span>}
                 {canBatchCook && (
                   <button type="button" className="link-btn" onClick={() => setShownServings(showsAllPlanned ? baseServings : plannedServings)}>
                     {showsAllPlanned ? `Nur ${portions(baseServings)} anzeigen` : `Vorkochen: alle ${portions(plannedServings)} aus dem Plan`}

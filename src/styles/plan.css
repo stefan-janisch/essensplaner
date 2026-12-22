@@ -7,6 +7,8 @@
 .plan-head-title p { margin: 0; font-size: 15px; }
 .plan-head-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-left: auto; }
 .persons-form-hint { margin: 0 0 12px; font-size: 14px; line-height: 1.45; }
+.persons-form-size { margin-top: 18px; line-height: 1.45; }
+.persons-form-size small { display: block; margin-top: 8px; font-size: 13px; color: var(--text-muted); }
 .plan-score-badge { padding: 4px 11px; border: 0; border-radius: 999px; background: var(--color-primary-light); color: var(--score-text-green); font: inherit; font-size: 14px; font-weight: 700; line-height: 1.4; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .plan-score-badge.is-yellow { background: var(--tint-mid); color: var(--score-text-yellow); }
 .plan-score-badge.is-red { background: var(--color-danger-light); color: var(--score-text-red); }

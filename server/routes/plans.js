@@ -42,6 +42,9 @@ function rowToCourse(row) {
   };
 }
 
+// „Für große Esser“: the steps of src/utils/planPortions.ts.
+const PORTION_FACTORS = [1, 1.25, 1.5];
+
 function rowToPlan(row, userId) {
   return {
     id: row.id,
@@ -51,6 +54,7 @@ function rowToPlan(row, userId) {
     endDate: row.end_date,
     archived: row.archived === 1,
     defaultServings: row.default_servings || undefined,
+    portionFactor: row.portion_factor || 1,
     createdAt: row.created_at,
     isOwner: row.user_id === userId,
     ownerEmail: row.owner_email || null,
@@ -240,16 +244,20 @@ router.put('/:planId', (req, res) => {
     return res.status(404).json({ error: 'Plan nicht gefunden' });
   }
 
-  const { name, startDate, endDate, archived, defaultServings } = req.body;
+  const { name, startDate, endDate, archived, defaultServings, portionFactor } = req.body;
+  if (portionFactor !== undefined && !PORTION_FACTORS.includes(portionFactor)) {
+    return res.status(400).json({ error: 'Ungültige Portionsgröße' });
+  }
 
   db.prepare(
-    'UPDATE meal_plans SET name = ?, start_date = ?, end_date = ?, archived = ?, default_servings = ? WHERE id = ?'
+    'UPDATE meal_plans SET name = ?, start_date = ?, end_date = ?, archived = ?, default_servings = ?, portion_factor = ? WHERE id = ?'
   ).run(
     name ?? plan.name,
     startDate !== undefined ? startDate : plan.start_date,
     endDate !== undefined ? endDate : plan.end_date,
     archived !== undefined ? (archived ? 1 : 0) : plan.archived,
     defaultServings !== undefined ? (defaultServings || null) : plan.default_servings,
+    portionFactor ?? plan.portion_factor,
     plan.id
   );
 

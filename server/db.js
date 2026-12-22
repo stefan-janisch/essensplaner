@@ -678,4 +678,14 @@ if (version < 35) {
   console.log('✓ Migration v35 complete');
 }
 
+if (version < 36) {
+  console.log('Running migration v36: bigger portions per plan...');
+  const planCols = db.prepare("PRAGMA table_info(meal_plans)").all().map(c => c.name);
+  if (!planCols.includes('portion_factor')) {
+    db.exec('ALTER TABLE meal_plans ADD COLUMN portion_factor REAL NOT NULL DEFAULT 1');
+  }
+  db.pragma('user_version = 36');
+  console.log('✓ Migration v36 complete');
+}
+
 export default db;
