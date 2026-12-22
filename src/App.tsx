@@ -473,6 +473,7 @@ function AppGate() {
 function App() {
   return (
     <AuthProvider>
+      <div className="status-strip" aria-hidden="true" />
       <AppGate />
       <TimerDock />
       <ToastHost />

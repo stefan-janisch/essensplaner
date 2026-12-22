@@ -56,7 +56,7 @@
 .recipe-page-count label { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; font-weight: 400; color: var(--text); }
 .recipe-page-count .input { min-height: 38px; padding: 4px 10px; }
 .recipe-page .recipe-grid { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 20px; }
-.selection-bar { position: sticky; top: 8px; z-index: 20; display: flex; align-items: center; gap: 10px; margin-bottom: 14px; padding: 10px 14px; border: 1px solid var(--color-primary); border-radius: 12px; background: var(--surface-0); box-shadow: var(--shadow-md); font-size: 15px; color: var(--text-h); }
+.selection-bar { position: sticky; top: calc(var(--bar-h, 0px) + 8px); z-index: 20; display: flex; align-items: center; gap: 10px; margin-bottom: 14px; padding: 10px 14px; border: 1px solid var(--color-primary); border-radius: 12px; background: var(--surface-0); box-shadow: var(--shadow-md); font-size: 15px; color: var(--text-h); }
 .selection-bar strong { margin-right: auto; }
 .cook-page-head p { margin: 4px 0 18px; font-size: 15px; line-height: 1.45; }
 .cook-page-stock { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-bottom: 20px; padding: 18px 20px; border: 1px solid var(--border-light); border-radius: var(--radius-lg); background: var(--surface-0); }

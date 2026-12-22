@@ -27,7 +27,7 @@ button.plan-score-badge:hover { text-decoration: underline; text-underline-offse
 
 /* Table */
 .meal-plan-grid { grid-template-columns: minmax(0, 1fr) 360px; }
-.meal-plan-grid-side { top: 12px; height: calc(100vh - 24px); max-height: 900px; }
+.meal-plan-grid-side { top: calc(var(--bar-h, 0px) + 12px); height: calc(100vh - 24px - var(--bar-h, 0px)); max-height: 900px; }
 .meal-table.is-plan { table-layout: fixed; background: var(--surface-0); }
 .meal-table.is-plan th { padding: 10px 8px; border-bottom-width: 1px; font-size: 14px; text-align: center; text-transform: none; letter-spacing: 0; line-height: 1.4; }
 .meal-table.is-plan th:first-child { width: 176px; }
