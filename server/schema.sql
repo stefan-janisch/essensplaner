@@ -289,6 +289,7 @@ CREATE TABLE IF NOT EXISTS meal_revisions (
   ingredients TEXT,
   default_servings REAL,
   recipe_text TEXT,
+  shopping_ingredients TEXT,             -- as on meals; '[]' = none, NULL = not recorded (before v37)
   engine_version INTEGER,                -- RECIPE_ENGINE_VERSION live when the version was saved
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );

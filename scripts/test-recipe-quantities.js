@@ -3,8 +3,8 @@
  * Offline checks for {…} quantity markers (src/utils/recipeQuantities.ts, server/recipeStyle.js),
  * the German → Austrian shopping-list names (src/utils/austrianTerms.ts), the ingredient order of
  * use (src/utils/ingredientOrder.ts), the tappable parts of a step (src/utils/recipeInline.ts), the
- * boxes (src/utils/recipeCallouts.ts) and the plan's Vorab reminders
- * (src/utils/planAhead.ts).
+ * boxes (src/utils/recipeCallouts.ts), the plan's Vorab reminders (src/utils/planAhead.ts) and
+ * the comparison of recipe versions (server/revisionChanges.js).
  * Compiles the TS modules with tsc into a temp folder, then runs plain assertions.
  * Usage: node scripts/test-recipe-quantities.js
  */
@@ -12,6 +12,7 @@ import { execFileSync } from 'child_process';
 import { mkdtempSync, mkdirSync, rmSync, readFileSync, readdirSync, writeFileSync } from 'fs';
 import { join, dirname } from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
+import { restoreChanges, sameContent } from '../server/revisionChanges.js';
 import { stripQuantityMarkers, isQuantityMarker, RECIPE_ENGINE_VERSION, RECIPE_ENGINE_VERSIONS } from '../server/recipeStyle.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -209,6 +210,32 @@ try {
   eq(grouped.map(i => `${i.section}:${i.name}`).join(' '), 'Knödel:Brezeln Knödel:Zwiebel Sauce:Pilze Sauce:Zwiebel', 'withSections order');
   const other = sections.withSections([{ name: 'Mehl zum Ausrollen', amount: 0, unit: 'NB' }, { name: 'Mehl', amount: 500, unit: 'g' }], ['Außerdem', 'Teig'], ['Teig', 'Füllung']);
   eq(other.map(i => i.section).join(' '), 'Teig Außerdem', 'Außerdem last');
+
+  // --- Recipe history: what going back to an earlier version changes ---
+  const version = (over = {}) => ({
+    name: 'Gulasch', default_servings: 4, recipe_text: '1. Anbraten.\n\n2. Schmoren.',
+    ingredients: JSON.stringify([{ name: 'Rindfleisch', amount: 800, unit: 'g' }, { name: 'Zwiebeln', amount: 0.5, amountMax: 1, unit: 'kg' }, { name: 'Salz', amount: 0, unit: 'NB' }]),
+    ...over,
+  });
+  const changes = (now, then) => restoreChanges(version(now), version(then)).join(' | ');
+  const list = (...items) => ({ ingredients: JSON.stringify(items.map(([name, amount, unit, section]) => ({ name, amount, unit, ...(section ? { section } : {}) }))) });
+  for (const [label, actual, expected] of [
+    ['nothing', changes({}, {}), ''],
+    ['name and servings', changes({ name: 'Saftgulasch', default_servings: 2 }, {}), 'Name: „Gulasch“ statt „Saftgulasch“ | Portionen: 2 → 4'],
+    ['amounts, new and dropped ones', changes(list(['Rindfleisch', 600, 'g'], ['Paprika', 2, 'Stück']), {}),
+      'Rindfleisch: 600 g → 800 g | Dazu: Zwiebeln (0,5–1 kg) | Dazu: Salz (nach Belieben) | Entfällt: Paprika (2 Stück)'],
+    ['one ingredient in two groups', changes(list(['Zucker', 60, 'g', 'Teig'], ['Zucker', 10, 'g', 'Creme']), list(['Zucker', 50, 'g', 'Teig'], ['Zucker', 10, 'g', 'Creme'])), 'Zucker: 60 g + 10 g → 50 g + 10 g'],
+    ['order only', changes(list(['A', 1, 'g'], ['B', 1, 'g']), list(['B', 1, 'g'], ['A', 1, 'g'])), 'Zutaten anders gereiht oder gruppiert'],
+    ['groups only', changes(list(['A', 1, 'g']), list(['A', 1, 'g', 'Teig'])), 'Zutaten anders gereiht oder gruppiert'],
+    ['one paragraph', changes({ recipe_text: '1. Anbraten.\n\n2. Schmoren und kosten.' }, {}), 'Zubereitung: 1 Absatz anders'],
+    ['version without steps', changes({}, { recipe_text: null }), 'Ohne Zubereitung'],
+    ['many ingredients are cut short', restoreChanges(version(list()), version(list(...[...'abcdefghij'].map(n => [n, 1, 'g'])))).slice(6).join(' | '), 'Dazu: g (1 g) | … und 3 weitere Unterschiede in den Zutaten'],
+  ]) eq(actual, expected, `restoreChanges: ${label}`);
+  eq(sameContent(version(), version({
+    recipe_text: '1. Anbraten.\r\n\r\n2. Schmoren.\n',
+    ingredients: JSON.stringify([{ name: 'Rindfleisch', amount: 800, unit: 'g' }, { name: 'Zwiebeln', amount: 0.5, unit: 'kg', amountMax: 1 }, { unit: 'NB', name: 'Salz', amount: 0 }]),
+  })), true, 'sameContent: key order and line ends do not count');
+  eq(sameContent(version(), version({ default_servings: 2 })), false, 'sameContent: servings count');
 
   console.log(failures ? `${failures} Fehler` : '✓ alle Prüfungen bestanden');
   process.exitCode = failures ? 1 : 0;

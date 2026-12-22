@@ -198,11 +198,13 @@ export type SubRecipe = {
 /** Where a saved recipe version came from (server/mealRevisions.js REVISION_SOURCES). */
 export type RevisionSource =
   | 'baseline' | 'manual' | 'edit' | 'import-url' | 'import-text' | 'import-photo' | 'ai-generate'
-  | 'reparse' | 'chat' | 'protein-upgrade' | 'variant' | 'wok' | 'restyle' | 'markers' | 'reorder' | 'normalize' | 'upgrade' | 'other';
+  | 'reparse' | 'restore' | 'chat' | 'protein-upgrade' | 'variant' | 'wok' | 'restyle' | 'markers' | 'reorder' | 'normalize' | 'upgrade' | 'other';
 
-/** What an import or re-parse put into the recipe form, before the user changed it further. */
+/** What an import, re-parse or restore put into the recipe form, before the user changed it further. */
 export type EngineSnapshot = {
   source: RevisionSource;
+  /** 'restore': the version it went back to. */
+  revisionId?: number;
   name: string;
   ingredients: Ingredient[];
   defaultServings: number;
@@ -221,6 +223,24 @@ export type MealRevisionInfo = {
   engineVersion: number | null;
   engineLabel: string | null;
   summary: string[];
+  /** Same content as the saved recipe. */
+  current: boolean;
+};
+
+/** GET /api/meals/:id/revisions/:revisionId — one version with its content. */
+export type MealRevisionDetail = {
+  id: number;
+  createdAt: string;
+  name: string;
+  ingredients: Ingredient[];
+  defaultServings: number | null;
+  recipeText: string;
+  /** null = not recorded for this version. */
+  shoppingIngredients: Ingredient[] | null;
+  /** The ingredients as lines for /api/parse-ingredients. */
+  ingredientText: string;
+  /** What going back changes compared with the saved recipe. */
+  changes: string[];
 };
 
 /** 🥢 Rice/noodle bases of the wok builder; labels and default grams in constants/wok.ts. */

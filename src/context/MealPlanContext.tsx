@@ -900,8 +900,8 @@ export const MealPlanProvider: React.FC<{ children: ReactNode }> = ({ children }
     }));
     try {
       const saved = await api.put<Meal>(`/api/meals/${mealId}`, revision ? { ...updatedMeal, revision } : updatedMeal);
-      // A re-parse sets the engine version on the server.
-      if (saved?.engineVersion !== undefined) {
+      // A re-parse or going back to an earlier version sets the engine version on the server.
+      if (saved) {
         setState(s => ({ ...s, meals: s.meals.map(m => m.id === mealId ? { ...m, engineVersion: saved.engineVersion } : m) }));
       }
       // Re-estimate nutrition if ingredients changed

@@ -17,6 +17,7 @@ export const REVISION_SOURCE_LABELS: Record<RevisionSource, string> = {
   'import-photo': 'Import (Foto)',
   'ai-generate': 'KI-Rezept',
   reparse: 'Neu geparst',
+  restore: 'Wiederhergestellt',
   chat: 'Rezept-Chat',
   'protein-upgrade': 'Protein-Upgrade',
   variant: 'Kopie/Variante',

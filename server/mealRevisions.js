@@ -3,10 +3,12 @@
  * saved version, with where it came from. Recorded by POST/PUT /api/meals and the batch scripts;
  * read by the re-parse button (server/recipeReparse.js), which needs to tell the user's own
  * changes from what an import or the AI wrote. Started 2026-12-19 — older recipes begin with a
- * 'baseline' version (their state before the first tracked change).
+ * 'baseline' version (their state before the first tracked change). The form can go back to a
+ * version (getRevision); saving that adds a 'restore' version, the history itself only grows.
  */
 import db from './db.js';
-import { RECIPE_ENGINE_VERSION, RECIPE_ENGINE_VERSIONS } from './recipeStyle.js';
+import { RECIPE_ENGINE_VERSION, RECIPE_ENGINE_VERSIONS, ingredientLinesForPrompt } from './recipeStyle.js';
+import { diffLines, paragraphs, parseList, restoreChanges, sameContent, sameIngredients } from './revisionChanges.js';
 
 /** source → label for the AI. */
 export const REVISION_SOURCES = {
@@ -20,6 +22,7 @@ export const REVISION_SOURCES = {
   reparse: 'neu geparst (Engine)',
   chat: 'ÄNDERUNG ÜBER DEN REZEPT-CHAT AUF WUNSCH DES BENUTZERS',
   'protein-upgrade': 'PROTEIN-UPGRADE AUF WUNSCH DES BENUTZERS',
+  restore: 'VOM BENUTZER AUF DIESEN FRÜHEREN STAND ZURÜCKGESETZT',
   variant: 'als Kopie/Variante eines anderen Rezepts angelegt',
   wok: 'im Wokplaner erstellt (Engine)',
   restyle: 'Zubereitung nach dem Regelwerk neu gegliedert (Engine, Stapel)',
@@ -30,14 +33,15 @@ export const REVISION_SOURCES = {
   other: 'Änderung außerhalb des Rezeptformulars',
 };
 /** Changes that express what the user wants — the re-parse must keep them. */
-export const USER_SOURCES = new Set(['manual', 'edit', 'chat', 'protein-upgrade']);
+export const USER_SOURCES = new Set(['manual', 'edit', 'chat', 'protein-upgrade', 'restore']);
 /** Sources that (re)build the whole recipe with the current engine → meals.engine_version. */
 export const ENGINE_SOURCES = new Set(['import-url', 'import-text', 'import-photo', 'ai-generate', 'reparse', 'wok']);
 const MAX_REVISIONS = 40;
 
 const selectLast = db.prepare('SELECT * FROM meal_revisions WHERE meal_id = ? ORDER BY id DESC LIMIT 1');
-const insert = db.prepare(`INSERT INTO meal_revisions (meal_id, user_id, source, name, ingredients, default_servings, recipe_text, engine_version, created_at)
-  VALUES (?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, datetime('now')))`);
+const insert = db.prepare(`INSERT INTO meal_revisions (meal_id, user_id, source, name, ingredients, default_servings, recipe_text, shopping_ingredients, engine_version, created_at)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, datetime('now')))`);
+const setShopping = db.prepare('UPDATE meal_revisions SET shopping_ingredients = ? WHERE id = ?');
 const prune = db.prepare(`DELETE FROM meal_revisions WHERE meal_id = ? AND id NOT IN
   (SELECT id FROM meal_revisions WHERE meal_id = ? ORDER BY id DESC LIMIT ${MAX_REVISIONS})`);
 
@@ -52,6 +56,12 @@ export function snapshotFromRow(row) {
     recipe_text: row.recipe_text || '',
   };
 }
+
+/** A meals row with its shopping list ('[]' = none; a version without a recorded one has NULL). */
+const snapshotOfMeal = row => ({
+  ...snapshotFromRow(row),
+  shopping_ingredients: row.shopping_ingredients === undefined ? null : row.shopping_ingredients || '[]',
+});
 
 /** The engine result the client sends along ({ source, name, ingredients, defaultServings, recipeText }). */
 function snapshotFromClient(input) {
@@ -71,14 +81,15 @@ function snapshotFromClient(input) {
   };
 }
 
-const same = (a, b) => a.name === b.name && a.ingredients === b.ingredients
-  && Number(a.default_servings) === Number(b.default_servings) && (a.recipe_text || '') === (b.recipe_text || '');
-
-/** `engineVersion`: the engine live at the time (default: now); null for user changes and a baseline. */
+/**
+ * `engineVersion`: the engine live at the time (default: now); null for user changes and a baseline.
+ * A 'restore' carries the engine version the recipe went back to.
+ */
 export function recordRevision(mealId, userId, source, snap, createdAt = null, engineVersion = RECIPE_ENGINE_VERSION) {
   // The user's own changes and a baseline of unknown origin carry no engine version.
+  const noEngine = source === 'baseline' || (USER_SOURCES.has(source) && source !== 'restore');
   insert.run(mealId, userId, source, snap.name, snap.ingredients, snap.default_servings, snap.recipe_text,
-    source === 'baseline' || USER_SOURCES.has(source) ? null : engineVersion, createdAt);
+    snap.shopping_ingredients ?? null, noEngine ? null : engineVersion, createdAt);
   prune.run(mealId, mealId);
 }
 
@@ -99,14 +110,30 @@ export function engineVersionForSave(revision) {
 }
 
 /**
+ * The engine version a recipe has again after going back to one of its versions: that of the last
+ * import, re-parse or restore up to there. undefined when `revision` (from the client) is no restore.
+ */
+export function restoredEngineVersion(meal, revision) {
+  if (validSource(revision?.engine?.source) !== 'restore') return undefined;
+  const rows = db.prepare('SELECT id, source, engine_version FROM meal_revisions WHERE meal_id = ? ORDER BY id').all(meal.id);
+  if (!rows.some(r => r.id === revision.engine.revisionId)) return undefined;
+  const builds = rows.filter(r => ENGINE_SOURCES.has(r.source) || r.source === 'restore');
+  if (builds.length === 0) return meal.engine_version; // never rebuilt since the history began
+  const last = builds.filter(r => r.id <= revision.engine.revisionId).pop();
+  if (last) return last.engine_version;
+  // Older than the history: by the recipe's age, like migration v33. Typed by hand = no engine.
+  return rows[0].source === 'baseline' ? (meal.created_at < '2026-04-02' ? 1 : 2) : null;
+}
+
+/**
  * A copy (variant) inherits the original's history, so a re-parse still sees the user's changes.
  * `original` = the original's meals row; without a history its current state becomes the baseline.
  */
 export function copyRevisions(original, toMealId, userId) {
-  const copied = db.prepare(`INSERT INTO meal_revisions (meal_id, user_id, source, name, ingredients, default_servings, recipe_text, engine_version, created_at)
-    SELECT ?, user_id, source, name, ingredients, default_servings, recipe_text, engine_version, created_at
+  const copied = db.prepare(`INSERT INTO meal_revisions (meal_id, user_id, source, name, ingredients, default_servings, recipe_text, shopping_ingredients, engine_version, created_at)
+    SELECT ?, user_id, source, name, ingredients, default_servings, recipe_text, shopping_ingredients, engine_version, created_at
     FROM meal_revisions WHERE meal_id = ? AND user_id = ? ORDER BY id`).run(toMealId, original.id, userId).changes;
-  if (copied === 0) recordRevision(toMealId, userId, 'baseline', snapshotFromRow(original), original.created_at || null);
+  if (copied === 0) recordRevision(toMealId, userId, 'baseline', snapshotOfMeal(original), original.created_at || null);
 }
 
 export function recordMealChange({ before, after, userId, revision, defaultSource }) {
@@ -114,52 +141,36 @@ export function recordMealChange({ before, after, userId, revision, defaultSourc
   // After an import in the form, what the user changed before saving is their edit.
   const source = validSource(revision?.source) || (engine ? 'edit' : defaultSource);
   const engineSource = validSource(revision?.engine?.source) || 'reparse';
-  const afterSnap = snapshotFromRow(after);
+  const engineOf = s => (s === 'restore' ? after.engine_version ?? null : RECIPE_ENGINE_VERSION);
+  const afterSnap = snapshotOfMeal(after);
   const lastRow = selectLast.get(after.id);
   let last = lastRow ? snapshotFromRow(lastRow) : null;
 
   db.transaction(() => {
     if (before) {
-      const beforeSnap = snapshotFromRow(before);
+      const beforeSnap = snapshotOfMeal(before);
       if (!last) {
-        if (same(beforeSnap, afterSnap) && !engine) return;
+        if (sameContent(beforeSnap, afterSnap) && !engine) return;
         recordRevision(after.id, userId, 'baseline', beforeSnap, before.created_at || null);
         last = beforeSnap;
-      } else if (!same(last, beforeSnap)) {
+      } else if (!sameContent(last, beforeSnap)) {
         // Changed by a path that records nothing (e.g. a script) — kept apart from this change.
         recordRevision(after.id, userId, 'other', beforeSnap);
         last = beforeSnap;
       }
     }
-    if (engine && !(last && same(last, engine))) {
-      recordRevision(after.id, userId, engineSource, engine);
+    if (engine && !(last && sameContent(last, engine))) {
+      recordRevision(after.id, userId, engineSource, engine, null, engineOf(engineSource));
       last = engine;
     }
-    if (!last || !same(last, afterSnap)) recordRevision(after.id, userId, source, afterSnap);
+    if (!last || !sameContent(last, afterSnap)) recordRevision(after.id, userId, source, afterSnap, null, engineOf(source));
+    // A new shopping list alone is no version of its own, the newest one just gets it.
+    else if (afterSnap.shopping_ingredients !== null) setShopping.run(afterSnap.shopping_ingredients, selectLast.get(after.id).id);
   })();
 }
 
 // ---------------------------------------------------------------------------------------------
 // History for the AI: what changed from version to version, the user's changes in full.
-
-/** Longest-common-subsequence diff of two string arrays → [{ op: ' '|'-'|'+', text }]. */
-export function diffLines(a, b) {
-  const n = a.length, m = b.length;
-  const dp = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0));
-  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) {
-    dp[i][j] = a[i] === b[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
-  }
-  const out = [];
-  let i = 0, j = 0;
-  while (i < n && j < m) {
-    if (a[i] === b[j]) { out.push({ op: ' ', text: a[i] }); i++; j++; }
-    else if (dp[i + 1][j] >= dp[i][j + 1]) out.push({ op: '-', text: a[i++] });
-    else out.push({ op: '+', text: b[j++] });
-  }
-  while (i < n) out.push({ op: '-', text: a[i++] });
-  while (j < m) out.push({ op: '+', text: b[j++] });
-  return out;
-}
 
 function ingredientLines(json) {
   let list = [];
@@ -169,7 +180,6 @@ function ingredientLines(json) {
     return `${i.section ? `[${i.section}] ` : ''}${amount} ${i.name}`.replace(/\s+/g, ' ').trim();
   });
 }
-const paragraphs = text => String(text || '').split(/\n\s*\n/).map(p => p.trim()).filter(Boolean);
 const clip = (s, n) => (s.length > n ? `${s.slice(0, n)} …` : s);
 
 function describeChange(prev, cur, isUser) {
@@ -225,9 +235,9 @@ function summarizeChange(prev, cur) {
   return out;
 }
 
-/** The history for the edit form: newest first, without the content. */
-export function listRevisions(mealId) {
-  const rows = db.prepare('SELECT * FROM meal_revisions WHERE meal_id = ? ORDER BY id').all(mealId);
+/** The history of a meal (row) for the edit form: newest first, without the content. */
+export function listRevisions(meal) {
+  const rows = db.prepare('SELECT * FROM meal_revisions WHERE meal_id = ? ORDER BY id').all(meal.id);
   return rows.map((row, idx) => {
     const isUser = USER_SOURCES.has(row.source);
     const summary = idx === 0 ? [] : summarizeChange(snapshotFromRow(rows[idx - 1]), snapshotFromRow(row));
@@ -235,8 +245,29 @@ export function listRevisions(mealId) {
       id: row.id, source: row.source, byUser: isUser, createdAt: row.created_at,
       engineVersion: row.engine_version, engineLabel: row.engine_version ? RECIPE_ENGINE_VERSIONS[row.engine_version] || null : null,
       summary,
+      // Nothing to go back to: the recipe is like this now.
+      current: sameContent(row, meal),
     };
   }).reverse();
+}
+
+/**
+ * One version of a meal (row) for „Wiederherstellen“ in the edit form, or null. `shoppingIngredients`
+ * is null when it is unknown (versions before 2026-12-22 with other ingredients than today) — the
+ * form then has it made from `ingredientText`. `changes` = compared with the saved recipe.
+ */
+export function getRevision(meal, revisionId) {
+  const row = db.prepare('SELECT * FROM meal_revisions WHERE id = ? AND meal_id = ?').get(revisionId, meal.id);
+  if (!row) return null;
+  const ingredients = parseList(row.ingredients);
+  const shopping = row.shopping_ingredients ?? (sameIngredients(row.ingredients, meal.ingredients) ? meal.shopping_ingredients || '[]' : null);
+  return {
+    id: row.id, createdAt: row.created_at,
+    name: row.name || '', ingredients, defaultServings: row.default_servings, recipeText: row.recipe_text || '',
+    shoppingIngredients: shopping === null ? null : parseList(shopping),
+    ingredientText: ingredientLinesForPrompt(ingredients),
+    changes: restoreChanges(meal, row),
+  };
 }
 
 /** The engine version of the newest version an engine (not the user) wrote, or null. */

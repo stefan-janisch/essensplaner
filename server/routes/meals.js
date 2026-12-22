@@ -11,7 +11,7 @@ import { validateExternalUrl, safeFetch, imageExtensionFromBytes, isValidFilenam
 import { parseNutrition } from '../nutritionMicros.js';
 import { parseSuppliedNutrition, withHighProteinTag } from '../nutritionEstimate.js';
 import { clampMinutes, normalizeWokCombo } from '../wok.js';
-import { recordMealChange, engineVersionForSave, copyRevisions, listRevisions } from '../mealRevisions.js';
+import { recordMealChange, engineVersionForSave, restoredEngineVersion, copyRevisions, getRevision, listRevisions } from '../mealRevisions.js';
 import { RECIPE_ENGINE_VERSION, RECIPE_ENGINE_VERSIONS } from '../recipeStyle.js';
 import { subRecipesForSave } from '../linkedRecipes.js';
 import { normalizeShoppingList } from '../utils/ingredientUnits.js';
@@ -239,6 +239,7 @@ router.put('/:id', (req, res) => {
     // Hidden is a wok-only state (Wokplaner): a wok that gets another category in the recipe form
     // would otherwise vanish from the wok window AND stay out of every recipe view.
     const hiddenValue = category !== undefined && category !== 'wok' ? 0 : meal.hidden_from_recipes;
+    const restoredEngine = restoredEngineVersion(meal, revision);
 
     db.prepare(`
       UPDATE meals SET name = ?, ingredients = ?, shopping_ingredients = ?, default_servings = ?, starred = ?, rating = ?, category = ?, tags = ?, recipe_url = ?, comment = ?, recipe_text = ?, prep_time = ?, total_time = ?, nutrition_per_serving = ?, portion_weight_g = ?, hidden_from_recipes = ?, engine_version = ?, sub_recipes = ?
@@ -260,7 +261,7 @@ router.put('/:id', (req, res) => {
       nutritionValue,
       portionWeightValue,
       hiddenValue,
-      engineVersionForSave(revision) ?? meal.engine_version,
+      restoredEngine !== undefined ? restoredEngine : engineVersionForSave(revision) ?? meal.engine_version,
       subRecipes !== undefined ? subRecipesForSave(subRecipes, req.userId, meal.id) : meal.sub_recipes,
       req.params.id,
       req.userId
@@ -280,11 +281,19 @@ router.get('/:id/revisions', (req, res) => {
   const meal = getMealForUser(req.params.id, req.userId);
   if (!meal) return res.status(404).json({ error: 'Mahlzeit nicht gefunden' });
   res.json({
-    revisions: listRevisions(meal.id),
+    revisions: listRevisions(meal),
     engineVersion: meal.engine_version ?? null,
     currentEngineVersion: RECIPE_ENGINE_VERSION,
     engineVersions: RECIPE_ENGINE_VERSIONS,
   });
+});
+
+// One version with its content: „Wiederherstellen“ fills the edit form with it, nothing is saved here.
+router.get('/:id/revisions/:revisionId', (req, res) => {
+  const meal = getMealForUser(req.params.id, req.userId);
+  const revision = meal && getRevision(meal, Number(req.params.revisionId));
+  if (!revision) return res.status(404).json({ error: 'Diesen Stand gibt es nicht mehr.' });
+  res.json(revision);
 });
 
 // --- Quick meals (eaten without recipe, e.g. canteen): nutrition only, optional plate photo ---

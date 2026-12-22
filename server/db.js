@@ -688,4 +688,14 @@ if (version < 36) {
   console.log('✓ Migration v36 complete');
 }
 
+if (version < 37) {
+  console.log('Running migration v37: shopping list in the recipe history...');
+  const revisionCols = db.prepare("PRAGMA table_info(meal_revisions)").all().map(c => c.name);
+  if (!revisionCols.includes('shopping_ingredients')) {
+    db.exec('ALTER TABLE meal_revisions ADD COLUMN shopping_ingredients TEXT');
+  }
+  db.pragma('user_version = 37');
+  console.log('✓ Migration v37 complete');
+}
+
 export default db;

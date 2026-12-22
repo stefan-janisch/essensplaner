@@ -3,12 +3,12 @@ import React, { useState, useRef, useMemo, useEffect, useId, useCallback } from 
 import type { ReactNode } from 'react';
 import {
   Camera, ChevronDown, CircleAlert, ClipboardPaste, ExternalLink, FileText, History, Link2, ArrowDownUp,
-  RefreshCw, ShoppingCart, Sparkles, Undo2, X,
+  RefreshCw, RotateCcw, ShoppingCart, Sparkles, Undo2, X,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { RECIPE_CATEGORIES } from '../constants/categories';
 import { TAG_GROUPS, parseTag } from '../constants/tags';
-import type { Meal, Ingredient, EngineSnapshot, MealRevisionInput, MealRevisionInfo, RevisionSource } from '../types/index.js';
+import type { Meal, Ingredient, EngineSnapshot, MealRevisionInput, MealRevisionInfo, MealRevisionDetail, RevisionSource } from '../types/index.js';
 import { sortByOrderOfUse } from '../utils/ingredientOrder';
 import { api } from '../api/client';
 import { RECIPE_ENGINE_VERSION, REVISION_SOURCE_LABELS, engineUpgradeText } from '../constants/recipeEngine';
@@ -92,6 +92,9 @@ type RevisionHistory = {
   revisions: MealRevisionInfo[]; engineVersion: number | null; currentEngineVersion: number;
   engineVersions: Record<string, string>;
 };
+/** „19.12.26, 14:30“ from the server's UTC time. */
+const revisionDate = (createdAt: string) =>
+  new Date(`${createdAt.replace(' ', 'T')}Z`).toLocaleString('de-AT', { dateStyle: 'short', timeStyle: 'short' });
 
 type ParsedRecipe = {
   name: string; ingredientText: string; recipeText: string; servings: number;
@@ -379,6 +382,10 @@ export const RecipeForm: React.FC<RecipeFormProps> = ({
   const [reparseError, setReparseError] = useState<string | null>(null);
   const [history, setHistory] = useState<RevisionHistory | null>(null);
   const [showHistory, setShowHistory] = useState(false);
+  // An earlier version loaded into the form from the history (not saved yet).
+  const [restored, setRestored] = useState<{ id: number; when: string; changes: string[]; shoppingFailed: boolean; undo: () => void } | null>(null);
+  const [restoringId, setRestoringId] = useState<number | null>(null);
+  const [restoreError, setRestoreError] = useState<string | null>(null);
   const [ingredientsNotice, setIngredientsNotice] = useState<string | null>(null);
   // 🧩 Recipes that go into this one: own ones, new ones (saved with this recipe), and components
   // an import found that still need a recipe.
@@ -640,6 +647,23 @@ export const RecipeForm: React.FC<RecipeFormProps> = ({
     ]);
   };
 
+  /** Remembers the recipe's content in the form; the returned function puts it back. */
+  const rememberContent = () => {
+    const before = { name, servings, ingredients, shoppingIngredients, recipeText, prepTime, totalTime, engineSnapshot };
+    return () => {
+      setName(before.name);
+      setServings(before.servings);
+      setIngredients(before.ingredients);
+      setShoppingIngredients(before.shoppingIngredients);
+      setRecipeText(before.recipeText);
+      setPrepTime(before.prepTime);
+      setTotalTime(before.totalTime);
+      setEngineSnapshot(before.engineSnapshot);
+      setReparseResult(null);
+      setRestored(null);
+    };
+  };
+
   /**
    * 🔄 Re-parse the saved recipe with the current engine: the server sends recipe, history and
    * source to the AI (server/recipeReparse.js); the form is filled in, nothing is saved yet.
@@ -647,7 +671,7 @@ export const RecipeForm: React.FC<RecipeFormProps> = ({
   const handleReparse = async () => {
     const mealId = initialData?.id;
     if (!mealId || reparsePhase) return;
-    const before = { name, servings, ingredients, shoppingIngredients, recipeText, prepTime, totalTime, engineSnapshot };
+    const undo = rememberContent();
     setReparseResult(null);
     setReparseError(null);
     setReparsePhase('thinking');
@@ -675,20 +699,8 @@ export const RecipeForm: React.FC<RecipeFormProps> = ({
         source: 'reparse', name: result.name, ingredients: parsedIngs.ingredients,
         defaultServings: result.servings, recipeText: result.recipeText,
       });
-      setReparseResult({
-        ...result,
-        undo: () => {
-          setName(before.name);
-          setServings(before.servings);
-          setIngredients(before.ingredients);
-          setShoppingIngredients(before.shoppingIngredients);
-          setRecipeText(before.recipeText);
-          setPrepTime(before.prepTime);
-          setTotalTime(before.totalTime);
-          setEngineSnapshot(before.engineSnapshot);
-          setReparseResult(null);
-        },
-      });
+      setRestored(null);
+      setReparseResult({ ...result, undo });
     } catch (error) {
       setReparseError(`Neu parsen hat nicht geklappt: ${errorText(error)}`);
     } finally {
@@ -714,6 +726,50 @@ export const RecipeForm: React.FC<RecipeFormProps> = ({
       } catch {
         setHistory(null);
       }
+    }
+  };
+
+  /**
+   * Back to an earlier version: fills the form with it, nothing is saved yet. Trying several
+   * versions in a row, „Rückgängig“ still leads to what was there before the first one.
+   */
+  const handleRestore = async (revision: MealRevisionInfo) => {
+    const mealId = initialData?.id;
+    if (!mealId || restoringId !== null) return;
+    const undo = restored?.undo ?? rememberContent();
+    setRestoreError(null);
+    setRestoringId(revision.id);
+    try {
+      const version = await api.get<MealRevisionDetail>(`/api/meals/${mealId}/revisions/${revision.id}`);
+      let shopping = version.shoppingIngredients;
+      let shoppingFailed = false;
+      if (!shopping) {
+        // Not recorded for this version: made from its ingredients. Without it the shopping list
+        // takes the recipe's own ingredients — never the list of the newer version.
+        try {
+          shopping = (await parseIngredientsWithAI(version.ingredientText)).shoppingIngredients || [];
+        } catch {
+          shopping = [];
+          shoppingFailed = true;
+        }
+      }
+      setName(version.name);
+      if (version.defaultServings) setServings(version.defaultServings);
+      setIngredients(version.ingredients.length > 0 ? toEditorRows(version.ingredients) : [emptyRow()]);
+      setShoppingIngredients(shopping);
+      setRecipeText(version.recipeText);
+      setEngineSnapshot({
+        source: 'restore', revisionId: version.id, name: version.name, ingredients: version.ingredients,
+        defaultServings: version.defaultServings ?? servings, recipeText: version.recipeText,
+      });
+      setErrors({});
+      setIngredientsNotice(null);
+      setReparseResult(null);
+      setRestored({ id: version.id, when: revisionDate(version.createdAt), changes: version.changes, shoppingFailed, undo });
+    } catch (error) {
+      setRestoreError(`Wiederherstellen hat nicht geklappt: ${errorText(error)}`);
+    } finally {
+      setRestoringId(null);
     }
   };
 
@@ -937,12 +993,13 @@ export const RecipeForm: React.FC<RecipeFormProps> = ({
         meal: {
           name: name.trim(),
           ingredients: validIngredients,
-          shoppingIngredients: validShoppingIngredients.length > 0 ? validShoppingIngredients : undefined,
+          // Emptied fields must be sent for an existing recipe — a missing one keeps the old value.
+          shoppingIngredients: validShoppingIngredients.length > 0 || initialData?.shoppingIngredients?.length ? validShoppingIngredients : undefined,
           defaultServings: servings || 1,
           starred: initialData?.starred ?? false,
           recipeUrl: recipeUrl || undefined,
           comment: comment.trim() || undefined,
-          recipeText: recipeText.trim() || undefined,
+          recipeText: recipeText.trim() || (initialData?.recipeText ? '' : undefined),
           category: category || undefined,
           tags: tags.length > 0 ? tags : undefined,
           rating: rating > 0 ? rating : undefined,
@@ -1103,7 +1160,7 @@ export const RecipeForm: React.FC<RecipeFormProps> = ({
         )}
         <div className="rf-engine-actions">
           {canReparse && (
-            <button type="button" className="rf-btn is-ai" onClick={handleReparse} disabled={Boolean(reparsePhase) || isParsing}
+            <button type="button" className="rf-btn is-ai" onClick={handleReparse} disabled={Boolean(reparsePhase) || isParsing || restoringId !== null}
               title={`Schickt Rezept, Verlauf${recipeUrl ? ' und Quelle' : ''} an die KI und schreibt es nach den aktuellen Regeln neu. Deine eigenen Änderungen bleiben erhalten.`}>
               {reparsePhase ? busyLabel(REPARSE_PHASE_LABELS[reparsePhase])
                 : <><RefreshCw size={15} aria-hidden /> {engineOld ? `Auf v${RECIPE_ENGINE_VERSION} umsteigen` : 'Neu parsen'}</>}
@@ -1145,6 +1202,18 @@ export const RecipeForm: React.FC<RecipeFormProps> = ({
           <p className="rf-hint">Bitte prüfen und dann speichern.</p>
         </div>
       )}
+      {restoreError && <InlineError>{restoreError}</InlineError>}
+      {restored && (
+        <div className="rf-engine-result" role="status">
+          <div className="rf-engine-result-head">
+            <strong>Stand vom {restored.when} geladen</strong>
+            <button type="button" className="rf-btn is-quiet" onClick={restored.undo}><Undo2 size={15} aria-hidden /> Rückgängig</button>
+          </div>
+          {restored.changes.length > 0 && <ul>{restored.changes.map((c, i) => <li key={i}>{c}</li>)}</ul>}
+          {restored.shoppingFailed && <p className="rf-hint">Die Einkaufsliste dazu ließ sich nicht erstellen. Eingekauft wird nach der Zutatenliste.</p>}
+          <p className="rf-hint">Foto, Tags, Zeiten, Notizen und verlinkte Rezepte bleiben, wie sie sind. Bitte prüfen und dann speichern.</p>
+        </div>
+      )}
       {importOpen && (
         <div className="rf-engine-panel">
           <p className="rf-hint">Füllt leere Felder aus der Quelle; die Zutatenliste wird ersetzt.</p>
@@ -1158,10 +1227,20 @@ export const RecipeForm: React.FC<RecipeFormProps> = ({
               <ol className="recipe-history">
                 {history.revisions.map(r => (
                   <li key={r.id} className={r.byUser ? 'by-user' : undefined}>
-                    <span className="recipe-history-when">{new Date(`${r.createdAt.replace(' ', 'T')}Z`).toLocaleString('de-AT', { dateStyle: 'short', timeStyle: 'short' })}</span>
-                    <span className="recipe-history-source">{REVISION_SOURCE_LABELS[r.source] ?? r.source}</span>
-                    {r.engineVersion != null && !r.byUser && <span className="recipe-history-engine" title={r.engineLabel ?? undefined}>v{r.engineVersion}</span>}
-                    {r.summary.length > 0 && <span className="recipe-history-summary">{r.summary.join(' · ')}</span>}
+                    <div className="recipe-history-text">
+                      <span className="recipe-history-when">{revisionDate(r.createdAt)}</span>
+                      <span className="recipe-history-source">{REVISION_SOURCE_LABELS[r.source] ?? r.source}</span>
+                      {r.engineVersion != null && !r.byUser && <span className="recipe-history-engine" title={r.engineLabel ?? undefined}>v{r.engineVersion}</span>}
+                      {r.summary.length > 0 && <span className="recipe-history-summary">{r.summary.join(' · ')}</span>}
+                    </div>
+                    {restored?.id === r.id ? <span className="recipe-history-state">geladen</span>
+                      : r.current ? <span className="recipe-history-state">wie gespeichert</span>
+                      : (
+                        <button type="button" className="rf-btn" onClick={() => handleRestore(r)} disabled={restoringId !== null || Boolean(reparsePhase) || isParsing}
+                          aria-label={`Stand vom ${revisionDate(r.createdAt)} wiederherstellen`}>
+                          {restoringId === r.id ? busyLabel('Lädt…') : <><RotateCcw size={14} aria-hidden /> Wiederherstellen</>}
+                        </button>
+                      )}
                   </li>
                 ))}
               </ol>
