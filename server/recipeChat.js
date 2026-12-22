@@ -4,13 +4,10 @@
  * `propose_recipe` tool (Responses API; Chat Completions refuses function tools together with
  * reasoning on the GPT-6 models). The user picks model and reasoning effort in the chat.
  *
- * The answer is streamed as NDJSON so long reasoning (effort xhigh/max) never runs into nginx's
- * 60 s read timeout, and the client can show what is happening:
- *   {type:'status', phase:'thinking'|'writing'|'proposal'}  {type:'reasoning', delta}
- *   {type:'text', delta}  {type:'ping'}  {type:'done', reply, proposal, meta}  {type:'error', error}
+ * The answer is streamed as NDJSON (server/chatStream.js, shared with the plan chat).
  */
 import { sanitizeLlmInput } from './utils/security.js';
-import { CHAT_MODELS, CHAT_DEFAULT_MODEL, CHAT_EFFORTS, CHAT_DEFAULT_EFFORT } from './aiModels.js';
+import { chatSettings, parseHistory, proposalChanges, streamChat } from './chatStream.js';
 import { withSectionLines } from './utils/ingredientLines.js';
 import { linkedRecipesNote } from './subRecipes.js';
 import { RECIPE_STYLE_RULES, INGREDIENT_ORDER_RULE } from './recipeStyle.js';
@@ -44,26 +41,9 @@ const trimAmount = n => String(Number((Number(n) || 0).toFixed(2)));
 export function parseRecipeChatRequest(body) {
   const { messages, mealContext, allowEdit, pendingProposal, goals } = body || {};
 
-  if (!Array.isArray(messages) || messages.length === 0 || messages.length > 20) {
-    return { error: 'messages muss ein Array mit 1-20 Einträgen sein' };
-  }
-  if (messages[messages.length - 1]?.role !== 'user') return { error: 'Letzte Nachricht muss vom Benutzer sein' };
-
-  const history = messages
-    .filter(m => m && (m.role === 'user' || m.role === 'assistant'))
-    .map(m => {
-      let content = sanitizeLlmInput(String(m.content || ''), m.role === 'user' ? 2000 : 5000);
-      // Earlier proposals travel as a short note: what it changed and what the user did with it.
-      const p = m.role === 'assistant' && m.proposal && typeof m.proposal === 'object' ? m.proposal : null;
-      if (p) {
-        const changes = Array.isArray(p.changes) ? p.changes.filter(c => typeof c === 'string').slice(0, 6).map(c => sanitizeLlmInput(c, 200)) : [];
-        const state = PROPOSAL_STATE_TEXT[m.proposalState] || PROPOSAL_STATE_TEXT.discarded;
-        content += `\n\n[Mein Vorschlag „${sanitizeLlmInput(String(p.name || ''), 200)}“${p.mode === 'variant' ? ' (als Variante)' : ''}: ${changes.join('; ') || 'ohne Stichpunkte'}. Status: ${state}]`;
-      }
-      return { role: m.role, content: content.trim() };
-    })
-    .filter(m => m.content.length > 0);
-  if (history.length === 0) return { error: 'Keine gültige Nachricht' };
+  const { history, error } = parseHistory(messages, (p, state) =>
+    `Mein Vorschlag „${sanitizeLlmInput(String(p.name || ''), 200)}“${p.mode === 'variant' ? ' (als Variante)' : ''}: ${proposalChanges(p)}. Status: ${PROPOSAL_STATE_TEXT[state] || PROPOSAL_STATE_TEXT.discarded}`);
+  if (error) return { error };
 
   if (!mealContext || typeof mealContext.name !== 'string' || !mealContext.name.trim()) {
     return { error: 'mealContext.name ist erforderlich' };
@@ -107,8 +87,7 @@ export function parseRecipeChatRequest(body) {
     allowEdit: !!allowEdit,
     pending,
     goals: formatNutrition(goals),
-    model: Object.hasOwn(CHAT_MODELS, body.model) ? body.model : CHAT_DEFAULT_MODEL,
-    effort: CHAT_EFFORTS.includes(body.effort) ? body.effort : CHAT_DEFAULT_EFFORT,
+    ...chatSettings(body),
   };
 }
 
@@ -241,94 +220,16 @@ export function createRecipeChatHandler({ openaiClient, logAiUsage }) {
   return async (req, res) => {
     const input = parseRecipeChatRequest(req.body);
     if (input.error) return res.status(400).json({ error: input.error });
-
-    res.writeHead(200, {
-      'Content-Type': 'application/x-ndjson; charset=utf-8',
-      'Cache-Control': 'no-cache, no-transform',
-      'X-Accel-Buffering': 'no', // nginx: pass each line through instead of buffering the response
+    await streamChat({
+      res, openaiClient,
+      model: input.model, effort: input.effort, history: input.history,
+      instructions: buildInstructions(input),
+      tools: input.allowEdit ? [PROPOSE_TOOL] : [],
+      proposeTool: PROPOSE_TOOL.name,
+      toProposal: args => toProposal(args, input.meal),
+      log: response => logAiUsage(req.userId, input.allowEdit ? 'recipe-chat-edit' : 'recipe-chat', response),
+      fallbackReply: 'Hier ist mein Vorschlag:',
+      label: 'Recipe chat',
     });
-    const send = obj => { if (!res.writableEnded) res.write(JSON.stringify(obj) + '\n'); };
-    // Keeps the connection busy while the model reasons silently (nginx read timeout: 60 s).
-    const ping = setInterval(() => send({ type: 'ping' }), 15000);
-    const abort = new AbortController();
-    res.on('close', () => { if (!res.writableEnded) abort.abort(); });
-    const started = Date.now();
-
-    try {
-      const stream = await openaiClient.responses.create({
-        model: CHAT_MODELS[input.model],
-        reasoning: { effort: input.effort, summary: 'auto' },
-        instructions: buildInstructions(input),
-        input: input.history,
-        ...(input.allowEdit ? { tools: [PROPOSE_TOOL], tool_choice: 'auto', parallel_tool_calls: false } : {}),
-        store: false,
-        stream: true,
-      }, { signal: abort.signal });
-
-      let text = '';
-      let reasoning = '';
-      let toolArgs = null;
-      let response = null;
-      for await (const ev of stream) {
-        switch (ev.type) {
-          case 'response.output_item.added':
-            if (ev.item?.type === 'reasoning') send({ type: 'status', phase: 'thinking' });
-            else if (ev.item?.type === 'message') send({ type: 'status', phase: 'writing' });
-            else if (ev.item?.type === 'function_call') send({ type: 'status', phase: 'proposal' });
-            break;
-          case 'response.reasoning_summary_text.delta':
-            reasoning += ev.delta;
-            send({ type: 'reasoning', delta: ev.delta });
-            break;
-          case 'response.reasoning_summary_part.done':
-            reasoning += '\n\n';
-            send({ type: 'reasoning', delta: '\n\n' });
-            break;
-          case 'response.output_text.delta':
-            text += ev.delta;
-            send({ type: 'text', delta: ev.delta });
-            break;
-          case 'response.output_item.done':
-            if (ev.item?.type === 'function_call' && ev.item.name === PROPOSE_TOOL.name) toolArgs = ev.item.arguments;
-            break;
-          case 'response.completed':
-          case 'response.incomplete':
-            response = ev.response;
-            break;
-          case 'response.failed':
-            throw new Error(ev.response?.error?.message || 'response.failed');
-          case 'error':
-            throw new Error(ev.message || 'stream error');
-        }
-      }
-
-      const cost = response ? logAiUsage(req.userId, input.allowEdit ? 'recipe-chat-edit' : 'recipe-chat', response) : null;
-      const proposal = toolArgs ? toProposal(toolArgs, input.meal) : null;
-      const reply = text.trim().slice(0, 5000);
-      if (!reply && !proposal) {
-        send({ type: 'error', error: response?.status === 'incomplete' ? 'Die Antwort wurde abgebrochen (zu lang). Bitte nochmal versuchen.' : 'Leere Antwort von der KI' });
-      } else {
-        send({
-          type: 'done',
-          reply: reply || 'Hier ist mein Vorschlag:',
-          proposal,
-          meta: {
-            model: input.model,
-            effort: input.effort,
-            seconds: Math.round((Date.now() - started) / 100) / 10,
-            reasoningTokens: response?.usage?.output_tokens_details?.reasoning_tokens ?? null,
-            costUsd: typeof cost === 'number' ? cost : null,
-          },
-          reasoning: reasoning.trim().slice(0, 8000) || undefined,
-        });
-      }
-    } catch (error) {
-      if (abort.signal.aborted) return; // the user pressed Stopp / closed the chat
-      console.error('Recipe chat error:', error);
-      send({ type: 'error', error: 'Fehler beim Chat' });
-    } finally {
-      clearInterval(ping);
-      res.end();
-    }
   };
 }
