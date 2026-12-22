@@ -1,7 +1,10 @@
-import { DndContext, DragOverlay, MouseSensor, TouchSensor, KeyboardSensor, useSensor, useSensors } from '@dnd-kit/core';
+import { DndContext, DragOverlay, MouseSensor, TouchSensor, KeyboardSensor, getClientRect, useSensor, useSensors } from '@dnd-kit/core';
 import type { DragEndEvent, DragStartEvent } from '@dnd-kit/core';
 import { useState, useMemo, useRef, type ReactNode } from 'react';
+import { Copy } from 'lucide-react';
+import { DragCopyContext } from '../context/DragCopyContext';
 import { useMealPlan } from '../context/MealPlanContext';
+import { useCopyKey } from '../hooks/useCopyKey';
 import { useIsMobile } from '../hooks/useIsMobile';
 import { useRoomBelow } from '../hooks/useRoomBelow';
 import { PlanHeader } from './PlanHeader';
@@ -16,6 +19,21 @@ import React from 'react';
 // Context to pass tap-to-add handler down to MenuPlanTable cells
 export const MenuAddContext = React.createContext<((date: string, mealType: MealType) => void) | null>(null);
 
+/**
+ * dnd-kit measures the chip on the pointer when it appears and adds the way of the pointer to that.
+ * If the browser is busy at that moment, the chip has already moved: the way counted twice and the
+ * meal landed rows below the pointer. So take the place from the wrapper, without its transform.
+ */
+const DRAG_MEASURING = {
+  dragOverlay: {
+    measure: (chip: HTMLElement) => {
+      const { width, height } = getClientRect(chip);
+      const { left, top } = getClientRect(chip.parentElement ?? chip, { ignoreTransform: true });
+      return { left, top, width, height, right: left + width, bottom: top + height };
+    },
+  },
+};
+
 interface PlanViewLayoutProps {
   onBack: () => void;
   onOpenPlan: (plan: MealPlan) => void;
@@ -29,6 +47,8 @@ export function PlanViewLayout({ onBack, onOpenPlan, children, planType = 'weekl
   const { addMealToSlot, moveEntry, activePlan, allMealsForActivePlan, defaultServings, targetsForDate } = useMealPlan();
   const isMobile = useIsMobile();
   const [activeMeal, setActiveMeal] = useState<Meal | null>(null);
+  const [movesEntry, setMovesEntry] = useState(false);
+  const copyKey = useCopyKey(movesEntry);
   const [shoppingOpen, setShoppingOpen] = useState(showShopping);
   const shoppingRef = useRef<HTMLDivElement>(null);
   const [addTarget, setAddTarget] = useState<{ date: string; mealType: MealType } | null>(null);
@@ -54,14 +74,22 @@ export function PlanViewLayout({ onBack, onOpenPlan, children, planType = 'weekl
   }, [addTarget, activePlan, allMealsForActivePlan, defaultServings, targetsForDate]);
 
   const handleDragStart = (event: DragStartEvent) => {
-    const meal = event.active.data.current?.meal;
-    if (meal) {
-      setActiveMeal(meal);
+    const data = event.active.data.current;
+    if (data?.meal) {
+      setActiveMeal(data.meal);
     }
+    // Recipes from the list are added anyway, only a planned meal can be moved or duplicated.
+    setMovesEntry(!!data?.entryId);
+    copyKey.start(data?.entryId ? event.activatorEvent : null);
+  };
+
+  const clearDrag = () => {
+    setActiveMeal(null);
+    setMovesEntry(false);
   };
 
   const handleDragEnd = (event: DragEndEvent) => {
-    setActiveMeal(null);
+    clearDrag();
 
     const { active, over } = event;
 
@@ -70,11 +98,12 @@ export function PlanViewLayout({ onBack, onOpenPlan, children, planType = 'weekl
     const dropData = over.data.current as { date: string; mealType: string } | undefined;
     if (!dropData) return;
 
-    const sourceData = active.data.current as { entryId?: number; sourceDate?: string; sourceMealType?: string } | undefined;
+    const sourceData = active.data.current as { entryId?: number; meal: Meal; servings?: number; sourceDate?: string; sourceMealType?: string } | undefined;
 
     if (sourceData?.entryId) {
       if (sourceData.sourceDate === dropData.date && sourceData.sourceMealType === dropData.mealType) return;
-      moveEntry(sourceData.entryId, dropData.date, dropData.mealType as MealType);
+      if (copyKey.heldRef.current) addMealToSlot(dropData.date, dropData.mealType as MealType, sourceData.meal.id, sourceData.servings);
+      else moveEntry(sourceData.entryId, dropData.date, dropData.mealType as MealType);
     } else {
       const mealId = active.id as string;
       addMealToSlot(dropData.date, dropData.mealType as MealType, mealId);
@@ -135,45 +164,40 @@ export function PlanViewLayout({ onBack, onOpenPlan, children, planType = 'weekl
   }
 
   return (
-    <DndContext sensors={sensors} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
-      <div className="plan-view-container">
-        {header}
+    <DndContext sensors={sensors} measuring={DRAG_MEASURING} onDragStart={handleDragStart} onDragEnd={handleDragEnd} onDragCancel={clearDrag}>
+      <DragCopyContext.Provider value={copyKey.held}>
+        <div className="plan-view-container">
+          {header}
 
-        <div className="meal-plan-grid">
-          <div className="meal-plan-grid-main" ref={mainRef}>
-            <MenuAddContext.Provider value={handleAddRequest}>
-              {children}
-            </MenuAddContext.Provider>
-          </div>
+          <div className="meal-plan-grid">
+            <div className="meal-plan-grid-main" ref={mainRef}>
+              <MenuAddContext.Provider value={handleAddRequest}>
+                {children}
+              </MenuAddContext.Provider>
+            </div>
 
-          <div className="meal-plan-grid-side" ref={sideRef}>
-            <MealHistory
-              tapMode={addTarget}
-              onTapSelect={handleTapSelect}
-              onCancelTap={closeAdd}
-              nutritionGap={nutritionGap}
-            />
-          </div>
+            <div className="meal-plan-grid-side" ref={sideRef}>
+              <MealHistory
+                tapMode={addTarget}
+                onTapSelect={handleTapSelect}
+                onCancelTap={closeAdd}
+                nutritionGap={nutritionGap}
+              />
+            </div>
 
-          <div className="meal-plan-grid-shopping" ref={shoppingRef}>
-            <ShoppingList expanded={shoppingOpen} onExpandedChange={setShoppingOpen} />
+            <div className="meal-plan-grid-shopping" ref={shoppingRef}>
+              <ShoppingList expanded={shoppingOpen} onExpandedChange={setShoppingOpen} />
+            </div>
           </div>
         </div>
-      </div>
+      </DragCopyContext.Provider>
 
-      <DragOverlay>
+      {/* A copy must not fly back to the original after the drop. */}
+      <DragOverlay style={{ cursor: copyKey.held ? 'copy' : 'grabbing' }} dropAnimation={copyKey.held ? null : undefined}>
         {activeMeal ? (
-          <div
-            style={{
-              padding: '12px 16px',
-              backgroundColor: 'var(--surface-0)',
-              border: '2px solid var(--accent)',
-              borderRadius: 'var(--radius-md)',
-              boxShadow: 'var(--shadow-lg)',
-              cursor: 'grabbing',
-            }}
-          >
-            <div style={{ fontWeight: 'bold', color: 'var(--text-h)' }}>{activeMeal.name}</div>
+          <div className="drag-chip">
+            {copyKey.held && <small><Copy size={14} aria-hidden /> Duplizieren</small>}
+            {activeMeal.name}
           </div>
         ) : null}
       </DragOverlay>

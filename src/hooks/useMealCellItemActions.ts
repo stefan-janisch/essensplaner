@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useContext, useState } from 'react';
 import { useDraggable } from '@dnd-kit/core';
+import { DragCopyContext } from '../context/DragCopyContext';
 import { useMealPlan } from '../context/MealPlanContext';
 import { showToast } from '../utils/toasts';
 import type { Meal, MealPlanEntry } from '../types/index.js';
@@ -15,13 +16,16 @@ export function useMealCellItemActions({ entry, meal }: UseMealCellItemActionsPr
   const [editServings, setEditServings] = useState(entry.servings);
   const [showRecipeCard, setShowRecipeCard] = useState(false);
 
+  const copying = useContext(DragCopyContext);
+  const storedServings = entry.baseServings ?? entry.servings;
+
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, isDragging } = useDraggable({
     id: `entry:${entry.id}`,
-    data: { entryId: entry.id, meal, sourceDate: entry.date, sourceMealType: entry.mealType },
+    data: { entryId: entry.id, meal, servings: storedServings, sourceDate: entry.date, sourceMealType: entry.mealType },
     disabled: !entry.enabled,
   });
 
-  const dragStyle = transform
+  const dragStyle = transform && !copying
     ? { transform: `translate3d(${transform.x}px, ${transform.y}px, 0)` }
     : undefined;
 
@@ -29,7 +33,7 @@ export function useMealCellItemActions({ entry, meal }: UseMealCellItemActionsPr
     removeEntry(entry.id);
     showToast({
       text: `„${meal.name}“ aus dem Plan genommen`,
-      action: { label: 'Rückgängig', onClick: () => addMealToSlot(entry.date, entry.mealType, entry.mealId, entry.baseServings ?? entry.servings) },
+      action: { label: 'Rückgängig', onClick: () => addMealToSlot(entry.date, entry.mealType, entry.mealId, storedServings) },
     }, 6000);
   };
 
@@ -52,7 +56,8 @@ export function useMealCellItemActions({ entry, meal }: UseMealCellItemActionsPr
     setNodeRef,
     setActivatorNodeRef,
     dragStyle,
-    isDragging,
+    /** Leaves its place: false while a copy is dragged. */
+    isDragging: isDragging && !copying,
     isEditing,
     setIsEditing,
     editServings,
