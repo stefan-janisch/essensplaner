@@ -17,6 +17,17 @@ export const COLOR_TEXT: Record<NutrientColor, string> = {
   red: 'var(--score-text-red)',
 };
 
+/**
+ * Tint for a recipe by its score, without steps: red up to 30, amber at 55, green from 80. Only for
+ * backgrounds and glows (`--tone` on recipe cards and rows); the number itself keeps COLOR_TEXT.
+ */
+export function scoreTone(score: number): string {
+  const share = (from: number) => Math.round(Math.min(1, Math.max(0, (score - from) / 25)) * 100);
+  return score < 55
+    ? `color-mix(in oklch, var(--mark-mid) ${share(30)}%, var(--mark-bad))`
+    : `color-mix(in oklch, var(--mark-good) ${share(55)}%, var(--mark-mid))`;
+}
+
 export const MACRO_COLORS = { protein: 'var(--macro-protein)', carbs: 'var(--macro-carbs)', fat: 'var(--macro-fat)' } as const;
 
 export const NUTRITION_KEYS: (keyof NutritionInfo)[] = ['kcal', 'protein', 'carbs', 'fat', 'fiber', 'sugar'];

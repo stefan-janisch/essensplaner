@@ -1,10 +1,13 @@
-import { CalendarPlus, Copy, Pencil, Share2, Star, Trash2 } from 'lucide-react';
+import { CalendarPlus, Copy, Pencil, Share2, Trash2 } from 'lucide-react';
+import type { CSSProperties } from 'react';
 import type { Meal } from '../types/index.js';
 import { formatValue, recipeFacts, wrappableName } from '../utils/displayFormat';
-import { computeProteinDensity, formatProteinDensity } from '../utils/nutritionScore';
+import { scoreTone } from '../utils/nutritionColors';
+import { computeNutritionScore, computeProteinDensity, formatProteinDensity } from '../utils/nutritionScore';
 import { shareRecipe } from '../utils/shareRecipe';
 import { ActionMenu } from './ActionMenu';
 import { HeartButton } from './HeartButton';
+import { RatingStars } from './RatingStars';
 import { ScoreInfo } from './ScoreInfo';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
@@ -23,7 +26,7 @@ export function ProteinFit({ meal, required }: { meal: Meal; required?: number }
 
 /**
  * Recipe card: the photo stays free except for the heart; every number carries its name. „In den
- * Plan“ is the main action, the rest is in the ⋯ menu.
+ * Plan“ is the main action, the rest is in the ⋯ menu. The card is tinted by its score (`--tone`).
  */
 export function RecipeCard({
   meal, onView, onEdit, onDelete, onDuplicate, onToggleStar, onAddToPlan, selected, onToggleSelect, compact, hideNutrition, dragHandleProps, requiredProteinDensity, note,
@@ -48,10 +51,12 @@ export function RecipeCard({
 }) {
   const n = hideNutrition ? undefined : meal.nutritionPerServing;
   const facts = recipeFacts(meal, hideNutrition);
+  const score = computeNutritionScore(n);
   const open = onToggleSelect ?? onView;
 
   return (
-    <article className={`recipe-card${selected ? ' is-selected' : ''}`} onClick={open} style={open ? undefined : { cursor: 'inherit' }}>
+    <article className={`recipe-card${score === null ? '' : ' has-tone'}${selected ? ' is-selected' : ''}`} onClick={open}
+      style={{ cursor: open ? undefined : 'inherit', '--tone': score === null ? undefined : scoreTone(score) } as CSSProperties}>
       <div className={`recipe-card-photo${compact ? ' recipe-card-photo-compact' : ''}`} style={dragHandleProps ? { cursor: 'grab' } : undefined} {...dragHandleProps}>
         {meal.photoUrl
           ? <img src={`${API_URL}${meal.photoUrl}`} alt="" loading="lazy" style={{ pointerEvents: 'none' }} />
@@ -67,11 +72,12 @@ export function RecipeCard({
         <h3 className="recipe-card-title">
           {onView && !onToggleSelect ? <button type="button" onClick={e => { e.stopPropagation(); onView(); }}>{wrappableName(meal.name)}</button> : wrappableName(meal.name)}
         </h3>
-        {facts && <p className="recipe-card-facts">{facts}</p>}
+        {(facts || !!meal.rating) && (
+          <div className="recipe-card-facts">{facts}{!!meal.rating && <RatingStars rating={meal.rating} size={16} />}</div>
+        )}
         <div className="recipe-card-values">
           {n && <span><strong>{formatValue(Math.round(n.protein))} g</strong> Protein</span>}
           {n && <ScoreInfo meal={meal} />}
-          {!!meal.rating && <span className="recipe-card-rating" title={`${meal.rating} von 5 Sternen`}><Star size={15} fill="currentColor" aria-hidden /> {meal.rating}</span>}
         </div>
         <ProteinFit meal={meal} required={requiredProteinDensity} />
         {note}

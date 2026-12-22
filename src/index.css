@@ -55,13 +55,13 @@
   /* Text in the brand colours (≥ 4.5:1 on the surfaces) */
   --text-primary: #38661f;
   --text-link: #38661f;
-  --text-star: #7d5b00;
   --text-step: #363d30;
   /* Bars and dots: grey while a day is open, then good or off target. Not for text (--score-text-*). */
   --mark-open: #a3ab97;
   --mark-good: #5f9a45;
   --mark-mid: #e09b2d;
   --mark-bad: #c8503f;
+  --mark-star: #b97f00;
   --tint-mid: #fdf1df;
   /* Calendar cells of the report: light enough for the day number in --text-h */
   --heat-good: #cfe3bf;
@@ -163,12 +163,12 @@
 
     --text-primary: #a6d489;
     --text-link: #a6d489;
-    --text-star: #e0be6e;
     --text-step: #d0d6c7;
     --mark-open: #6d7562;
     --mark-good: #7db45f;
     --mark-mid: #e0953f;
     --mark-bad: #d8666a;
+    --mark-star: #e8bb52;
     --tint-mid: rgba(224, 149, 63, 0.16);
     --heat-good: #35552a;
     --heat-mid: #6a4c17;

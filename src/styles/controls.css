@@ -85,10 +85,11 @@
 .heart-photo { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: rgba(20, 24, 16, 0.55); color: #fff; cursor: pointer; }
 .heart-photo:hover { background: rgba(20, 24, 16, 0.75); }
 .heart-photo.is-active { background: #fff; color: #a63d40; }
-.rating-stars { display: inline-flex; align-items: center; color: var(--text-star); }
-.rating-stars > span { display: inline-flex; padding: 0 1px; }
+.rating-stars { display: inline-flex; align-items: center; }
+.rating-stars > span { display: inline-flex; padding: 0 1px; color: var(--border-input); }
+.rating-stars > span.is-on { color: var(--mark-star); }
 .rating-stars button { display: grid; place-items: center; width: 30px; height: 36px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--border-input); cursor: pointer; }
-.rating-stars button.is-on, .rating-stars button:hover { color: var(--text-star); }
+.rating-stars button.is-on, .rating-stars button:hover { color: var(--mark-star); }
 .rating-stars small { margin-left: 8px; font-size: 13px; color: var(--text); }
 
 .score-btn { display: inline-block; padding: 2px 0; border: 0; border-radius: 4px; background: none; color: var(--text); font: inherit; line-height: 1.3; cursor: pointer; }
