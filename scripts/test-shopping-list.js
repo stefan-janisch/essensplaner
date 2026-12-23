@@ -60,6 +60,17 @@ try {
       assert.equal(p.formatPlannedAmount(meal, entry.servings), shown);
     });
   }
+  // The dialog announces what the plan will show with „Für große Esser“ (scalePlan: two digits).
+  for (const [amount, unit, factor, shown] of [
+    [6, 'Stück', 1.25, '7½ Stück'], [1, 'Packung', 1.25, '1¼ Packungen'], [4, 'Stück', 1.5, '6 Stück'],
+    [500, 'g', 1.25, '625 g'], [20, 'g', 1.25, '25 g'], [333, 'g', 1.25, '416 g'], [1, 'kg', 1.5, '1,5 kg'], [0.25, 'l', 1.5, '375 ml'],
+  ]) {
+    check(`plan ingredient ${amount} ${unit} × ${factor}`, () => {
+      const { meal, entry } = plan('Semmelknödel', amount, unit);
+      assert.equal(p.formatScaledAmount(amount, unit, factor), shown);
+      assert.equal(p.formatPlannedAmount(meal, Number((entry.servings * factor).toFixed(2))), shown);
+    });
+  }
   check('plan ingredient is bought, also together with recipes', () => {
     const { meal, entry } = plan('Semmelknödel', 6, 'Stück');
     const roast = { id: 'r', name: 'Schweinsbraten', defaultServings: 3, ingredients: [{ name: 'Semmelknödel', amount: 2, unit: 'Stück' }] };

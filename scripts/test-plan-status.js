@@ -92,7 +92,7 @@ try {
 
   // --- „Für große Esser“: recipes get bigger, the rest stays as entered ---
   const entry = (id, over = {}) => ({ id, date: D, mealType: 'lunch', mealId: 'm', servings: 4, enabled: true, ...over });
-  const mealOf = id => (id === 'quick' ? { isQuick: true } : {});
+  const mealOf = id => ({ quick: { isQuick: true }, ingredient: { isQuick: true, isIngredient: true } })[id] ?? {};
   const plan = (portionFactor, planEntries) => ({ id: 1, name: 'P', startDate: D, endDate: D, extras: [], portionFactor, entries: planEntries });
   const shown = (portionFactor, over) => scalePlan(plan(portionFactor, [entry(1, over)]), mealOf).entries[0];
   for (const [label, actual, expected] of [
@@ -101,6 +101,8 @@ try {
     ['stored portions stay known', shown(1.25).baseServings, 4],
     ['course of a menu', shown(1.25, { date: 'course_3', mealType: 'food' }).servings, 5],
     ['QuickMeal', shown(1.25, { mealId: 'quick' }).servings, 4],
+    ['single ingredient', shown(1.25, { mealId: 'ingredient', servings: 6 }).servings, 7.5],
+    ['single ingredient: stored amount stays known', shown(1.25, { mealId: 'ingredient', servings: 6 }).baseServings, 6],
     ['coffee', shown(1.25, { mealType: 'drinks', personal: true }).servings, 4],
     ['drink of a menu', shown(1.25, { mealType: 'drinks' }).servings, 4],
     ['„Zusätzlich einkaufen“', shown(1.25, { date: '_extras', mealType: 'misc' }).servings, 4],

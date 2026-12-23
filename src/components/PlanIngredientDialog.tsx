@@ -8,7 +8,8 @@ import { useIngredientSuggestions } from '../hooks/useIngredientSuggestions';
 import type { Meal, MealPlanEntry, MealType } from '../types/index.js';
 import { personsForDate } from '../utils/dayPersons';
 import { formatValue } from '../utils/displayFormat';
-import { formatPlannedAmount, parseAmountInput, plannedAmount } from '../utils/planIngredient';
+import { formatPlannedAmount, formatScaledAmount, parseAmountInput, plannedAmount, servingsForAmount, toIngredientAmount } from '../utils/planIngredient';
+import { mealPortionFactor, portionFactorLabel } from '../utils/planPortions';
 import { ModalPortal } from './Modal';
 
 const SLOT_LABELS: Partial<Record<MealType, string>> = {
@@ -18,6 +19,7 @@ const SLOT_LABELS: Partial<Record<MealType, string>> = {
 /**
  * A single ingredient for a meal of the plan („Semmelknödel, 6 Stück“): goes on the shopping list
  * and counts for the day. With `planned` it changes an ingredient that is in the plan already.
+ * The amount is the plain one; what „Für große Esser“ makes of it is said below the field.
  */
 export function PlanIngredientDialog({ date, mealType, planned, onClose, onSaved }: {
   date: string;
@@ -27,7 +29,7 @@ export function PlanIngredientDialog({ date, mealType, planned, onClose, onSaved
   onSaved?: () => void;
 }) {
   const { activePlan, defaultServings, ownRecipes, quickMeals, savePlanIngredient, estimateNutrition, estimatingMealIds } = useMealPlan();
-  const start = planned && plannedAmount(planned.meal, planned.entry.servings);
+  const start = planned && plannedAmount(planned.meal, planned.entry.baseServings ?? planned.entry.servings);
   const [name, setName] = useState(planned?.meal.name ?? '');
   const [amount, setAmount] = useState(start ? String(start.amount).replace('.', ',') : '');
   const [unit, setUnit] = useState(start?.unit ?? EXTRA_UNITS[0]);
@@ -45,6 +47,7 @@ export function PlanIngredientDialog({ date, mealType, planned, onClose, onSaved
   const isDay = /^\d{4}-\d{2}-\d{2}$/.test(date);
   const persons = personsForDate(activePlan, date, defaultServings);
   const value = parseAmountInput(amount);
+  const factor = mealPortionFactor(activePlan, mealType, { isQuick: true, isIngredient: true });
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -63,6 +66,11 @@ export function PlanIngredientDialog({ date, mealType, planned, onClose, onSaved
 
   const title = planned ? 'Zutat ändern' : 'Zutat hinzufügen';
   const nutrition = planned?.meal.nutritionPerServing;
+  // The nutrition follows the amount typed in, rounded as in scalePlan; another unit is another
+  // product with its own values.
+  const typed = value === null ? null : toIngredientAmount(value, unit);
+  const eaten = planned && (typed?.unit === start?.unit && typed
+    ? Number((servingsForAmount(planned.meal, typed.amount) * factor).toFixed(factor === 1 ? 4 : 2)) : planned.entry.servings);
   const estimating = !!planned && estimatingMealIds.has(planned.meal.id);
   const own = !!planned && quickMeals.some(m => m.id === planned.meal.id);
 
@@ -94,9 +102,14 @@ export function PlanIngredientDialog({ date, mealType, planned, onClose, onSaved
               </select>
             </label>
           </div>
+          {factor > 1 && value !== null && (
+            <p className="plan-ingredient-note" aria-live="polite">
+              {portionFactorLabel(factor)} für große Esser: <strong>{formatScaledAmount(value, unit, factor)}</strong> im Plan.
+            </p>
+          )}
           <p className="plan-ingredient-note" aria-live="polite">
             {!planned ? 'Kommt auf die Einkaufsliste. Die Nährwerte werden geschätzt und zählen beim Tag mit.'
-              : nutrition ? `${formatPlannedAmount(planned.meal, planned.entry.servings)}: ${formatValue(nutrition.kcal * planned.entry.servings)} kcal, ${formatValue(nutrition.protein * planned.entry.servings)} g Protein (geschätzt)`
+              : nutrition && eaten ? `${formatPlannedAmount(planned.meal, eaten)}: ${formatValue(nutrition.kcal * eaten)} kcal, ${formatValue(nutrition.protein * eaten)} g Protein (geschätzt)`
               : estimating ? 'Die Nährwerte werden gerade geschätzt.'
               : <>Noch ohne Nährwerte.{own && <> <button type="button" className="link-btn" onClick={() => { estimateNutrition(planned.meal.id).catch(() => setError('Die Nährwerte konnten nicht geschätzt werden.')); }}>Jetzt schätzen</button></>}</>}
           </p>

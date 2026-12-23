@@ -121,7 +121,7 @@ interface MealPlanContextType {
   deletePlan: (planId: number) => Promise<void>;
   renamePlan: (planId: number, name: string) => Promise<void>;
   updatePlanServings: (planId: number, servings: number) => Promise<void>;
-  /** „Für große Esser“: factor on every recipe of the plan (utils/planPortions.ts). */
+  /** „Für große Esser“: factor on every recipe and single ingredient of the plan (utils/planPortions.ts). */
   updatePlanPortionFactor: (planId: number, factor: number) => Promise<void>;
   archivePlan: (planId: number, archived: boolean) => Promise<void>;
   resetMealPlan: () => Promise<void>;
@@ -164,7 +164,8 @@ interface MealPlanContextType {
   addMealToSlot: (date: string, mealType: MealType, mealId: string, servingsOverride?: number) => void;
   /**
    * A single ingredient („Semmelknödel“, 6 Stück) for a slot; with `entry` it replaces that planned
-   * ingredient. Nutrition is estimated in the background. Throws when it could not be stored.
+   * ingredient. The amount is the plain one, before the plan's `portionFactor`. Nutrition is
+   * estimated in the background. Throws when it could not be stored.
    */
   savePlanIngredient: (date: string, mealType: MealType, item: { name: string; amount: number; unit: string }, entry?: MealPlanEntry) => Promise<void>;
   removeEntry: (entryId: number) => void;
@@ -1150,10 +1151,9 @@ export const MealPlanProvider: React.FC<{ children: ReactNode }> = ({ children }
     });
   }, [state.activePlanId, activePlan, updateActivePlanEntries]);
 
-  const updateEntryServings = useCallback((entryId: number, servings: number) => {
+  /** `stored`: portions before the plan's `portionFactor`. */
+  const storeEntryServings = useCallback((entryId: number, stored: number) => {
     if (!state.activePlanId) return;
-    const isScaled = shownPlan?.entries?.find(e => e.id === entryId)?.baseServings !== undefined;
-    const stored = toBaseServings(servings, isScaled ? planPortionFactor(shownPlan) : 1);
     // Optimistic
     updateActivePlanEntries(entries =>
       entries.map(e => e.id === entryId ? { ...e, servings: stored } : e)
@@ -1161,14 +1161,19 @@ export const MealPlanProvider: React.FC<{ children: ReactNode }> = ({ children }
     api.put(`/api/plans/${state.activePlanId}/entries/${entryId}`, { servings: stored }).catch(err => {
       console.error('Update entry servings failed:', err);
     });
-  }, [state.activePlanId, shownPlan, updateActivePlanEntries]);
+  }, [state.activePlanId, updateActivePlanEntries]);
+
+  const updateEntryServings = useCallback((entryId: number, servings: number) => {
+    const isScaled = shownPlan?.entries?.find(e => e.id === entryId)?.baseServings !== undefined;
+    storeEntryServings(entryId, toBaseServings(servings, isScaled ? planPortionFactor(shownPlan) : 1));
+  }, [shownPlan, storeEntryServings]);
 
   const savePlanIngredient = useCallback(async (date: string, mealType: MealType, item: { name: string; amount: number; unit: string }, entry?: MealPlanEntry) => {
     const { amount, unit } = toIngredientAmount(item.amount, item.unit);
     // Only another amount: the entry says it all (also for an ingredient a plan member entered).
     const current = entry && allMealsForActivePlan.find(m => m.id === entry.mealId);
     if (entry && current && current.name === item.name && plannedAmount(current, 1).unit === unit) {
-      updateEntryServings(entry.id, servingsForAmount(current, amount));
+      storeEntryServings(entry.id, servingsForAmount(current, amount));
       return;
     }
     const meal = await api.post<Meal>('/api/meals/ingredient', { name: item.name, unit });
@@ -1176,7 +1181,7 @@ export const MealPlanProvider: React.FC<{ children: ReactNode }> = ({ children }
     if (!meal.nutritionPerServing) estimateNutritionInBackground(meal.id);
     if (entry) removeEntry(entry.id);
     addMealToSlot(date, mealType, meal.id, servingsForAmount(meal, amount));
-  }, [allMealsForActivePlan, updateEntryServings, estimateNutritionInBackground, removeEntry, addMealToSlot]);
+  }, [allMealsForActivePlan, storeEntryServings, estimateNutritionInBackground, removeEntry, addMealToSlot]);
 
   // --- ☕ Coffee ---
 

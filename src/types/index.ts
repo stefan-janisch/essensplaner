@@ -388,7 +388,7 @@ export type MealPlan = {
   endDate: string | null;
   archived?: boolean;
   defaultServings?: number;
-  /** „Für große Esser“: every recipe is cooked this much bigger (1, 1.25, 1.5). */
+  /** „Für große Esser“: this much more of every recipe and single ingredient (1, 1.25, 1.5). */
   portionFactor?: number;
   entries: MealPlanEntry[];
   extras: ExtraItem[];

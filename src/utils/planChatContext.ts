@@ -210,7 +210,7 @@ function planText(snapshot: PlanSnapshot, refs: PlanRefs): string {
     `Heute: ${dayLabel(plan, today)} (${today})`,
     `Personen: ${plan.defaultServings ?? defaultPersons}${isMenu ? '' : ', soweit beim Tag nichts anderes steht'}`,
   ];
-  if (factor > 1) lines.push(`„Für große Esser“ ist an: Die App rechnet bei allen Rezepten ${portionFactorLabel(factor)} dazu (in Einkaufsliste und Nährwerten schon enthalten). Portionen hier und in Vorschlägen immer OHNE diesen Zuschlag.`);
+  if (factor > 1) lines.push(`„Für große Esser“ ist an: Die App rechnet bei allen Rezepten und einzelnen Zutaten ${portionFactorLabel(factor)} dazu (in Einkaufsliste und Nährwerten schon enthalten). Portionen und Mengen im Plan und in Vorschlägen immer OHNE diesen Zuschlag.`);
 
   for (const date of planSlots(plan)) {
     const persons = personsForDate(plan, date, defaultPersons);

@@ -12,8 +12,9 @@ router.use(requireAuth);
 // was deleted keep their last snapshot (history survives plan cleanup — agreed behavior).
 // persons = the day's own count if one is set for that date, else plan.default_servings,
 // falling back to user.default_servings.
-// servings = what is eaten: with the plan's portion_factor („Für große Esser“) for recipes, not for
-// QuickMeals, drinks and extras — the rule of src/utils/planPortions.ts, keep in step.
+// servings = what is eaten: with the plan's portion_factor („Für große Esser“) for recipes and
+// single ingredients, not for QuickMeals, drinks and extras — the rule of src/utils/planPortions.ts,
+// keep in step.
 // Personal entries (☕ coffee) are logged for their user — also in plans shared with them — and
 // count fully (persons = 1); other users' personal entries in the user's own plans are skipped.
 const upsertStmt = db.prepare(`
@@ -21,7 +22,8 @@ const upsertStmt = db.prepare(`
     (user_id, plan_id, entry_id, meal_id, meal_name, date, meal_type, servings, persons, nutrition_per_serving)
   SELECT
     @userId, e.plan_id, e.id, e.meal_id, m.name, e.date, e.meal_type,
-    CASE WHEN e.personal_user_id IS NOT NULL OR e.meal_type IN ('drinks', 'misc') OR m.is_quick = 1 THEN e.servings
+    CASE WHEN e.personal_user_id IS NOT NULL OR e.meal_type IN ('drinks', 'misc')
+           OR (m.is_quick = 1 AND m.is_ingredient = 0) THEN e.servings
          ELSE ROUND(e.servings * p.portion_factor, 2) END,
     CASE WHEN e.personal_user_id IS NOT NULL THEN 1
          ELSE COALESCE(dp.persons, p.default_servings, u.default_servings, 1) END,

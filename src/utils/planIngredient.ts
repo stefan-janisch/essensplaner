@@ -31,8 +31,20 @@ export function servingsForAmount(meal: Meal, amount: number): number {
 }
 
 /** „6 Stück“, „500 g“, „1,25 kg“, „2 Packungen“ — as entered, without kitchen rounding. */
-export function formatPlannedAmount(meal: Meal, servings: number): string {
-  const { amount, unit } = plannedAmount(meal, servings);
+export const formatPlannedAmount = (meal: Meal, servings: number): string => amountText(plannedAmount(meal, servings));
+
+/**
+ * What the plan will show for an amount typed in, with „Für große Esser“ on top (6 Stück at +25 % →
+ * „7½ Stück“). Rounded like the entry's portions in scalePlan: whole g/ml, hundredths of a piece.
+ */
+export function formatScaledAmount(amount: number, unit: string, factor: number): string {
+  const item = toIngredientAmount(amount, unit);
+  const base = item.unit === 'g' || item.unit === 'ml' ? 100 : 1;
+  const servings = round(round(item.amount / base, 4) * factor, 2);
+  return amountText({ amount: round(servings * base, 2), unit: item.unit });
+}
+
+function amountText({ amount, unit }: { amount: number; unit: string }): string {
   if (unit === 'g' && amount >= 1000) return formatIngredientAmount(amount / 1000, null, 'kg');
   if (unit === 'ml' && amount >= 1000) return formatIngredientAmount(amount / 1000, null, 'l');
   return formatIngredientAmount(amount, null, unit);

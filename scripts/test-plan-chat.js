@@ -61,7 +61,7 @@ try {
       entry(11, '2027-01-04', 'lunch', 'm1', 2.5, { baseServings: 2 }),
       entry(12, '2027-01-04', 'dinner', 'm3', 2.5, { baseServings: 2 }),
       entry(13, '2027-01-05', 'dinner', 'm4', 2.5, { baseServings: 2 }),
-      entry(14, '2027-01-05', 'dinner', 'm6', 6),
+      entry(14, '2027-01-05', 'dinner', 'm6', 7.5, { baseServings: 6 }),
       entry(15, '2027-01-04', 'breakfast', 'm3', 2.5, { baseServings: 2, enabled: false }),
       entry(16, '2027-01-04', 'drinks', 'm7', 2, { personal: true }),
       entry(17, '2027-01-06', 'lunch', 'f1', 2.5, { baseServings: 2 }),
@@ -87,6 +87,8 @@ try {
   const list = planShopping(snapshot);
   check('shopping list includes the portion factor', () =>
     assert.deepEqual(list.buy.find(i => i.name === 'Suppenfleisch').amounts, [{ amount: 625, unit: 'g' }]));
+  check('… for single ingredients too', () =>
+    assert.deepEqual(list.buy.find(i => i.name === 'Semmelknödel').amounts, [{ amount: 7.5, unit: 'Stück' }]));
   check('lines of one recipe only', () => {
     const soup = linesPerRecipe(list.buy).find(g => g.mealId === 'm1');
     assert.deepEqual([...soup.lines].sort(), ['Lauch', 'Sellerie', 'Suppenfleisch', 'Zwiebeln']);

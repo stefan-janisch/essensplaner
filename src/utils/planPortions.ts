@@ -2,10 +2,10 @@ import type { Meal, MealPlan, MealPlanEntry, MealType } from '../types/index.js'
 
 /**
  * „Für große Esser“: a plan's `portionFactor` cooks more of every recipe than one portion per
- * person. Stored entries keep their plain portions; MealPlanContext hands out plans with the factor
- * applied (`scalePlan`), so table, shopping list, recipe view, scores and optimizer all see what is
- * really cooked and eaten. The nutrition log applies the same rule in SQL
- * (server/routes/nutritionLogs.js — keep in step). Checks: scripts/test-plan-status.js.
+ * person, and buys more of the single ingredients planned beside them. Stored entries keep their
+ * plain portions; MealPlanContext hands out plans with the factor applied (`scalePlan`), so table,
+ * shopping list, recipe view, scores and optimizer all see what is really cooked and eaten. The
+ * nutrition log applies the same rule in SQL (server/routes/nutritionLogs.js — keep in step). Checks: scripts/test-plan-status.js.
  */
 
 /** Steps offered; the server accepts only these (server/routes/plans.js). */
@@ -20,23 +20,27 @@ export const planPortionFactor = (plan: Pick<MealPlan, 'portionFactor'> | null |
 /** 1.25 → „+25 %“; '' without extra. */
 export const portionFactorLabel = (factor: number): string => (factor > 1 ? `+${Math.round((factor - 1) * 100)} %` : '');
 
+type ScaledMeal = Pick<Meal, 'isQuick' | 'isIngredient'>;
+
 /**
- * Factor for one meal in the plan: recipes are scaled; QuickMeals (a plate from the canteen, a
- * single ingredient with its amount), drinks and „Zusätzlich einkaufen“ stay as entered.
+ * Factor for one meal in the plan: recipes and single ingredients („6 Stück Semmelknödel“ beside the
+ * roast) are scaled; QuickMeals (a plate from the canteen), drinks and „Zusätzlich einkaufen“ stay
+ * as entered.
  */
 export function mealPortionFactor(
   plan: Pick<MealPlan, 'portionFactor'> | null | undefined,
   mealType: MealType,
-  meal: Pick<Meal, 'isQuick'> | undefined,
+  meal: ScaledMeal | undefined,
 ): number {
-  return mealType === 'drinks' || mealType === 'misc' || meal?.isQuick ? 1 : planPortionFactor(plan);
+  const asEntered = mealType === 'drinks' || mealType === 'misc' || (meal?.isQuick && !meal.isIngredient);
+  return asEntered ? 1 : planPortionFactor(plan);
 }
 
 /** Portions as shown → as stored. Four digits, so that 5 at +50 % come back as 5 and not 4,99. */
 export const toBaseServings = (servings: number, factor: number): number => (factor === 1 ? servings : round(servings / factor, 4));
 
 /** The plan with its factor applied to the entries; `baseServings` keeps the stored portions. */
-export function scalePlan(plan: MealPlan, mealOf: (mealId: string) => Pick<Meal, 'isQuick'> | undefined): MealPlan {
+export function scalePlan(plan: MealPlan, mealOf: (mealId: string) => ScaledMeal | undefined): MealPlan {
   if (planPortionFactor(plan) === 1 || !plan.entries) return plan;
   const scaled = (entry: MealPlanEntry): MealPlanEntry => {
     const factor = entry.personal ? 1 : mealPortionFactor(plan, entry.mealType, mealOf(entry.mealId));

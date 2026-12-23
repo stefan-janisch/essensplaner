@@ -48,7 +48,7 @@ function PersonsForm({ plan }: { plan: MealPlan }) {
         <Choice label="Für große Esser" value={planPortionFactor(plan)}
           options={PORTION_FACTORS.map(f => ({ value: f, label: portionFactorLabel(f) || 'Normal' }))}
           onChange={f => updatePlanPortionFactor(plan.id, f)} />
-        <small>Mehr von jedem Rezept, beim Einkaufen, beim Kochen und in den Nährwerten. QuickMeals, einzelne Zutaten, Getränke und Extras bleiben gleich.</small>
+        <small>Mehr von jedem Rezept und jeder einzelnen Zutat, beim Einkaufen, beim Kochen und in den Nährwerten. QuickMeals, Getränke und Extras bleiben gleich.</small>
       </div>
     </>
   );
