@@ -1107,7 +1107,7 @@ export const RecipeForm: React.FC<RecipeFormProps> = ({
                 </button>
               )}
             </div>
-            <input ref={imageImportInputRef} type="file" accept="image/*" capture="environment" multiple hidden onChange={handleImageImportSelect} />
+            <input ref={imageImportInputRef} type="file" accept="image/*" multiple hidden onChange={handleImageImportSelect} />
             <div className="rf-actions-end">
               <button type="button" className="rf-btn is-ai is-solid" onClick={handleParseFromImages} disabled={importImages.length === 0 || isParsing}>
                 {isParsing ? busyLabel('Liest…') : importImages.length > 1 ? `Rezept aus ${importImages.length} Fotos erkennen` : 'Rezept erkennen'}
