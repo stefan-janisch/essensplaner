@@ -36,3 +36,41 @@ export function isBasicSeasoning(name) {
   return words.some(w => BASIC_SEASONINGS.has(w))
     && words.every(w => BASIC_SEASONINGS.has(w) || SEASONING_QUALIFIERS.has(w));
 }
+
+// Plain water stays in the recipe but is never bought (tap water). Bottled or flavoured waters
+// (Mineralwasser, Sodawasser, Kokoswasser, Rosenwasser, Tonic Water) and "Wasser oder Brühe" stay
+// on the list. Client copy: isPlainWater in src/utils/shoppingListAggregator.ts — keep both in step.
+const WATER_WORDS = new Set(['wasser', 'leitungswasser', 'trinkwasser', 'eiswasser', 'kochwasser', 'nudelwasser', 'pastawasser', 'salzwasser', 'water']);
+const WATER_QUALIFIERS = new Set([
+  'kalt', 'kaltes', 'kalter', 'kalte', 'kaltem', 'eiskalt', 'eiskaltes', 'eiskaltem', 'kühl', 'kühles', 'lauwarm', 'lauwarmes', 'lauwarmem',
+  'warm', 'warmes', 'warmem', 'heiß', 'heißes', 'heißem', 'heiss', 'heisses', 'kochend', 'kochendes', 'kochendem', 'siedend', 'siedendes',
+  'zimmerwarm', 'zimmerwarmes', 'gefiltert', 'gefiltertes', 'abgekocht', 'abgekochtes', 'frisch', 'frisches', 'etwas', 'mehr', 'extra',
+  'cold', 'iced', 'ice', 'hot', 'boiling', 'lukewarm', 'warm', 'tap', 'filtered', 'room', 'temperature', 'more', 'plus',
+]);
+
+/** True for plain water ("Wasser", "heißes Wasser", "Wasser (bei Bedarf mehr)", "Eiswasser zum Abschrecken"). */
+export function isPlainWater(name) {
+  const base = String(name || '').toLowerCase()
+    .replace(/\([^)]*\)/g, ' ').split(/[,;]/)[0]
+    .replace(/\s(?:für|zum|zur|zu|nach|bei|als|falls|wenn|optional|for|to|as|if)\b.*$/, '');
+  const words = base.replace(/[.:+/–-]/g, ' ').split(/\s+/).filter(Boolean);
+  return words.some(w => WATER_WORDS.has(w)) && words.every(w => WATER_WORDS.has(w) || WATER_QUALIFIERS.has(w));
+}
+
+// "(Note 2)", "siehe Hinweis 3", "Anmerkung 1 und 4": the source's numbered notes. Their content
+// goes into the recipe text, where the clean-up rewrites it without numbers — so a number left in
+// an ingredient name or subheading would point nowhere.
+const NOTE_REF_RE = /\s*[,;]?\s*\b(?:siehe|s\.|vgl\.|see)?\s*\b(?:hinweise?|anmerkung(?:en)?|fußnote|notiz|notes?)\s*(?:nr\.\s*)?\d+[a-z]?(?:\s*(?:,|und|&|and|\/)\s*\d+[a-z]?)*\b/gi;
+
+/** An ingredient name or subheading without references to numbered notes of the source. */
+export function stripNoteRefs(text) {
+  const out = String(text ?? '').replace(NOTE_REF_RE, '')
+    .replace(/\(\s*[,;]?\s*\)/g, '')
+    .replace(/\(\s*[,;]\s*/g, '(')
+    .replace(/\s*[,;]\s*\)/g, ')')
+    .replace(/\s{2,}/g, ' ')
+    .replace(/\s+([,;)])/g, '$1')
+    .replace(/[\s,;]+$/, '')
+    .trim();
+  return out || String(text ?? '').trim();
+}

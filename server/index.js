@@ -11,7 +11,7 @@ import multer from 'multer';
 import OpenAI from 'openai';
 import { DEFAULT_MODEL, SMALL_MODEL } from './aiModels.js';
 import { componentHeadings, buildSectionMessages, sectionsFromAnswer } from './ingredientGroups.js';
-import { ALLOWED_DISPLAY_UNITS, ALLOWED_SHOPPING_UNITS, aliasUnit, canonicalUnit, toShoppingUnit, kitchenRound, normalizeGarlic, fixShoppingOutliers } from './utils/ingredientUnits.js';
+import { ALLOWED_DISPLAY_UNITS, ALLOWED_SHOPPING_UNITS, aliasUnit, canonicalUnit, toShoppingUnit, kitchenRound, normalizeGarlic, fixShoppingOutliers, parseFactor } from './utils/ingredientUnits.js';
 import { RECIPE_STYLE_RULES, AUSTRIAN_TERMS_DOC, INGREDIENT_ORDER_RULE, buildCleanRecipeMessages, stripQuantityMarkers } from './recipeStyle.js';
 import { createRecipeChatHandler } from './recipeChat.js';
 import { createPlanChatHandler, planChatCheckHandler } from './planChat.js';
@@ -49,7 +49,7 @@ import {
   RECIPE_TAGS_DOC, decodeHtmlBody, extractJsonLdRecipe, extractChefStepsRecipe, importFromJsonLd, finalizeAiImport, jsonLdTimes, WHOLE_RECIPE_SERVINGS_RULE,
   parseYieldServings, pickJsonLdImage, metaImageUrl, resolvePhotoUrl, siteNamesOf, stripHtmlBoilerplate,
 } from './recipeImport.js';
-import { isBasicSeasoning } from './utils/ingredientLines.js';
+import { isBasicSeasoning, isPlainWater, stripNoteRefs } from './utils/ingredientLines.js';
 import {
   WOK_MODEL, WOK_RECOGNIZE_PROMPT, normalizeWokRequest, prepareSaucePart, buildWokUserMessage, buildWokMessages,
   parseWokResult, parseRecognizeResult, composeWokIngredients, buildWokCombo,
@@ -851,7 +851,7 @@ Antworte NUR mit einer einzigen Zahl (dem Faktor). Keine Einheit, kein Text. Wen
     logAiUsage(userId, 'convert-units', completion);
 
     const factorText = completion.choices[0]?.message?.content?.trim() || '0';
-    const factor = parseFloat(factorText) || 0;
+    const factor = parseFactor(factorText);
 
     if (factor > 0 && factor < 1000000) {
       insert.run(normalizedName, safeFromUnit, safeToUnit, factor);
@@ -1070,14 +1070,16 @@ Erlaubte Einheiten: "g", "ml", "Stück" (sowie "cup" für US-Cups — die werden
           // Shopping amounts are always rounded; recipe amounts only when converted here.
           const roundAmount = x => ((converted || isShopping) && (unit === 'g' || unit === 'ml') ? kitchenRound(x) : Math.round(x * 100) / 100);
           amount = roundAmount(amount);
-          const result = isShopping ? { name, amount, unit } : normalizeGarlic({ name, amount, unit });
+          // „(Hinweis 2)“: the notes of the source become part of the recipe text, without numbers.
+          const cleanName = stripNoteRefs(name);
+          const result = isShopping ? { name: cleanName, amount, unit } : normalizeGarlic({ name: cleanName, amount, unit });
           if (amountMax != null) {
             amountMax = roundAmount(amountMax);
             if (amountMax > amount) result.amountMax = amountMax;
           }
           // Subheading of the recipe view ("Für den Teig"); the shopping list is one flat list.
           if (!isShopping && typeof ing.section === 'string') {
-            const section = ing.section.replace(/\s+/g, ' ').replace(/:\s*$/, '').trim().slice(0, 80);
+            const section = stripNoteRefs(ing.section.replace(/\s+/g, ' ').replace(/:\s*$/, '').trim()).slice(0, 80);
             if (section) result.section = section;
           }
           return result;
@@ -1088,6 +1090,8 @@ Erlaubte Einheiten: "g", "ml", "Stück" (sowie "cup" für US-Cups — die werden
           // Salz/Pfeffer (auch „Schwarzer Pfeffer, gemahlen“, „Meersalz“) nur aus der Einkaufsliste
           // entfernen — in der Rezeptanzeige behalten.
           if (isShopping && isBasicSeasoning(nameLower)) return false;
+          // Wasser ebenso: Kochzutat ja, Einkauf nein (Mineralwasser, Kokoswasser … bleiben).
+          if (isShopping && isPlainWater(nameLower)) return false;
           return true;
         });
 

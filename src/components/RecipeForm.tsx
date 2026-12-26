@@ -10,6 +10,7 @@ import { RECIPE_CATEGORIES } from '../constants/categories';
 import { TAG_GROUPS, parseTag } from '../constants/tags';
 import type { Meal, Ingredient, EngineSnapshot, MealRevisionInput, MealRevisionInfo, MealRevisionDetail, RevisionSource } from '../types/index.js';
 import { sortByOrderOfUse } from '../utils/ingredientOrder';
+import { withWaterFromSteps } from '../utils/plainWater';
 import { api } from '../api/client';
 import { RECIPE_ENGINE_VERSION, REVISION_SOURCE_LABELS, engineUpgradeText } from '../constants/recipeEngine';
 import { compressImage } from '../utils/image';
@@ -201,8 +202,9 @@ async function parseIngredientsWithAI(ingredientText: string): Promise<{ ingredi
 
 /**
  * An imported list for its final text: grouped under the text's components („### Teig“) when the
- * source gave one flat list (POST /api/ingredient-sections), then in order of use. `changed` =
- * the list differs from the parsed one. A failed call keeps the list flat.
+ * source gave one flat list (POST /api/ingredient-sections), plus the water the steps use when the
+ * source listed none (never bought: plainWater.ts), then in order of use. `changed` = the list
+ * differs from the parsed one. A failed call keeps the list flat.
  */
 async function organizeImportedIngredients(list: Ingredient[], recipeText: string): Promise<{ ingredients: Ingredient[]; changed: boolean }> {
   let ingredients = list;
@@ -216,8 +218,9 @@ async function organizeImportedIngredients(list: Ingredient[], recipeText: strin
       if (sections?.length === list.length) { ingredients = withSections(list, sections, headings); grouped = true; }
     } catch { /* stays one list */ }
   }
-  const sorted = sortByOrderOfUse(ingredients, recipeText);
-  return { ingredients: sorted.ingredients, changed: grouped || sorted.changed };
+  const water = withWaterFromSteps(ingredients, recipeText);
+  const sorted = sortByOrderOfUse(water.ingredients, recipeText);
+  return { ingredients: sorted.ingredients, changed: grouped || water.added || sorted.changed };
 }
 
 /**

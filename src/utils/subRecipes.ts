@@ -1,4 +1,5 @@
 import type { Ingredient, Meal, MealRevisionInput, SubRecipe } from '../types/index.js';
+import { isPlainWater } from './plainWater';
 
 /**
  * Linked recipes („Butter Chicken“ contains „Tandoori Chicken“): `meal.subRecipes`, stored and
@@ -22,7 +23,14 @@ export function recipeParts(meal: Meal, byId: MealLookup, factor = 1, path: stri
 
 export const mealLookup = (meals: Meal[]): MealLookup => new Map(meals.map(m => [m.id, m]));
 
-const shoppingOf = (meal: Meal): Ingredient[] => (meal.shoppingIngredients?.length ? meal.shoppingIngredients : meal.ingredients);
+/**
+ * What to buy for one recipe: its shopping list, else (old recipes) its ingredients — without
+ * plain water, which older lists still carry. A planned single ingredient is bought as chosen.
+ */
+export const shoppingOf = (meal: Meal): Ingredient[] => {
+  const list = meal.shoppingIngredients?.length ? meal.shoppingIngredients : meal.ingredients;
+  return meal.isIngredient ? list : list.filter(ing => !isPlainWater(ing.name));
+};
 
 /** Everything to buy for the dish, linked recipes included (amounts as stored, not scaled). */
 export const shoppingIngredientsWithLinked = (meal: Meal, byId: MealLookup): Ingredient[] =>

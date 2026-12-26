@@ -383,6 +383,41 @@ export function withWprmGroupHeadings(lines, html) {
   return out;
 }
 
+/**
+ * The „Recipe Notes“ of a WP Recipe Maker card as plain lines ("- …"), '' if there are none.
+ * WPRM keeps them out of the JSON-LD, while the ingredient lines still point to them („Note 2“).
+ */
+export function extractWprmNotes(html) {
+  const start = html.search(/<div[^>]*class="[^"]*\bwprm-recipe-notes\b(?!-)[^"]*"[^>]*>/);
+  if (start < 0) return '';
+  const tags = /<\/?div\b[^>]*>/gi;
+  tags.lastIndex = start;
+  let depth = 0;
+  let end = -1;
+  for (let m = tags.exec(html); m; m = tags.exec(html)) {
+    depth += m[0][1] === '/' ? -1 : 1;
+    if (depth === 0) { end = m.index; break; }
+  }
+  if (end < 0) return '';
+  const text = decodeHtmlEntities(html.slice(start, end)
+    .replace(/<(?:p|br|li|div|h\d)\b[^>]*>|<span[^>]*display:\s*block[^>]*>/gi, '\n')
+    .replace(/<[^>]+>/g, ' '));
+  return text.split('\n')
+    .map(line => line.replace(/\s+/g, ' ').trim())
+    // Numbered like steps ("3.Lemon zest"), which the clean-up must not take for steps.
+    .map(line => line.replace(/^\d{1,2}\s*[.)]\s*/, ''))
+    .filter(line => /\p{L}{2}/u.test(line))
+    .map(line => `- ${line}`)
+    .join('\n')
+    .slice(0, 5000);
+}
+
+/** The steps, followed by the source's notes under „## Hinweise der Quelle“ when it has some. */
+export function withSourceNotes(steps, html) {
+  const notes = html ? extractWprmNotes(html) : '';
+  return notes ? `${steps}\n\n## Hinweise der Quelle\n\n${notes}` : steps;
+}
+
 // ---------------------------------------------------------------------------------------------
 // ChefSteps (Next.js page data)
 
@@ -806,7 +841,8 @@ export async function importFromJsonLd({ jsonLd, html, pageUrl, existingTagsList
   if (ingredientsLackAmounts(ingredientText.split('\n'))) return { fallback: 'JSON-LD ingredients have no amounts' };
 
   // Sources read from page data (ChefSteps) bring their steps already formatted.
-  const recipeText = (jsonLd.instructionsText ?? jsonLdInstructionsToText(recipe.recipeInstructions)).slice(0, 20000);
+  // The notes of a WPRM card, which the JSON-LD leaves out: the clean-up works them in.
+  const recipeText = withSourceNotes(jsonLd.instructionsText ?? jsonLdInstructionsToText(recipe.recipeInstructions), html).slice(0, 20000);
   let servings = parseYieldServings(recipe.recipeYield);
   const photoUrl = pickJsonLdImage(recipe.image, nodes, pageUrl) ?? metaImageUrl(html, pageUrl);
   const { prepTime, totalTime } = jsonLdTimes(recipe);

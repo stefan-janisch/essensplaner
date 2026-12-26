@@ -1,6 +1,6 @@
-import type { Ingredient, Meal, MealPlanEntry, ExtraItem } from '../types/index.js';
+import type { Meal, MealPlanEntry, ExtraItem } from '../types/index.js';
 import { toAustrianName } from './austrianTerms';
-import { mealLookup, recipeParts } from './subRecipes';
+import { mealLookup, recipeParts, shoppingOf } from './subRecipes';
 import { formatQuantity, roundMetric } from './recipeQuantities';
 
 /**
@@ -78,8 +78,6 @@ export function toShoppingUnit(amount: number, unit: string | undefined): { amou
   return scaled ? { amount: amount * scaled[1], unit: scaled[0] } : { amount, unit: raw };
 }
 
-const shoppingOf = (meal: Meal): Ingredient[] =>
-  (meal.shoppingIngredients?.length ? meal.shoppingIngredients : meal.ingredients);
 
 /** „Enthalten in“ of an ingredient planned on its own: its day, not its own name once more. */
 const plannedAlone = (date: string) => {

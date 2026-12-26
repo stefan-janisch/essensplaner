@@ -14,7 +14,7 @@ import { DEFAULT_MODEL } from './aiModels.js';
 import { safeFetch, validateExternalUrl, sanitizeLlmInput } from './utils/security.js';
 import {
   decodeHtmlBody, extractJsonLdRecipe, extractChefStepsRecipe, jsonLdIngredientLines,
-  jsonLdInstructionsToText, withWprmGroupHeadings, stripHtmlBoilerplate, htmlToText, jsonLdText,
+  jsonLdInstructionsToText, withWprmGroupHeadings, withSourceNotes, stripHtmlBoilerplate, htmlToText, jsonLdText,
   yieldText, clampMinutes,
 } from './recipeImport.js';
 import {
@@ -55,7 +55,7 @@ export async function fetchSourceRecipe(url) {
   if (jsonLd) {
     const { recipe } = jsonLd;
     const lines = withWprmGroupHeadings(jsonLdIngredientLines(recipe), html);
-    const steps = jsonLd.instructionsText ?? jsonLdInstructionsToText(recipe.recipeInstructions);
+    const steps = withSourceNotes(jsonLd.instructionsText ?? jsonLdInstructionsToText(recipe.recipeInstructions), html);
     if (lines.length && steps) {
       const yieldInfo = yieldText(recipe.recipeYield);
       const text = [

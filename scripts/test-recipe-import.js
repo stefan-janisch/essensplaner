@@ -15,11 +15,11 @@ import {
   parseYieldServings, pickJsonLdImage, metaImageUrl, cleanRecipeName, decodeHtmlEntities, jsonLdText,
   parseIsoDurationMinutes, jsonLdTimes, normalizeCuisine, cuisineTags, normalizeTags, extractJsonLdRecipe,
   jsonLdAuthorNames, jsonLdIngredientLines, decodeHtmlBody, stripHtmlBoilerplate, importFromJsonLd,
-  finalizeAiImport, extractWprmIngredientGroups, siteNamesOf, ingredientsLackAmounts,
+  finalizeAiImport, extractWprmIngredientGroups, extractWprmNotes, withSourceNotes, siteNamesOf, ingredientsLackAmounts,
   chefStepsMarkupToText, chefStepsParagraphs, chefStepsIngredientLine, chefStepsInstructionsText, extractChefStepsRecipe,
 } from '../server/recipeImport.js';
-import { isBasicSeasoning } from '../server/utils/ingredientLines.js';
-import { kitchenRound, aliasUnit, normalizeGarlic, normalizeShoppingItem, normalizeShoppingList, fixShoppingOutliers } from '../server/utils/ingredientUnits.js';
+import { isBasicSeasoning, stripNoteRefs } from '../server/utils/ingredientLines.js';
+import { kitchenRound, aliasUnit, normalizeGarlic, normalizeShoppingItem, normalizeShoppingList, fixShoppingOutliers, parseFactor } from '../server/utils/ingredientUnits.js';
 import { componentHeadings, buildSectionMessages, sectionsFromAnswer } from '../server/ingredientGroups.js';
 import { collectRecipeLinks, linksFromText, mayNeedOtherRecipe, parseDetection, findSubRecipes, linkedRecipesNote } from '../server/subRecipes.js';
 
@@ -135,6 +135,36 @@ await check('basic salt/pepper (shopping list)', () => {
     'salzige Snacks', 'Fleur de Sel', 'Kräutersalz', 'Paprika', 'Salzbrezeln']) {
     assert.ok(!isBasicSeasoning(name), `${name} should stay`);
   }
+});
+
+await check('conversion factors in German notation', () => {
+  for (const [text, want] of [['0,45', 0.45], ['0.067', 0.067], ['1', 1], ['ca. 0,55 g', 0.55], ['0', 0], ['', 0], ['keine Ahnung', 0]])
+    assert.equal(parseFactor(text), want, text);
+});
+
+await check('references to numbered notes are dropped', () => {
+  for (const [name, clean] of [
+    ['Marillen getrocknet, ganz (alternativ Oliven, Hinweis 2)', 'Marillen getrocknet, ganz (alternativ Oliven)'],
+    ['Zitronenabrieb (von 1 Zitrone; alternativ Salzzitronen, Hinweis 3)', 'Zitronenabrieb (von 1 Zitrone; alternativ Salzzitronen)'],
+    ['Lammfleisch zur Wahl (Hinweis 1)', 'Lammfleisch zur Wahl'],
+    ['Mandelstifte, geröstet (siehe Anmerkung 5)', 'Mandelstifte, geröstet'],
+    ['Cayennepfeffer (für weniger Schärfe reduzieren, Note 4)', 'Cayennepfeffer (für weniger Schärfe reduzieren)'],
+    ['Butter (Hinweise 2 und 3), weich', 'Butter, weich'],
+    ['Paprikapulver mit rauchiger Note', 'Paprikapulver mit rauchiger Note'],
+    ['Eier (Größe M)', 'Eier (Größe M)'],
+  ]) assert.equal(stripNoteRefs(name), clean, name);
+});
+
+await check('WPRM notes come along with the steps', () => {
+  const card = `<div class="wprm-recipe-notes-container"><h3 class="wprm-recipe-header">Recipe Notes:</h3><div class="wprm-recipe-notes">`
+    + `<span style="display: block;"><strong>1. Lamb shoulder</strong> is a tough cut &ndash; trim it.</span><div class="wprm-spacer"></div>`
+    + `<span style="display: block;">Or use stewing meat.</span><div class="wprm-spacer"></div>`
+    + `<span style="display: block;"><strong>3.Lemon zest</strong> v <span class="wprm-glossary-term">preserved lemon</span>.</span></div></div>`
+    + `<div class="wprm-entry-nutrition">Nutrition Information: 442 cal</div>`;
+  assert.equal(extractWprmNotes(card), '- Lamb shoulder is a tough cut – trim it.\n- Or use stewing meat.\n- Lemon zest v preserved lemon .');
+  assert.equal(withSourceNotes('1. Braten.', card).split('\n').slice(0, 4).join('|'), '1. Braten.||## Hinweise der Quelle|');
+  assert.equal(withSourceNotes('1. Braten.', '<div class="wprm-recipe-notes-container"></div>'), '1. Braten.');
+  assert.equal(extractWprmNotes('<div class="wprm-recipe-notes"><span>never closed'), '');
 });
 
 await check('JSON-LD discovery', () => {

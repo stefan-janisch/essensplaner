@@ -22,7 +22,7 @@ const check = (label, fn) => {
 
 try {
   execFileSync(join(root, 'node_modules/.bin/tsc'), [
-    'src/utils/shoppingListAggregator.ts', 'src/utils/shoppingPantry.ts', 'src/utils/planIngredient.ts',
+    'src/utils/shoppingListAggregator.ts', 'src/utils/shoppingPantry.ts', 'src/utils/planIngredient.ts', 'src/utils/plainWater.ts',
     '--outDir', out, '--target', 'es2022', '--module', 'es2022', '--moduleResolution', 'bundler', '--skipLibCheck',
   ], { cwd: root, stdio: 'inherit' });
   // tsc keeps the extensionless imports Vite resolves; Node needs ".js".
@@ -289,6 +289,62 @@ try {
   notCovered('Pfefferoni');
   notCovered('Currypaste');
   check('empty pantry covers nothing', () => assert.equal(pantryMatcher([])('Salz'), null));
+
+  // --- Plain water: in the recipe, never on the list (old lists still carry it) ---
+  const { isPlainWater } = await import(pathToFileURL(join(utils, 'plainWater.js')).href);
+  const { isPlainWater: serverIsPlainWater } = await import('../server/utils/ingredientLines.js');
+  const WATER = ['Wasser', 'heißes Wasser', 'Wasser (bei Bedarf mehr)', 'Wasser, kalt', 'Eiswasser zum Abschrecken', 'Leitungswasser',
+    'kochendes Wasser', 'Wasser für die Sauce', 'water', 'cold water', 'Salzwasser'];
+  const NOT_WATER = ['Mineralwasser', 'Sodawasser', 'Kokoswasser', 'Rosenwasser', 'Orangenblütenwasser', 'Tonic Water',
+    'Wasser mit Kohlensäure', 'Wasser oder Gemüsebrühe', 'Wassermelone', 'Gemüsebrühe'];
+  check('plain water, client and server alike', () => {
+    for (const name of WATER) assert.ok(isPlainWater(name) && serverIsPlainWater(name), `${name} is plain water`);
+    for (const name of NOT_WATER) assert.ok(!isPlainWater(name) && !serverIsPlainWater(name), `${name} is bought`);
+  });
+  check('plain water of a recipe is not bought, a planned bottle is', () => {
+    const meal = { id: 'm', name: 'Peanut Sauce', defaultServings: 2, ingredients: [],
+      shoppingIngredients: [{ name: 'Erdnussbutter', amount: 100, unit: 'g' }, { name: 'Wasser', amount: 60, unit: 'ml' }] };
+    const legacy = { id: 'l', name: 'Alt', defaultServings: 2, ingredients: [{ name: 'Wasser (bei Bedarf)', amount: 125, unit: 'ml' }, { name: 'Mineralwasser', amount: 1, unit: 'Stück' }] };
+    const entry = (mealId, id) => ({ id, date: '2026-12-31', mealType: 'dinner', mealId, servings: 2, enabled: true });
+    const list = s.generateShoppingList([entry('m', 1), entry('l', 2)], [meal, legacy]);
+    assert.deepEqual(list.map(i => i.name).sort(), ['Erdnussbutter', 'Mineralwasser']);
+    const { meal: bottle, entry: planned } = plan('Wasser', 1, 'Flasche');
+    assert.equal(s.generateShoppingList([planned], [bottle]).length, 1);
+  });
+
+  // --- The steps' water joins a list that lacks it (imports: RecipeForm organizeImportedIngredients) ---
+  const { waterFromSteps, withWaterFromSteps } = await import(pathToFileURL(join(utils, 'plainWater.js')).href);
+  const TAJINE = [
+    '### Tagine', '',
+    '1. Die Zwiebeln anschwitzen.', '',
+    '2. Mit der Hühnersuppe und Wasser aufgießen, umrühren und das Lammfleisch wieder in den Topf geben.', '',
+    '3. Die getrockneten Marillen dazugeben. Falls die Sauce schon stark eingekocht ist, {125 ml} Wasser angießen.', '',
+    '### Zum Servieren', '',
+    '4. Die Mandelstifte rösten und darüberstreuen.', '',
+    '## Tipps', '', 'Mit {200 ml} Wasser verdünnen, falls nötig.',
+  ].join('\n');
+  check('water from the steps: amounts summed, tips and compounds ignored', () => {
+    assert.deepEqual(waterFromSteps(TAJINE), { name: 'Wasser', amount: 125, unit: 'g' });
+    assert.deepEqual(waterFromSteps('1. {1 l} kaltes Wasser und {250 ml} Wasser aufkochen.'), { name: 'Wasser', amount: 1250, unit: 'g' });
+    assert.deepEqual(waterFromSteps('1. {2–3 EL} eiskaltes Wasser einarbeiten.'), { name: 'Wasser', amount: 2, amountMax: 3, unit: 'EL' });
+    assert.deepEqual(waterFromSteps('1. Die Kartoffeln mit Wasser bedecken.'), { name: 'Wasser', amount: 1, unit: 'NB' });
+    for (const text of ['1. Im Wasserbad schmelzen.', '1. Die Nudeln in Salzwasser kochen.', '1. {1 EL} Rosenwasser einrühren.',
+      '1. Rühren.\n\n## Tipps\n\nMit Wasser verdünnen.', '### Wasser\n\n1. Rühren.', ''])
+      assert.equal(waterFromSteps(text), null, text);
+  });
+  check('water is placed after the ingredient used before it, in its section', () => {
+    const list = [
+      { name: 'Zwiebeln', amount: 2, unit: 'Stück', section: 'Tajine' }, { name: 'Hühnersuppe', amount: 600, unit: 'g', section: 'Tajine' },
+      { name: 'Marillen, getrocknet', amount: 130, unit: 'g', section: 'Tajine' }, { name: 'Mandelstifte', amount: 55, unit: 'g', section: 'Zum Servieren' },
+    ];
+    const { ingredients, added } = withWaterFromSteps(list, TAJINE);
+    assert.ok(added);
+    assert.deepEqual(ingredients.map(i => `${i.section}:${i.name}`),
+      ['Tajine:Zwiebeln', 'Tajine:Hühnersuppe', 'Tajine:Wasser', 'Tajine:Marillen, getrocknet', 'Zum Servieren:Mandelstifte']);
+    const listed = [...list, { name: 'Wasser (bei Bedarf)', amount: 100, unit: 'g' }];
+    assert.equal(withWaterFromSteps(listed, TAJINE).ingredients, listed);
+    assert.equal(withWaterFromSteps(list, '1. Alles verrühren.').added, false);
+  });
 } finally {
   rmSync(out, { recursive: true, force: true });
 }

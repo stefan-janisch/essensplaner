@@ -195,3 +195,10 @@ export function fixShoppingOutliers(display, shopping, { onlyWeightInName = fals
   });
   return { shopping: fixed, fixes, conflicts };
 }
+
+// A conversion factor as the model answers it. It often writes the German way („0,45“), which
+// parseFloat read as 0 — and a 0 is neither cached nor converted (cups then stayed ml).
+export function parseFactor(text) {
+  const m = String(text || '').match(/\d+(?:[.,]\d+)?/);
+  return m ? parseFloat(m[0].replace(',', '.')) || 0 : 0;
+}
