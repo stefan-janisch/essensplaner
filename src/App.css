@@ -2590,6 +2590,11 @@ label {
 .shop-details-actions button:hover { border-color: var(--color-primary); }
 .shop-rename .input { flex: 1 1 160px; min-width: 0; padding: 6px 10px; }
 .shop-rename-cancel { font-size: 13px; }
+/* The same details for a name under „Im Vorrat“, floating (DayPopover); the total stands on top. */
+.coffee-popover.shop-popover { padding: 0; font-size: 13.5px; color: var(--text-h); }
+.shop-popover-body { padding: 12px 14px; }
+.shop-popover-total { display: flex; align-items: baseline; gap: 6px; margin: 0 0 8px; font-size: 15px; line-height: 1.3; }
+.shop-popover-total .shop-name { font-weight: 600; }
 
 .shop-empty { margin: 16px 0 4px; font-size: 14px; color: var(--text); }
 
@@ -2606,14 +2611,20 @@ label {
 .shop-stock-head > span { flex: 1; }
 .shop-stock-chevron { transition: transform var(--transition-fast); }
 .shop-stock.is-open .shop-stock-chevron { transform: rotate(180deg); }
-.shop-stock-names { margin: 2px 0 0 24px; font-size: 13px; color: var(--text); }
-.shop-chips { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; padding: 0; }
-.shop-chip {
-  display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px 4px 8px;
-  font: inherit; font-size: 13px; color: var(--text-h);
-  background: var(--surface-0); border: 1px solid var(--border-light); border-radius: 999px; cursor: pointer;
+.shop-stock-names { list-style: none; margin: 2px 0 0 24px; padding: 0; font-size: 13px; color: var(--text); }
+.shop-stock-names li { display: inline; }
+.shop-stock-names li:not(:last-child)::after { content: ', '; }
+.shop-stock-name {
+  padding: 0; border: none; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer;
+  text-decoration: underline dotted color-mix(in srgb, var(--text) 45%, transparent); text-underline-offset: 3px;
 }
-.shop-chip:hover { border-color: var(--color-primary); color: var(--color-primary); }
+.shop-stock-name:hover, .shop-stock-name[aria-expanded="true"] { color: var(--color-primary); }
+.shop-chips { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; padding: 0; }
+.shop-chip { display: inline-flex; background: var(--surface-0); border: 1px solid var(--border-light); border-radius: 999px; }
+.shop-chip button { border: none; background: none; font: inherit; font-size: 13px; color: var(--text-h); cursor: pointer; }
+.shop-chip-buy { display: grid; place-items: center; padding: 4px 5px 4px 9px; border-radius: 999px 0 0 999px; }
+.shop-chip-name { padding: 4px 11px 4px 3px; border-radius: 0 999px 999px 0; text-align: left; }
+.shop-chip button:hover, .shop-chip button[aria-expanded="true"] { color: var(--color-primary); }
 .shop-stock-hint { margin: 10px 0 0; font-size: 12px; color: var(--text); }
 
 .shop button:focus-visible, .shop-summary:focus-visible, .shop-select:focus-visible {
@@ -2628,6 +2639,9 @@ label {
   .shop-line { padding: 11px 0; font-size: 16px; }
   .shop-check { width: 22px; height: 22px; }
   .shop-extras { margin-left: 0; }
+  .shop-stock-names { font-size: 14px; line-height: 32px; }
+  .shop-chip-buy { padding: 7px 7px 7px 11px; }
+  .shop-chip-name { padding: 7px 13px 7px 5px; }
 }
 
 /* 🔍 Bildersuche im Rezeptformular (ImageSearchDialog) */

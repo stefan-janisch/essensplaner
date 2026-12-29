@@ -16,12 +16,14 @@ import { formatDateRange } from '../utils/planDates';
 import { planPortionFactor, portionFactorLabel } from '../utils/planPortions';
 import { openPlanChat } from '../utils/planChatStore';
 import { ActionMenu } from './ActionMenu';
+import { DayPopover } from './DayPopover';
 
 /**
  * 🛒 The plan's shopping list (look: App.css „SHOPPING LIST“). A line reads like a shopping slip —
  * name, dotted leader, amount — and flows into columns on wide screens. The circle ticks a line
  * off (= excluded for this plan: not printed, copied or sent to Bring!); a tap on the line opens
- * its details: recipes it comes from, rename, Vorratskammer.
+ * its details: recipes it comes from, rename, Vorratskammer. The names under „Im Vorrat“ open the
+ * same details, with the total on top: is there enough at home?
  */
 
 const fmtDay = (date: string) => format(parseISO(date), 'EEEEEE dd.MM.', { locale: de });
@@ -77,6 +79,8 @@ export const ShoppingList: React.FC<{ page?: boolean; expanded?: boolean; onExpa
   const [merged, setMerged] = useState<{ listKey: string; list: AggregatedIngredient[] } | null>(null);
   const [isMerging, setIsMerging] = useState(false);
   const detailsRef = useRef<HTMLDivElement>(null);
+  // The name under „Im Vorrat“ whose details are open.
+  const stockAnchorRef = useRef<HTMLButtonElement | null>(null);
 
   // 📅 Period: plan days to buy for. Default while the plan runs: from today on (earlier days are
   // cooked); menus have no dates. Extras have no day — they come along unless unticked.
@@ -280,7 +284,7 @@ export const ShoppingList: React.FC<{ page?: boolean; expanded?: boolean; onExpa
 
   const handlePantry = (item: AggregatedIngredient) => {
     if (pantryTerms.get(item.key)) {
-      togglePantryBuy(item.name); // bought this time → back to „Im Vorrat“
+      togglePantryBuy(item.name); // „Diesmal kaufen“ and back to „Im Vorrat“
       setOpenKey(null);
       return;
     }
@@ -291,6 +295,99 @@ export const ShoppingList: React.FC<{ page?: boolean; expanded?: boolean; onExpa
       setPantryStaples([...pantryStaples, item.name]);
       setOpenKey(null);
     }
+  };
+
+  const renderDetails = (item: AggregatedIngredient) => {
+    const inStock = isInStock(item);
+    return (
+      <>
+        {item.sources.length > 0 && (
+          <>
+            <p className="shop-details-head">Enthalten in</p>
+            <ul className="shop-sources">
+              {item.sources.map((s, i) => (
+                <li key={i}>
+                  <span>{s.mealName}</span>
+                  <span className="shop-source-amount">{formatSourceAmount(s)}</span>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        {editingName !== null ? (
+          <form className="shop-rename" onSubmit={e => { e.preventDefault(); handleSaveEdit(item); }}>
+            <input
+              className="input"
+              aria-label={`Neuer Name für „${item.name}“`}
+              value={editingName}
+              onChange={e => setEditingName(e.target.value)}
+              onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); setEditingName(null); } }}
+              autoFocus
+            />
+            <button type="submit" className="btn btn-primary btn-sm">Umbenennen</button>
+            <button type="button" className="btn-ghost shop-rename-cancel" onClick={() => setEditingName(null)}>Abbrechen</button>
+          </form>
+        ) : (
+          <div className="shop-details-actions">
+            {inStock && (
+              <button type="button" onClick={() => handlePantry(item)}>
+                <Plus size={14} aria-hidden /> Diesmal kaufen
+              </button>
+            )}
+            <button type="button" onClick={() => setEditingName(item.name)}>
+              <Pencil size={14} aria-hidden /> Umbenennen
+            </button>
+            {!inStock && (
+              <button type="button" onClick={() => handlePantry(item)}>
+                <Archive size={14} aria-hidden /> {pantryTerms.get(item.key) ? 'Zurück in den Vorrat' : 'In die Vorratskammer'}
+              </button>
+            )}
+          </div>
+        )}
+      </>
+    );
+  };
+
+  // A name under „Im Vorrat“ and its details. They float (DayPopover): the names stand anywhere in
+  // the line and at the end of the page. No backdrop and upwards, so the next name is one tap away.
+  const renderStockName = (item: AggregatedIngredient, className: string) => {
+    const open = openKey === item.key;
+    const amounts = formatAmounts(item);
+    return (
+      <>
+        <button
+          type="button"
+          className={className}
+          data-shop-line={item.key}
+          aria-expanded={open}
+          title={`Vorrat: ${pantryTerms.get(item.key)}`}
+          onClick={e => { stockAnchorRef.current = e.currentTarget; toggleDetails(item); }}
+        >
+          {item.name}
+        </button>
+        {open && (
+          <DayPopover
+            anchorRef={stockAnchorRef}
+            onClose={() => (editingName !== null ? setEditingName(null) : setOpenKey(null))}
+            label={`„${item.name}“ im Vorrat`}
+            width={320}
+            estimatedHeight={Math.min(420, 130 + 26 * item.sources.length)}
+            className="shop-popover"
+            backdrop={false}
+            preferAbove
+          >
+            <div className="shop-popover-body" ref={detailsRef}>
+              <p className="shop-popover-total">
+                <span className="shop-name">{item.name}</span>
+                <span className="shop-leader" aria-hidden />
+                {amounts && <span className="shop-amount">{amounts}</span>}
+              </p>
+              {renderDetails(item)}
+            </div>
+          </DayPopover>
+        )}
+      </>
+    );
   };
 
   const visibleCount = shoppingList.filter(item => !isInStock(item) && !isExcluded(item)).length;
@@ -481,42 +578,7 @@ export const ShoppingList: React.FC<{ page?: boolean; expanded?: boolean; onExpa
 
                 {open && (
                   <div className="shop-details" ref={detailsRef}>
-                    {item.sources.length > 0 && (
-                      <>
-                        <p className="shop-details-head">Enthalten in</p>
-                        <ul className="shop-sources">
-                          {item.sources.map((s, i) => (
-                            <li key={i}>
-                              <span>{s.mealName}</span>
-                              <span className="shop-source-amount">{formatSourceAmount(s)}</span>
-                            </li>
-                          ))}
-                        </ul>
-                      </>
-                    )}
-                    {editingName !== null ? (
-                      <form className="shop-rename" onSubmit={e => { e.preventDefault(); handleSaveEdit(item); }}>
-                        <input
-                          className="input"
-                          aria-label={`Neuer Name für „${item.name}“`}
-                          value={editingName}
-                          onChange={e => setEditingName(e.target.value)}
-                          onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); setEditingName(null); } }}
-                          autoFocus
-                        />
-                        <button type="submit" className="btn btn-primary btn-sm">Umbenennen</button>
-                        <button type="button" className="btn-ghost shop-rename-cancel" onClick={() => setEditingName(null)}>Abbrechen</button>
-                      </form>
-                    ) : (
-                      <div className="shop-details-actions">
-                        <button type="button" onClick={() => setEditingName(item.name)}>
-                          <Pencil size={14} aria-hidden /> Umbenennen
-                        </button>
-                        <button type="button" onClick={() => handlePantry(item)}>
-                          <Archive size={14} aria-hidden /> {pantryTerm ? 'Zurück in den Vorrat' : 'In die Vorratskammer'}
-                        </button>
-                      </div>
-                    )}
+                    {renderDetails(item)}
                   </div>
                 )}
               </li>
@@ -527,7 +589,7 @@ export const ShoppingList: React.FC<{ page?: boolean; expanded?: boolean; onExpa
 
       {stockList.length > 0 && (
         <div className={`shop-stock${stockOpen ? ' is-open' : ''}`}>
-          <button type="button" className="shop-stock-head" aria-expanded={stockOpen} onClick={() => setStockOpen(!stockOpen)}>
+          <button type="button" className="shop-stock-head" aria-expanded={stockOpen} onClick={() => { setOpenKey(null); setStockOpen(!stockOpen); }}>
             <Archive size={16} aria-hidden />
             <span>{stockList.length} {stockList.length === 1 ? 'Zutat hast du' : 'Zutaten hast du'} im Vorrat</span>
             <ChevronDown size={16} className="shop-stock-chevron" aria-hidden />
@@ -536,26 +598,28 @@ export const ShoppingList: React.FC<{ page?: boolean; expanded?: boolean; onExpa
             <>
               <ul className="shop-chips">
                 {stockList.map(item => (
-                  <li key={item.key}>
+                  <li key={item.key} className="shop-chip">
                     <button
                       type="button"
-                      className="shop-chip"
+                      className="shop-chip-buy"
                       onClick={() => togglePantryBuy(item.name)}
-                      title={`Vorrat: ${pantryTerms.get(item.key)} – diesmal trotzdem kaufen`}
+                      title="Diesmal kaufen"
                       aria-label={`„${item.name}“ diesmal kaufen`}
                     >
                       <Plus size={13} strokeWidth={2.6} aria-hidden />
-                      {item.name}
                     </button>
+                    {renderStockName(item, 'shop-chip-name')}
                   </li>
                 ))}
               </ul>
               <p className="shop-stock-hint">
-                Tippe auf eine Zutat, um sie diesmal zu kaufen. Die Vorratskammer bearbeitest du unter „Was kann ich kochen?“.
+                Tippe auf eine Zutat, um zu sehen, wie viel du brauchst, oder auf +, um sie diesmal zu kaufen. Die Vorratskammer bearbeitest du unter „Was kann ich kochen?“.
               </p>
             </>
           ) : (
-            <p className="shop-stock-names">{stockList.map(i => i.name).join(', ')}</p>
+            <ul className="shop-stock-names">
+              {stockList.map(item => <li key={item.key}>{renderStockName(item, 'shop-stock-name')}</li>)}
+            </ul>
           )}
         </div>
       )}
