@@ -184,7 +184,6 @@ button.visual-meal-card-title { width: 100%; border-width: 1px 0 0; font: inheri
 .extra-item.is-off .extra-check { border-color: var(--fill-primary); background: var(--fill-primary); }
 .extra-item.is-off .extra-name { color: var(--text); text-decoration: line-through; }
 .extra-name { flex: 1; min-width: 0; overflow-wrap: anywhere; hyphens: auto; text-align: left; }
-.extra-name small { margin-left: 8px; font-size: 13px; color: var(--text); }
 .extra-amount { color: var(--text); font-variant-numeric: tabular-nums; }
 
 /* Name and amount of a single ingredient (PlanIngredientDialog.tsx) */

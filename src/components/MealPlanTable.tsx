@@ -204,7 +204,7 @@ const MealCell: React.FC<MealCellProps> = ({ date, mealType }) => {
 };
 
 /** Item of „Zusätzlich einkaufen“ (plan-wide or of a menu course). */
-export const ExtraItemRow: React.FC<{ item: ExtraItem; category?: string }> = ({ item, category }) => {
+export const ExtraItemRow: React.FC<{ item: ExtraItem }> = ({ item }) => {
   const { updateExtra, removeExtra } = useMealPlan();
   return (
     <div className={`extra-item${item.enabled ? '' : ' is-off'}`}>
@@ -214,7 +214,7 @@ export const ExtraItemRow: React.FC<{ item: ExtraItem; category?: string }> = ({
         onClick={() => updateExtra(item.id, { enabled: !item.enabled })}>
         {!item.enabled && <Check size={12} strokeWidth={3.2} aria-hidden />}
       </button>
-      <span className="extra-name">{item.name}{category && <small>{category}</small>}</span>
+      <span className="extra-name">{item.name}</span>
       <span className="extra-amount">{formatValue(item.amount)} {item.unit}</span>
       <button type="button" className="icon-btn is-small" onClick={() => removeExtra(item.id)} aria-label={`„${item.name}“ entfernen`} title="Entfernen"><X size={16} aria-hidden /></button>
     </div>
