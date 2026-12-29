@@ -77,7 +77,7 @@ export function ActionMenu({ items, label = 'Weitere Aktionen', icon: Icon = Ell
         <DayPopover anchorRef={buttonRef} onClose={close} label={label} align={align} width={width} role="menu"
           className="action-menu" estimatedHeight={shown.length * 46 + 24}>
           <div ref={listRef} onKeyDown={onKeyDown}>
-            {shown.map(item => {
+            {shown.map((item, i) => {
               const content = (
                 <>
                   {item.icon && <item.icon size={18} aria-hidden />}
@@ -90,11 +90,11 @@ export function ActionMenu({ items, label = 'Weitere Aktionen', icon: Icon = Ell
               );
               const cls = `action-menu-item${item.danger ? ' is-danger' : ''}${item.separator ? ' has-separator' : ''}`;
               return item.href ? (
-                <a key={item.label} role="menuitem" className={cls} href={item.href} target="_blank" rel="noopener noreferrer" onClick={close}>
+                <a key={i} role="menuitem" className={cls} href={item.href} target="_blank" rel="noopener noreferrer" onClick={close}>
                   {content}
                 </a>
               ) : (
-                <button key={item.label} type="button" className={cls} disabled={item.disabled}
+                <button key={i} type="button" className={cls} disabled={item.disabled}
                   role={item.checked === undefined ? 'menuitem' : 'menuitemcheckbox'} aria-checked={item.checked}
                   onClick={() => { close(); item.onSelect?.(); }}>
                   {content}

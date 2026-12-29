@@ -698,4 +698,15 @@ if (version < 37) {
   console.log('✓ Migration v37 complete');
 }
 
+if (version < 38) {
+  console.log('Running migration v38: shopping list by category...');
+  // Chosen order of the list: 'az', 'standard' or the id of a shop_presets row (NULL = standard).
+  const userCols = db.prepare("PRAGMA table_info(users)").all().map(c => c.name);
+  if (!userCols.includes('shopping_sort')) {
+    db.exec('ALTER TABLE users ADD COLUMN shopping_sort TEXT');
+  }
+  db.pragma('user_version = 38');
+  console.log('✓ Migration v38 complete');
+}
+
 export default db;

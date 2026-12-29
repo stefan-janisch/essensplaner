@@ -11,6 +11,7 @@ import multer from 'multer';
 import OpenAI from 'openai';
 import { DEFAULT_MODEL, SMALL_MODEL } from './aiModels.js';
 import { componentHeadings, buildSectionMessages, sectionsFromAnswer } from './ingredientGroups.js';
+import { categorizeNames } from './shoppingCategories.js';
 import { ALLOWED_DISPLAY_UNITS, ALLOWED_SHOPPING_UNITS, aliasUnit, canonicalUnit, toShoppingUnit, kitchenRound, normalizeGarlic, fixShoppingOutliers, parseFactor } from './utils/ingredientUnits.js';
 import { RECIPE_STYLE_RULES, AUSTRIAN_TERMS_DOC, INGREDIENT_ORDER_RULE, buildCleanRecipeMessages, stripQuantityMarkers } from './recipeStyle.js';
 import { createRecipeChatHandler } from './recipeChat.js';
@@ -36,6 +37,7 @@ import mensaRoutes, { getMensaMenu, userHasMensaAccess } from './routes/mensa.js
 import activityRoutes from './routes/activity.js';
 import trainingsRoutes from './routes/trainings.js';
 import imageSearchRoutes from './routes/imageSearch.js';
+import shoppingRoutes, { cachedCategories, namesFromBody, saveCategories } from './routes/shopping.js';
 import { startMonthlyReportScheduler } from './jobs/monthlyReport.js';
 import { validateExternalUrl, safeFetch, sanitizeLlmInput, escapeHtml, isValidFilename } from './utils/security.js';
 import { MICRO_PROMPT_FRAGMENT, parseNutrition } from './nutritionMicros.js';
@@ -166,6 +168,7 @@ app.use('/api/mensa-menu', mensaRoutes);
 app.use('/api/activity', activityRoutes);
 app.use('/api/trainings', trainingsRoutes);
 app.use('/api/image-search', imageSearchRoutes);
+app.use('/api/shopping', shoppingRoutes);
 
 // Read OpenAI API key from TOML
 let openaiClient;
@@ -1237,6 +1240,29 @@ app.post('/api/ingredient-sections', requireAuth, aiLimiter, async (req, res) =>
   } catch (error) {
     console.error('Error assigning ingredient sections:', error);
     res.status(500).json({ error: 'Fehler beim Gliedern der Zutaten' });
+  }
+});
+
+// 🏬 Shopping categories for names nobody has bought yet (server/shoppingCategories.js). The answer
+// is cached for everyone; the client asks only for names /api/shopping/categories doesn't know.
+app.post('/api/shopping/categorize', requireAuth, aiLimiter, async (req, res) => {
+  const names = namesFromBody(req.body, 300);
+  if (!names) return res.status(400).json({ error: 'names ist erforderlich' });
+  const { categories, missing } = cachedCategories(names);
+  try {
+    if (missing.length > 0) {
+      const found = await categorizeNames(missing, async (messages) => {
+        const completion = await openaiClient.chat.completions.create({ model: SMALL_MODEL, messages });
+        logAiUsage(req.userId, 'categorize-shopping', completion);
+        return JSON.parse(cleanAIJsonResponse(completion.choices[0]?.message?.content || '{}'));
+      });
+      saveCategories(found);
+      Object.assign(categories, found);
+    }
+    res.json({ categories });
+  } catch (error) {
+    console.error('Categorize shopping error:', error);
+    res.status(500).json({ error: 'Die Zutaten konnten nicht zugeordnet werden' });
   }
 });
 

@@ -230,6 +230,36 @@ CREATE TABLE IF NOT EXISTS shopping_pantry_buys (
 );
 CREATE INDEX IF NOT EXISTS idx_pantry_buys_plan ON shopping_pantry_buys(plan_id);
 
+-- 🏬 Shopping list by category (server/routes/shopping.js). Automatic category per product name
+-- (lowercased line name) — the same for all users.
+CREATE TABLE IF NOT EXISTS shopping_categories (
+  name TEXT PRIMARY KEY,
+  category TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- A product a user moved to another category, for good. Counts for everyone who shares a plan with
+-- the user; of several moves the newest wins.
+CREATE TABLE IF NOT EXISTS shopping_category_moves (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  category TEXT NOT NULL,
+  moved_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, name)
+);
+
+-- Order of the categories in one shop. `groups` = JSON [{ label, ids }]: categories that lie
+-- together form one group. Seen and edited by everyone who shares a plan with the owner.
+CREATE TABLE IF NOT EXISTS shop_presets (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  groups TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_shop_presets_user ON shop_presets(user_id);
+
 -- Ticked-off ingredients/steps of a recipe in the recipe view, per user within a plan. `items` =
 -- JSON array of positions; `signature` = the client's hash of the list's content (other names or
 -- another text start without ticks). Gone with the plan, the meal or the user.
